@@ -18,6 +18,8 @@ import subprocess
 import sys
 from datetime import date
 
+LT_ESC = "\\u003c"  # „<“ в JSON-LD, за да не може текст да затвори или отвори <script>
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DIST = os.path.join(ROOT, "dist")
 MARK = ".gdm-dist"
@@ -238,7 +240,7 @@ def main():
         if path == "/" and store.get("metaVerify"):
             extra += f'  <meta name="facebook-domain-verification" content="{E(store["metaVerify"])}" />\n'
         if ld:
-            extra += f'  <script type="application/ld+json">{json.dumps(ld, ensure_ascii=False)}</script>\n'
+            extra += f'  <script type="application/ld+json">{json.dumps(ld, ensure_ascii=False).replace("<", LT_ESC)}</script>\n'
         head = head.replace("</head>", extra + "</head>", 1)
         head = head.replace('<main id="view" tabindex="-1"></main>', f'<main id="view" tabindex="-1">{body}</main>', 1)
         out = os.path.join(DIST, path.strip("/"), "index.html") if path != "/" else os.path.join(DIST, "index.html")

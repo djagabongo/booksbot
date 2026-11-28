@@ -5,6 +5,7 @@
   "use strict";
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const isOpen = (o) => !["done", "cancelled", "closed", "refunded", "answered"].includes(o.status);
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const eur = (n) => (n == null || n === "" || isNaN(n) ? "—" : new Intl.NumberFormat("bg-BG", { style: "currency", currency: "EUR", maximumFractionDigits: 2 }).format(n));
   const S0 = window.STORE, L0 = window.LABELS || {}, C = window.CATALOG;
@@ -1041,7 +1042,7 @@
       if (!r.ok) { m.innerHTML = `<div class="adm-page"><section class="adm-box"><p>Списъкът не може да се зареди (${r.status}).</p></section></div>`; return; }
       OL = r.data;
     }
-    const S = OL.statuses, list = OL.orders.filter((o) => (!oType || o.type === oType) && (oFilter === "all" || (oFilter === "open" ? !["done", "cancelled", "closed"].includes(o.status) : o.status === "new")));
+    const S = OL.statuses, list = OL.orders.filter((o) => (!oType || o.type === oType) && (oFilter === "all" || (oFilter === "open" ? isOpen(o) : o.status === "new")));
     const cnt = (f) => OL.orders.filter((o) => f(o)).length;
     m.innerHTML = `<div class="adm-page adm-orders"><section class="adm-box">
       <div class="adm-row"><h2>Заявки</h2><button class="btn btn--ghost btn--sm" id="oReload">Обнови</button></div>
@@ -1267,48 +1268,106 @@
     const sales = (l) => l.filter((o) => o.type === "order" && o.status !== "cancelled");
     const sum = (l) => l.reduce((s, o) => s + (Number(o.total) || 0), 0);
     const S1 = sales(cur), S0 = sales(prev), rev = sum(S1), rev0 = sum(S0);
-    const delta = (a, b) => (!b ? "" : `<small class="${a >= b ? "up" : "down"}">${a >= b ? "▲" : "▼"} ${Math.abs(Math.round((a / b - 1) * 100))}% спрямо предходните ${dashDays} дни</small>`);
-    // по дни
-    const days = Array.from({ length: dashDays }, (_, i) => { const d = new Date(start.getTime() + i * DAY); return { d, key: d.toDateString(), v: 0, n: 0 }; });
+    const pct = (a, b) => (!b ? null : Math.round((a / b - 1) * 100));
+    const delta = (a, b) => { const d = pct(a, b); return d == null ? `<small class="kpi__d">няма данни за предходния период</small>` : `<small class="kpi__d ${d >= 0 ? "up" : "down"}">${d >= 0 ? "▲" : "▼"} ${Math.abs(d)}% <span>спрямо предходните ${dashDays} дни</span></small>`; };
+    const fmtD = (d) => `${d.getDate()}.${String(d.getMonth() + 1).padStart(2, "0")}`;
+    const days = Array.from({ length: dashDays }, (_, i) => { const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i); return { d, key: d.toDateString(), v: 0, n: 0, rep: 0 }; });
     const byKey = new Map(days.map((x) => [x.key, x]));
     S1.forEach((o) => { const x = byKey.get(new Date(o.createdAt).toDateString()); if (x) { x.v += Number(o.total) || 0; x.n++; } });
-    const max = Math.max(...days.map((x) => x.v), 1);
-    // най-продавани
-    const top = new Map();
-    S1.forEach((o) => (o.items || []).forEach((i) => { const t = top.get(i.name) || { name: i.name, qty: 0, rev: 0 }; t.qty += i.qty || 1; t.rev += (i.price || 0) * (i.qty || 1); top.set(i.name, t); }));
-    const topList = [...top.values()].sort((a, b) => b.rev - a.rev).slice(0, 8), topMax = Math.max(...topList.map((t) => t.rev), 1);
+    cur.filter((o) => o.type === "repair").forEach((o) => { const x = byKey.get(new Date(o.createdAt).toDateString()); if (x) x.rep++; });
     const repairs = cur.filter((o) => o.type === "repair"), booked = repairs.filter((o) => o.appointment);
     const promoUsed = S1.filter((o) => o.promo), promoDisc = promoUsed.reduce((s, o) => s + (o.discount || 0), 0);
-    const open = all.filter((o) => !["done", "cancelled", "closed"].includes(o.status));
+    const open = all.filter(isOpen);
     const upcoming = all.filter((o) => o.appointment && new Date(o.appointment) >= new Date(now.toDateString()) && !["done", "cancelled"].includes(o.status)).sort((a, b) => a.appointment.localeCompare(b.appointment)).slice(0, 6);
-    const W = 720, H = 200, bw = W / dashDays, fmtD = (d) => `${d.getDate()}.${String(d.getMonth() + 1).padStart(2, "0")}`;
-    const ticks = [0, 0.5, 1].map((t) => Math.round(max * t));
-    m.innerHTML = `<div class="adm-page">
+    // най-продавани и продажби по категория (по артикула в поръчката)
+    const VCAT = new Map(PRODUCTS.flatMap((p) => p.variants.map((v) => [String(v.id), p.cat])));
+    const top = new Map(), catRev = { phones: 0, tablets: 0, accessories: 0, other: 0 };
+    S1.forEach((o) => {
+      const items = o.items || [], gross = items.reduce((s, i) => s + (i.price || 0) * (i.qty || 1), 0);
+      const k = gross ? Math.max(0, gross - (Number(o.discount) || 0)) / gross : 0; // отстъпката – пропорционално
+      items.forEach((i) => {
+        const v = (i.price || 0) * (i.qty || 1);
+        const t = top.get(i.name) || { name: i.name, qty: 0, rev: 0 }; t.qty += i.qty || 1; t.rev += v; top.set(i.name, t);
+        catRev[VCAT.get(String(i.id)) || "other"] += v * k;
+      });
+    });
+    const topList = [...top.values()].sort((a, b) => b.rev - a.rev).slice(0, 8);
+    // заявки по вид и отворени поръчки по статус
+    const TYPES = [["order", "Поръчки"], ["repair", "Ремонти"], ["inquiry", "Запитвания"], ["withdrawal", "Откази от договор"]];
+    const typeRows = TYPES.map(([k, n]) => [n, cur.filter((o) => o.type === k).length]).filter((x) => x[1]);
+    const SO = OL.statuses?.order || {};
+    const openOrders = all.filter((o) => o.type === "order" && !["done", "cancelled"].includes(o.status));
+    const statusSeg = ["new", "confirmed", "shipped", "ready"].map((k, i) => [SO[k] || k, openOrders.filter((o) => o.status === k).length, `var(--s${i + 1})`]);
+    // кога пазаруват: ден от седмицата × час
+    const WD = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Нд"], HB = [[0, 9, "до 9"], [9, 12, "9–12"], [12, 15, "12–15"], [15, 18, "15–18"], [18, 21, "18–21"], [21, 24, "след 21"]];
+    const heat = WD.map(() => HB.map(() => 0));
+    cur.filter((o) => ["order", "repair", "inquiry"].includes(o.type)).forEach((o) => { const d = new Date(o.createdAt), w = (d.getDay() + 6) % 7, h = d.getHours(); const b = HB.findIndex(([a, z]) => h >= a && h < z); heat[w][b]++; });
+    const heatMax = Math.max(1, ...heat.flat());
+
+    /* ---- графики (вграден SVG/HTML; цветове: проверена палитра – оранжево GDMobil, синьо, тюркоаз, жълто, виолетово) ---- */
+    const spark = (vals, color = "var(--s1)") => {
+      const W = 120, H = 32, mx = Math.max(...vals, 1), st = vals.length > 1 ? W / (vals.length - 1) : W;
+      const pts = vals.map((v, i) => `${(i * st).toFixed(1)},${(H - 2 - (v / mx) * (H - 6)).toFixed(1)}`).join(" ");
+      return `<svg class="kpi__spark" viewBox="0 0 ${W} ${H}" aria-hidden="true" preserveAspectRatio="none"><polyline points="${pts}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>`;
+    };
+    const kpi = (label, value, extra, sp) => `<div class="kpi"><span class="kpi__l">${label}</span><b class="kpi__v">${value}</b>${extra || ""}${sp || ""}</div>`;
+    const W = 760, H = 220, PADL = 76, bw = W / dashDays, maxV = Math.max(...days.map((x) => x.v), 1);
+    const nice = (v) => { const p = Math.pow(10, Math.floor(Math.log10(v))); return ([1, 2, 4, 6, 10].find((m) => m * p >= v) || 10) * p; };
+    const top0 = nice(maxV), ticks = [0, top0 / 2, top0], avg = rev / dashDays;
+    const yOf = (v) => H - (v / top0) * H;
+    const colChart = rev ? `<div class="viz" role="img" aria-label="Оборот по дни за последните ${dashDays} дни">
+      <svg viewBox="0 -14 ${W + PADL} ${H + 40}" class="viz__svg">
+        ${ticks.map((t) => `<line x1="${PADL}" x2="${W + PADL}" y1="${yOf(t)}" y2="${yOf(t)}" class="viz__grid"/><text x="${PADL - 8}" y="${yOf(t) + 4}" text-anchor="end" class="viz__axis">${t ? t.toLocaleString("bg-BG", { maximumFractionDigits: 2 }) + " €" : "0"}</text>`).join("")}
+        ${days.map((x, i) => { const h = x.v ? Math.max(3, (x.v / top0) * H) : 0, bx = PADL + i * bw + 1, w = Math.max(1, bw - 2), r = Math.min(4, w / 2, h);
+          return `<g class="viz__bar" tabindex="0" data-tip="<b>${fmtD(x.d)}</b><br>${eur(x.v)} · ${x.n} ${x.n === 1 ? "поръчка" : "поръчки"}${x.rep ? `<br>${x.rep} ремонт(а)` : ""}"><rect class="viz__hit" x="${PADL + i * bw}" y="0" width="${bw}" height="${H}"/>
+            ${h ? `<path d="M${bx},${H} v${-(h - r)} q0,${-r} ${r},${-r} h${w - 2 * r} q${r},0 ${r},${r} v${h - r} z" class="viz__fill"/>` : ""}</g>`; }).join("")}
+        <line x1="${PADL}" x2="${W + PADL}" y1="${yOf(avg)}" y2="${yOf(avg)}" class="viz__avg"/><text x="${PADL + 6}" y="${yOf(avg) - 6}" text-anchor="start" class="viz__axis viz__avgl">средно ${eur(avg)}/ден</text>
+        <line x1="${PADL}" x2="${W + PADL}" y1="${H}" y2="${H}" class="viz__base"/>
+        ${days.map((x, i) => (i % Math.ceil(dashDays / 8) === 0 ? `<text x="${PADL + i * bw + bw / 2}" y="${H + 20}" text-anchor="middle" class="viz__axis">${fmtD(x.d)}</text>` : "")).join("")}
+      </svg></div>
+      <details class="viz__table"><summary>Покажи като таблица</summary><div class="adm-table-wrap"><table class="adm-table"><thead><tr><th>Ден</th><th>Поръчки</th><th>Оборот</th></tr></thead><tbody>${days.filter((x) => x.n).map((x) => `<tr><td>${fmtD(x.d)}</td><td>${x.n}</td><td>${eur(x.v)}</td></tr>`).join("")}</tbody></table></div></details>`
+      : `<p class="muted">Няма поръчки в този период.</p>`;
+    // хоризонтални ленти – една величина по категории (един цвят, директни етикети)
+    const barsH = (rows, fmt = (v) => v, color = "var(--s2)") => { const mx = Math.max(...rows.map((r) => r[1]), 1);
+      return `<ul class="viz-hbars">${rows.map(([n, v, sub]) => `<li data-tip="<b>${esc(esc(n))}</b><br>${esc(fmt(v))}${sub ? " · " + esc(esc(sub)) : ""}" tabindex="0"><span class="viz-hbars__n">${esc(n)}</span><span class="viz-hbars__t"><i style="width:${Math.max(2, (v / mx) * 100)}%;background:${color}"></i></span><b>${fmt(v)}</b>${sub ? `<small>${sub}</small>` : ""}</li>`).join("")}</ul>`; };
+    // сегментирана лента – части от цяло (легенда + стойности; идентичност не само с цвят)
+    const stack = (segs, fmt = (v) => v) => { const tot = segs.reduce((a, s) => a + s[1], 0); if (!tot) return `<p class="muted">Няма данни.</p>`;
+      return `<div class="viz-stack" role="img" aria-label="${esc(segs.map(([n, v]) => `${n}: ${fmt(v)}`).join(", "))}">${segs.filter((s) => s[1]).map(([n, v, c]) => `<i style="flex:${v};background:${c}" data-tip="<b>${esc(esc(n))}</b><br>${esc(fmt(v))} · ${Math.round((v / tot) * 100)}%" tabindex="0"></i>`).join("")}</div>
+        <ul class="viz-legend">${segs.map(([n, v, c]) => `<li><i style="background:${c}"></i><span>${esc(n)}</span><b>${fmt(v)}</b><small>${Math.round((v / tot) * 100)}%</small></li>`).join("")}</ul>`; };
+    // топлинна карта – последователна скала в един тон (оранжево), стойност в клетката
+    const heatHtml = `<div class="viz-heat" role="table" aria-label="Заявки по ден от седмицата и час">
+      <div role="row" class="viz-heat__row viz-heat__head"><span></span>${HB.map((b) => `<span role="columnheader">${b[2]}</span>`).join("")}</div>
+      ${WD.map((w, i) => `<div role="row" class="viz-heat__row"><span role="rowheader">${w}</span>${HB.map((b, j) => { const v = heat[i][j], lvl = v ? Math.min(5, Math.ceil((v / heatMax) * 5)) : 0;
+        return `<span role="cell" class="viz-heat__c" data-l="${lvl}" data-tip="<b>${w}, ${b[2]} ч.</b><br>${v} заявки" tabindex="0">${v || ""}</span>`; }).join("")}</div>`).join("")}
+      <div class="viz-heat__scale"><span>по-малко</span>${[1, 2, 3, 4, 5].map((l) => `<i data-l="${l}"></i>`).join("")}<span>повече</span></div></div>`;
+
+    m.innerHTML = `<div class="adm-page adm-dash">
       <div class="adm-row adm-toolbar"><div class="adm-seg">${[7, 30, 90].map((n) => `<button class="${dashDays === n ? "on" : ""}" data-days="${n}">${n} дни</button>`).join("")}</div>
+        <span class="muted small">${fmtD(start)} – ${fmtD(now)} · сравнение с предходните ${dashDays} дни</span>
         <button class="btn btn--ghost btn--sm" id="dReload">↻ Обнови</button></div>
       <div class="dash-kpis">
-        <div class="kpi"><span>Оборот (поръчки)</span><b>${eur(rev)}</b>${delta(rev, rev0)}</div>
-        <div class="kpi"><span>Поръчки</span><b>${S1.length}</b>${delta(S1.length, S0.length)}</div>
-        <div class="kpi"><span>Средна поръчка</span><b>${eur(S1.length ? rev / S1.length : null)}</b></div>
-        <div class="kpi"><span>Ремонти / записани часове</span><b>${repairs.length} <small>/ ${booked.length}</small></b></div>
-        <div class="kpi"><span>Отворени заявки</span><b>${open.length}</b><small>${open.filter((o) => o.status === "new").length} нови</small></div>
-        <div class="kpi"><span>Промо кодове</span><b>${promoUsed.length}</b><small>отстъпки ${eur(promoDisc)}</small></div>
+        ${kpi("Оборот", eur(rev), delta(rev, rev0), spark(days.map((x) => x.v)))}
+        ${kpi("Поръчки", S1.length, delta(S1.length, S0.length), spark(days.map((x) => x.n)))}
+        ${kpi("Средна поръчка", eur(S1.length ? rev / S1.length : null), delta(S1.length ? rev / S1.length : 0, S0.length ? rev0 / S0.length : 0))}
+        ${kpi("Ремонти · часове", `${repairs.length} <small>· ${booked.length} записани</small>`, delta(repairs.length, prev.filter((o) => o.type === "repair").length), spark(days.map((x) => x.rep), "var(--s2)"))}
+        ${kpi("Отворени заявки", open.length, `<small class="kpi__d"><span class="kpi__dot"></span>${open.filter((o) => o.status === "new").length} нови – чакат отговор</small>`)}
+        ${kpi("Промо кодове", promoUsed.length, `<small class="kpi__d"><span>отстъпки ${eur(promoDisc)}</span></small>`)}
       </div>
-      <section class="adm-box"><h3>Оборот по дни</h3>
-        ${rev ? `<div class="dash-chart"><svg viewBox="0 -12 ${W + 50} ${H + 38}" role="img" aria-label="Оборот по дни за последните ${dashDays} дни">
-          ${ticks.map((t) => { const y = H - (t / max) * H; return `<line x1="50" x2="${W + 50}" y1="${y}" y2="${y}" class="grid"/><text x="44" y="${y + 4}" text-anchor="end" class="axis">${t ? t.toLocaleString("bg-BG") + " €" : "0"}</text>`; }).join("")}
-          ${days.map((x, i) => { const h = x.v ? Math.max(3, (x.v / max) * H) : 0, bx = 50 + i * bw + 1, w = Math.max(1, bw - 2);
-            return `<g class="bar" tabindex="0"><title>${fmtD(x.d)}: ${eur(x.v)} · ${x.n} поръчки</title><rect class="hit" x="${50 + i * bw}" y="0" width="${bw}" height="${H}"/>
-              ${h ? `<path d="M${bx},${H} v${-(h - Math.min(4, w / 2, h))} q0,${-Math.min(4, w / 2, h)} ${Math.min(4, w / 2)},${-Math.min(4, w / 2, h)} h${w - 2 * Math.min(4, w / 2)} q${Math.min(4, w / 2)},0 ${Math.min(4, w / 2)},${Math.min(4, w / 2, h)} v${h - Math.min(4, w / 2, h)} z" class="fill"/>` : ""}</g>`; }).join("")}
-          <line x1="50" x2="${W + 50}" y1="${H}" y2="${H}" class="base"/>
-          ${days.map((x, i) => (i % Math.ceil(dashDays / 8) === 0 ? `<text x="${50 + i * bw + bw / 2}" y="${H + 18}" text-anchor="middle" class="axis">${fmtD(x.d)}</text>` : "")).join("")}
-        </svg></div>
-        <details><summary class="muted small">Таблица</summary><div class="adm-table-wrap"><table class="adm-table"><thead><tr><th>Ден</th><th>Поръчки</th><th>Оборот</th></tr></thead><tbody>${days.filter((x) => x.n).map((x) => `<tr><td>${fmtD(x.d)}</td><td>${x.n}</td><td>${eur(x.v)}</td></tr>`).join("")}</tbody></table></div></details>`
-        : `<p class="muted">Няма поръчки в този период.</p>`}
-      </section>
+      <section class="adm-box"><div class="adm-box__head"><h3>Оборот по дни</h3><span class="muted small">поръчки без отказаните</span></div>${colChart}</section>
       <div class="dash-two">
-        <section class="adm-box"><h3>Най-продавани</h3>${topList.length ? `<ol class="dash-top">${topList.map((t) => `<li><span class="dash-top__name">${esc(t.name)}</span><span class="dash-top__bar"><i style="width:${(t.rev / topMax) * 100}%"></i></span><b>${eur(t.rev)}</b><small class="muted">${t.qty} бр.</small></li>`).join("")}</ol>` : `<p class="muted">Още няма данни. (Продуктите се отчитат за поръчки след това обновяване.)</p>`}</section>
-        <section class="adm-box"><h3>Предстоящи часове в сервиза</h3>${upcoming.length ? `<ul class="dash-list">${upcoming.map((o) => `<li><b>${new Date(o.appointment).toLocaleString("bg-BG", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</b><span>${esc(o.name)} · ${esc(o.title.replace(/^Час [\d. :]+– /, ""))}</span><a href="tel:${esc(o.phone)}">${esc(o.phone)}</a></li>`).join("")}</ul>` : `<p class="muted">Няма записани часове.</p>`}
+        <section class="adm-box"><div class="adm-box__head"><h3>Продажби по категория</h3><span class="muted small">след отстъпки, без доставка</span></div>
+          ${stack([["Телефони", catRev.phones, "var(--s1)"], ["Таблети", catRev.tablets, "var(--s2)"], ["Аксесоари", catRev.accessories, "var(--s3)"], ...(catRev.other ? [["Друго / премахнати артикули", catRev.other, "var(--s4)"]] : [])], (v) => eur(v))}</section>
+        <section class="adm-box"><div class="adm-box__head"><h3>Заявки по вид</h3><button class="link-btn" data-go="orders">Всички →</button></div>
+          ${typeRows.length ? barsH(typeRows, (v) => v) : `<p class="muted">Няма заявки в този период.</p>`}</section>
+      </div>
+      <div class="dash-two">
+        <section class="adm-box"><div class="adm-box__head"><h3>Отворени поръчки по статус</h3><button class="link-btn" data-go="orders">Обработи →</button></div>
+          ${stack(statusSeg, (v) => `${v} бр.`)}</section>
+        <section class="adm-box"><div class="adm-box__head"><h3>Кога пазаруват клиентите</h3><span class="muted small">поръчки, ремонти и запитвания</span></div>${heatHtml}</section>
+      </div>
+      <div class="dash-two">
+        <section class="adm-box"><div class="adm-box__head"><h3>Най-продавани</h3></div>${topList.length ? barsH(topList.map((t) => [t.name, t.rev, `${t.qty} бр.`]), (v) => eur(v), "var(--s1)") : `<p class="muted">Още няма продажби в този период.</p>`}</section>
+        <section class="adm-box"><div class="adm-box__head"><h3>Предстоящи часове в сервиза</h3></div>${upcoming.length ? `<ul class="dash-list">${upcoming.map((o) => `<li><b>${new Date(o.appointment).toLocaleString("bg-BG", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</b><span>${esc(o.name)} · ${esc(o.title.replace(/^Час [\d. :]+– /, ""))}</span><a href="tel:${esc(o.phone)}">${esc(o.phone)}</a></li>`).join("")}</ul>` : `<p class="muted">Няма записани часове.</p>`}
           <h3>Състояние</h3><div class="adm-row" id="mailState2"></div></section>
       </div>
       <div class="dash-two">
@@ -1316,7 +1375,7 @@
           ${all.length ? `<table class="adm-table dash-recent"><tbody>${[...all].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 7).map((o) => `<tr data-go="orders">
             <td><b>${esc(o.ref || "")}</b><small class="muted">${new Date(o.createdAt).toLocaleString("bg-BG", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</small></td>
             <td>${esc(o.name || "")}<small class="muted">${esc(({ order: "Поръчка", repair: "Ремонт", inquiry: "Запитване", withdrawal: "Отказ", newsletter: "Бюлетин", watch: "Следене", unsubscribe: "Отписване" })[o.type] || o.type)}</small></td>
-            <td class="num">${o.total ? eur(o.total) : ""}</td><td><span class="adm-badge adm-badge--${esc(o.status)}">${esc(o.status === "new" ? "нова" : o.status)}</span></td></tr>`).join("")}</tbody></table>` : `<p class="muted">Още няма заявки.</p>`}
+            <td class="num">${o.total ? eur(o.total) : ""}</td><td><span class="adm-badge adm-badge--${esc(o.status)}">${esc((OL.statuses?.[o.type] || {})[o.status] || o.status)}</span></td></tr>`).join("")}</tbody></table>` : `<p class="muted">Още няма заявки.</p>`}
         </section>
         <section class="adm-box"><div class="adm-box__head"><h3>Каталог</h3><button class="link-btn" data-go="products">Продукти →</button></div>
           ${(() => {
@@ -1332,7 +1391,16 @@
             return `<ul class="dash-stats">${rows.map(([n, v, st]) => `<li ${st ? `data-gostatus="${st}"` : ""}><span>${n}</span><b>${v}</b></li>`).join("")}</ul>`;
           })()}
         </section>
-      </div></div>`;
+      </div>
+      <div class="viz-tip" id="vizTip" role="tooltip" hidden></div></div>`;
+    // подсказка при посочване и при фокус с клавиатура (за всички графики)
+    const tip = $("#vizTip"), page = $(".adm-dash");
+    const showTip = (el, x, y) => { tip.innerHTML = el.dataset.tip; tip.hidden = false; const r = page.getBoundingClientRect(), w = tip.offsetWidth;
+      tip.style.left = Math.min(Math.max(8, x - r.left - w / 2), r.width - w - 8) + "px"; tip.style.top = (y - r.top - tip.offsetHeight - 12) + "px"; };
+    page.addEventListener("mousemove", (e) => { const el = e.target.closest("[data-tip]"); if (el) showTip(el, e.clientX, e.clientY); else tip.hidden = true; });
+    page.addEventListener("mouseleave", () => (tip.hidden = true));
+    page.addEventListener("focusin", (e) => { const el = e.target.closest("[data-tip]"); if (el) { const b = el.getBoundingClientRect(); showTip(el, b.left + b.width / 2, b.top); } });
+    page.addEventListener("focusout", () => (tip.hidden = true));
     mailState($("#mailState2"), false);
     m.addEventListener("click", (e) => {
       const d = e.target.closest("[data-days]"); if (d) { dashDays = +d.dataset.days; renderDash(); }
