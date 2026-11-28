@@ -65,6 +65,7 @@ const publicView = (o) => ({
   delivery: o.delivery || "", tracking: o.tracking || "", device: o.device || "", appointment: o.appointment || "",
 });
 const SLOT_RX = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
+const WNO_RX = /^GK-\d{4}-\d{5}$/;
 const summary = (o) => ({ ref: o.ref, type: o.type, status: o.status, createdAt: o.createdAt, name: o.customer?.name || "", phone: o.customer?.phone || "", total: o.total ?? null, title: o.title || "",
   items: (o.items || []).map((i) => ({ id: i.id, name: i.name, qty: i.qty, price: i.price })), promo: o.promo?.code || "", discount: o.promo?.discount || 0, appointment: o.appointment || "" });
 const KIND = { order: "поръчка", repair: "заявка за ремонт", inquiry: "запитване", withdrawal: "заявление за отказ от договора" };
@@ -173,6 +174,64 @@ export default async (req, context) => {
       const out = {};
       for (const b of blobs) out[b.key.slice(11)] = Number(await store.get(b.key)) || 0;
       return json({ uses: out });
+    }
+    // ---------- гаранционни карти ----------
+    if (req.method === "GET" && url.searchParams.has("warranties")) {
+      const list = (await store.get("windex", { type: "json" })) || [];
+      return json({ list, terms: (await store.get("wterms")) || "" });
+    }
+    if (req.method === "GET" && WNO_RX.test(url.searchParams.get("wno") || "")) {
+      const w = await store.get("w/" + url.searchParams.get("wno"), { type: "json" });
+      return w ? json(w) : json({ error: "not_found" }, 404);
+    }
+    if (req.method === "POST" && url.searchParams.has("wterms")) {
+      const body = await req.json().catch(() => ({}));
+      await store.set("wterms", clean(body.terms, 6000));
+      return json({ ok: true });
+    }
+    if (req.method === "POST" && url.searchParams.has("warranty")) {
+      const b = await req.json().catch(() => ({}));
+      const items = (Array.isArray(b.items) ? b.items : []).slice(0, 40).map((i) => ({
+        name: clean(i?.name, 200), variant: clean(i?.variant, 120), id: clean(i?.id, 40), imei: clean(i?.imei, 60),
+        months: Math.min(120, Math.max(1, Math.round(Number(i?.months) || 24))),
+      })).filter((i) => i.name);
+      const name = clean(b.customer?.name, 120);
+      if (!items.length || !name) return json({ error: "missing" }, 400);
+      const date = /^\d{4}-\d{2}-\d{2}$/.test(b.date || "") ? b.date : new Date().toISOString().slice(0, 10);
+      let no = WNO_RX.test(b.no || "") ? b.no : "";
+      const old = no ? await store.get("w/" + no, { type: "json" }) : null;
+      if (no && !old) return json({ error: "not_found" }, 404);
+      if (!no) { // пореден номер за годината: GK-2026-00001
+        const y = date.slice(0, 4), seq = (Number(await store.get("wseq/" + y)) || 0) + 1;
+        await store.set("wseq/" + y, String(seq));
+        no = `GK-${y}-${String(seq).padStart(5, "0")}`;
+      }
+      const w = {
+        no, date, createdAt: old?.createdAt || new Date().toISOString(), updatedAt: new Date().toISOString(),
+        ref: clean(b.ref, 40), doc: clean(b.doc, 80), note: clean(b.note, 600),
+        customer: { name, phone: clean(b.customer?.phone, 40), email: clean(b.customer?.email, 120) }, items,
+      };
+      await store.setJSON("w/" + no, w);
+      const index = ((await store.get("windex", { type: "json" })) || []).filter((x) => x.no !== no);
+      index.unshift({ no, date, ref: w.ref, name, phone: w.customer.phone, items: items.map((i) => ({ name: i.name, imei: i.imei, months: i.months })) });
+      index.sort((a, c) => c.no.localeCompare(a.no));
+      await store.setJSON("windex", index.slice(0, 5000));
+      if (w.ref && w.ref !== old?.ref) { // връзка от поръчката към картата
+        const o = await store.get("o/" + w.ref, { type: "json" });
+        if (o) { o.warranties = [...new Set([...(o.warranties || []), no])]; await store.setJSON("o/" + w.ref, o); }
+      }
+      return json({ ok: true, warranty: w });
+    }
+    if (req.method === "POST" && WNO_RX.test(url.searchParams.get("warranty_del") || "")) {
+      const no = url.searchParams.get("warranty_del");
+      const w = await store.get("w/" + no, { type: "json" });
+      await store.delete("w/" + no);
+      await store.setJSON("windex", ((await store.get("windex", { type: "json" })) || []).filter((x) => x.no !== no));
+      if (w?.ref) {
+        const o = await store.get("o/" + w.ref, { type: "json" });
+        if (o?.warranties) { o.warranties = o.warranties.filter((x) => x !== no); await store.setJSON("o/" + w.ref, o); }
+      }
+      return json({ ok: true });
     }
     if (req.method === "GET" && url.searchParams.get("ref")) {
       const o = await store.get("o/" + url.searchParams.get("ref"), { type: "json" });

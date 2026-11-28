@@ -49,6 +49,7 @@
   const PAGES = {
     dash: ["Табло", "Оборот, поръчки, ремонти и състояние на магазина"],
     orders: ["Поръчки и заявки", "Поръчки, ремонти, запитвания, записани часове и откази"],
+    warranty: ["Гаранционни карти", "Издаване и печат на гаранционни карти с IMEI – от поръчка, ремонт или покупка в магазина"],
     promos: ["Промо кодове", "Кодове за отстъпка, които клиентите въвеждат при поръчка"],
     watches: ["Следени цени", "Клиенти, които чакат намаление на продукт"],
     products: ["Продукти", "Цени, наличност, снимки, описания, скриване и изтриване"],
@@ -206,7 +207,7 @@
     document.title = PAGES[tab][0] + " | Админ GDMobil";
     const m = $("#main"), fresh = m.cloneNode(false);
     m.replaceWith(fresh); // нов елемент – без натрупани обработчици от предишния раздел
-    ({ chat: renderChat, dash: renderDash, promos: renderPromos, watches: renderWatches, orders: renderOrders, products: renderProducts, service: renderService, labels: renderLabels, home: renderHome, store: renderStore, reviews: renderReviews, analytics: renderAnalytics })[tab]();
+    ({ chat: renderChat, dash: renderDash, promos: renderPromos, watches: renderWatches, orders: renderOrders, warranty: renderWarranty, products: renderProducts, service: renderService, labels: renderLabels, home: renderHome, store: renderStore, reviews: renderReviews, analytics: renderAnalytics })[tab]();
   }
 
   /* ===== ПРОДУКТИ ===== */
@@ -1067,6 +1068,8 @@
       }
       const pb = e.target.closest("[data-print]");
       if (pb && oSel) printDoc(pb.dataset.print, oSel);
+      if (e.target.closest("[data-wnew]") && oSel) { wDraft = wFromOrder(oSel); tab = "warranty"; sessionStorage.setItem("gdm_admin_tab", tab); render(); return scrollTo(0, 0); }
+      const wp = e.target.closest("[data-wprint]"); if (wp) return wPrintNo(wp.dataset.wprint);
       if (e.target.id === "oSave") {
         const b = { status: $("#oStatus").value, note: $("#oNote").value.trim(), tracking: $("#oTrack").value.trim(), internalNote: $("#oInternal").value, notify: !!$("#oNotify")?.checked };
         e.target.disabled = true;
@@ -1090,7 +1093,9 @@
       ${o.customer.email ? `<label class="check"><input type="checkbox" id="oNotify" checked><span>Изпрати имейл на клиента при промяна</span></label>` : `<p class="muted small">Клиентът не е оставил имейл – обади се на ${esc(o.customer.phone)}.</p>`}
       <div class="adm-row"><button class="btn btn--primary" id="oSave">Запази статуса</button>
         ${o.type === "order" ? `<button class="btn btn--ghost" data-print="receipt">🖨 Стокова разписка</button>` : `<button class="btn btn--ghost" data-print="intake">🖨 Приемателен протокол</button>`}
+        ${["order", "repair"].includes(o.type) ? `<button class="btn btn--ghost" data-wnew>🛡 Гаранционна карта</button>` : ""}
         <button class="btn btn--ghost" data-print="summary">🖨 Печат</button></div>
+      ${(o.warranties || []).length ? `<p class="small">Издадени гаранционни карти: ${o.warranties.map((no) => `<button class="btn btn--ghost btn--sm" data-wprint="${esc(no)}">🖨 ${esc(no)}</button>`).join(" ")}</p>` : ""}
       <p class="muted small">Връзка за клиента: <a href="${esc(link)}" target="_blank">${esc(link)}</a></p>
       <h3>История</h3><ol class="adm-hist">${o.history.slice().reverse().map((h) => `<li><b>${esc(S[h.status] || h.status)}</b> <span class="muted small">${fmt(h.at)}</span>${h.note ? `<br>${esc(h.note)}` : ""}</li>`).join("")}</ol>`;
   }
@@ -1450,17 +1455,175 @@
     } else {
       body = `${head("Заявка")}${client}<pre>${esc(o.text || "")}</pre>`;
     }
+    openPrint(o.ref, body);
+  }
+  function openPrint(title, body) {
     const w = window.open("", "_blank");
     if (!w) return toast("Разреши изскачащите прозорци за печат");
-    w.document.write(`<!doctype html><html lang="bg"><head><meta charset="utf-8"><title>${esc(o.ref)}</title><style>
+    w.document.write(`<!doctype html><html lang="bg"><head><meta charset="utf-8"><title>${esc(title)}</title><style>
       *{box-sizing:border-box} body{font:13px/1.45 Arial,Helvetica,sans-serif;color:#111;margin:0;padding:28px} header{display:flex;justify-content:space-between;gap:20px;border-bottom:2px solid #111;padding-bottom:12px;margin-bottom:16px}
       .logo{font-size:22px} .logo span{color:#e8511b} h1{font-size:18px;margin:0 0 6px} .r{text-align:right} .box{border:1px solid #ccc;border-radius:8px;padding:10px 14px;margin:0 0 12px} .box h3{margin:0 0 6px;font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:#555}
       table{width:100%;border-collapse:collapse;margin:8px 0 12px} th,td{border-bottom:1px solid #ddd;padding:6px 8px;text-align:left;vertical-align:top} th{background:#f2f2f2;font-size:12px}
       td:nth-last-child(-n+3),th:nth-last-child(-n+3){text-align:right} .kv td,.kv td:nth-last-child(-n+3){text-align:left} .kv td:first-child{width:32%;color:#555} .blank{height:28px}
       tfoot td{border:0;text-align:right} .tot td{font-weight:bold;font-size:15px;border-top:2px solid #111} pre{white-space:pre-wrap;font:inherit;margin:0} .small{font-size:11px;color:#444}
       .sign{display:flex;gap:40px;margin-top:40px} .sign div{flex:1} .sign span{display:block;border-bottom:1px solid #111;height:34px} @media print{body{padding:0}}
+      .wt td:nth-last-child(-n+3),.wt th:nth-last-child(-n+3){text-align:left} .mono{font-family:Consolas,monospace;letter-spacing:.04em} .terms ol{margin:0;padding-left:18px;font-size:11px;color:#333} .terms li{margin:2px 0}
+      .svc td{height:26px;border:1px solid #ccc} .svc th{border:1px solid #ccc;font-size:11px} .svc td:nth-last-child(-n+3),.svc th:nth-last-child(-n+3){text-align:left}
     </style></head><body>${body}<script>window.onload=()=>{window.print()}<\/script></body></html>`);
     w.document.close();
+  }
+
+  /* ===== ГАРАНЦИОННИ КАРТИ ===== */
+  let WL = null, wTerms = "", wDraft = null, wQ = "";
+  const W_MONTHS = [3, 6, 12, 24, 36];
+  const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+  const addMonths = (iso, m) => { const [y, mo, d] = iso.split("-").map(Number); const x = new Date(y, mo - 1 + m, d); if (x.getDate() !== d) x.setDate(0); return x; };
+  const dBG = (x) => (x instanceof Date ? x : new Date(x + "T12:00")).toLocaleDateString("bg-BG", { day: "2-digit", month: "2-digit", year: "numeric" });
+  const DEVICE_NAMES = [...new Set(PRODUCTS.filter((p) => p.cat !== "accessories").map((p) => p.name))].sort((a, b) => a.localeCompare(b, "bg"));
+  const W_TERMS_DEFAULT = () => `1. Гаранционният срок започва от датата на продажбата, посочена в картата.
+2. Търговската гаранция не засяга правата на потребителя по законовата гаранция за съответствие на стоката с договора (2 години от доставката) съгласно Закона за предоставяне на цифрово съдържание и цифрови услуги и за продажба на стоки. При несъответствие потребителят може да избере безплатен ремонт или замяна, а когато това е невъзможно – отбив от цената или връщане на платената сума.
+3. Гаранцията не покрива повреди, причинени от: удар, падане, натиск или счупване; попадане на течност или влага; неправилна употреба или неоригинални/неизправни зарядни устройства; отваряне или ремонт от неупълномощени лица; софтуерни промени (root, jailbreak, неофициален фърмуер).
+4. При рекламация се представят устройството, тази гаранционна карта и документът за покупка (касов бон или фактура). За приетото устройство се съставя протокол.
+5. Срокът на гаранцията се удължава с времето, през което устройството е било в ремонт.
+6. Магазинът не носи отговорност за данните в устройството – преди предаване направете резервно копие.
+7. Рекламации се приемат в магазина: ${st("address")}, тел. ${st("phone")}, ${st("email")}.`;
+  // нова карта от поръчка или ремонт: устройствата – по едно на ред (всяко със свой IMEI)
+  function wFromOrder(o) {
+    let items = [];
+    if (o.type === "repair") items = [{ name: o.device || o.title || "Ремонт", variant: o.title && o.device ? "Ремонт: " + o.title : "", imei: "", months: 6 }];
+    else (o.items || []).forEach((i) => {
+      const dev = BY_VID.get(String(i.id))?.p.cat !== "accessories" && BY_VID.has(String(i.id));
+      const n = dev ? Math.min(i.qty || 1, 20) : 1;
+      for (let k = 0; k < n; k++) items.push({ id: i.id, name: i.name + (!dev && (i.qty || 1) > 1 ? ` (× ${i.qty})` : ""), variant: i.variant || "", imei: "", months: 24 });
+    });
+    if (!items.length) items = [{ name: "", variant: "", imei: "", months: 24 }];
+    return { ref: o.ref, date: today(), doc: "", note: "", customer: { name: o.customer.name, phone: o.customer.phone, email: o.customer.email || "" }, items };
+  }
+  const wNew = () => ({ ref: "", date: today(), doc: "", note: "", customer: { name: "", phone: "", email: "" }, items: [{ name: "", variant: "", imei: "", months: 24 }] });
+  function wRead() { // формата → wDraft (за да не се губи написаното при добавяне/махане на ред)
+    const f = $("#wForm"); if (!f || !wDraft) return;
+    const v = (id) => $("#" + id, f).value.trim();
+    Object.assign(wDraft, { date: v("wDate") || today(), doc: v("wDoc"), ref: v("wRef"), note: v("wNote"), customer: { name: v("wName"), phone: v("wPhone"), email: v("wEmail") } });
+    wDraft.items = $$("[data-wrow]", f).map((r, i) => ({ ...wDraft.items[i], name: $("[data-k=name]", r).value.trim(), variant: $("[data-k=variant]", r).value.trim(), imei: $("[data-k=imei]", r).value.trim(), months: +$("[data-k=months]", r).value }));
+  }
+  function wFormHtml() {
+    const w = wDraft;
+    return `<section class="adm-box" id="wForm"><div class="adm-row"><h2>${w.no ? "Редакция на " + esc(w.no) : "Нова гаранционна карта"}</h2>${w.ref ? `<span class="muted small">към ${esc(w.ref)}</span>` : ""}</div>
+      <div class="w-grid">
+        <label class="field"><span>Клиент – име и фамилия *</span><input class="input" id="wName" value="${esc(w.customer.name)}" required></label>
+        <label class="field"><span>Телефон</span><input class="input" id="wPhone" type="tel" value="${esc(w.customer.phone)}"></label>
+        <label class="field"><span>Имейл</span><input class="input" id="wEmail" type="email" value="${esc(w.customer.email)}"></label>
+        <label class="field"><span>Дата на продажба</span><input class="input" id="wDate" type="date" value="${esc(w.date)}"></label>
+        <label class="field"><span>Касов бон / фактура №</span><input class="input" id="wDoc" value="${esc(w.doc)}" placeholder="по избор"></label>
+        <label class="field"><span>Поръчка / ремонт №</span><input class="input" id="wRef" value="${esc(w.ref)}" placeholder="по избор"></label>
+      </div>
+      <datalist id="wDevices">${DEVICE_NAMES.map((n) => `<option value="${esc(n)}">`).join("")}</datalist>
+      <div class="adm-table-wrap"><table class="adm-table w-items"><thead><tr><th>Устройство / артикул *</th><th>Памет, цвят</th><th>IMEI / сериен №</th><th>Гаранция</th><th></th></tr></thead><tbody>
+        ${w.items.map((i, n) => `<tr data-wrow><td><input class="input" data-k="name" list="wDevices" value="${esc(i.name)}" placeholder="напр. Apple iPhone 16"></td>
+          <td><input class="input" data-k="variant" value="${esc(i.variant)}" placeholder="128 GB · Черен"></td>
+          <td><input class="input" data-k="imei" value="${esc(i.imei)}" inputmode="numeric" placeholder="15 цифри (*#06#)"></td>
+          <td><select class="select" data-k="months">${[...new Set([...W_MONTHS, i.months])].sort((a, b) => a - b).map((m) => `<option value="${m}" ${m === i.months ? "selected" : ""}>${m} мес.</option>`).join("")}</select></td>
+          <td><button class="icon-btn" type="button" data-wdelrow="${n}" aria-label="Премахни реда" title="Премахни">✕</button></td></tr>`).join("")}
+      </tbody></table></div>
+      <button class="btn btn--ghost btn--sm" type="button" id="wAddRow">+ Добави устройство</button>
+      <label class="field"><span>Бележка върху картата (по избор)</span><input class="input" id="wNote" value="${esc(w.note)}" placeholder="напр. Комплект: зарядно, кабел, калъф"></label>
+      <div class="adm-row"><button class="btn btn--primary" id="wSavePrint">Запази и печатай</button><button class="btn btn--ghost" id="wSave">Само запази</button><button class="btn btn--ghost" id="wCancel">Откажи</button></div>
+      <p class="muted small">IMEI се вижда с *#06# или в Настройки → Информация. Законовата гаранция за нова стока е 2 години; за ремонт обикновено се дава 3–6 месеца.</p>
+    </section>`;
+  }
+  const wValid = (x) => x.items.reduce((mx, i) => Math.max(mx, addMonths(x.date, i.months).getTime()), 0);
+  async function wSaveDraft(andPrint) {
+    wRead();
+    if (!wDraft.customer.name) { toast("Въведи име на клиента"); $("#wName")?.focus(); return; }
+    if (!wDraft.items.some((i) => i.name)) { toast("Добави поне едно устройство"); return; }
+    const r = await ordersApi("POST", "?warranty=1", wDraft);
+    if (!r.ok) return toast("Грешка при запис (" + r.status + ")");
+    const w = r.data.warranty; wDraft = null; WL = null; OL = null; oSel = null;
+    toast("✓ Гаранционна карта " + w.no);
+    if (andPrint) printWarranty(w);
+    renderWarranty();
+  }
+  async function wPrintNo(no) {
+    const r = await ordersApi("GET", "?wno=" + encodeURIComponent(no));
+    if (!r.ok) return toast("Картата не е намерена");
+    if (!WL) { const l = await ordersApi("GET", "?warranties=1"); if (l.ok) wTerms = l.data.terms || ""; }
+    printWarranty(r.data);
+  }
+  async function renderWarranty() {
+    freshMain();
+    const m = $("#main");
+    if (!WL) {
+      m.innerHTML = `<div class="adm-page"><p class="muted">Зареждане…</p></div>`;
+      const r = await ordersApi("GET", "?warranties=1");
+      if (tab !== "warranty") return;
+      if (!r.ok) { $("#main").innerHTML = `<div class="adm-page"><section class="adm-box"><p>Списъкът не може да се зареди (${r.status}).</p></section></div>`; return; }
+      WL = r.data.list || []; wTerms = r.data.terms || "";
+    }
+    const q = wQ.toLowerCase(), now = Date.now();
+    const list = WL.filter((x) => !q || [x.no, x.name, x.phone, x.ref, ...x.items.map((i) => i.name + " " + i.imei)].join(" ").toLowerCase().includes(q));
+    $("#main").innerHTML = `<div class="adm-page adm-warranty">
+      ${wDraft ? wFormHtml() : ""}
+      <section class="adm-box"><div class="adm-row"><h2>Издадени карти (${WL.length})</h2>${wDraft ? "" : `<button class="btn btn--primary btn--sm" id="wNewBtn">+ Нова гаранционна карта</button>`}</div>
+        <input class="input" id="wQ" type="search" value="${esc(wQ)}" placeholder="Търси по №, клиент, телефон, IMEI или модел">
+        ${list.length ? `<div class="adm-table-wrap"><table class="adm-table"><thead><tr><th>№</th><th>Дата</th><th>Клиент</th><th>Устройства</th><th>Валидна до</th><th></th></tr></thead><tbody>
+          ${list.map((x) => { const until = wValid(x); return `<tr data-wno="${esc(x.no)}"><td><b>${esc(x.no)}</b>${x.ref ? `<br><span class="muted small">${esc(x.ref)}</span>` : ""}</td><td>${dBG(x.date)}</td>
+            <td>${esc(x.name)}${x.phone ? `<br><a href="tel:${esc(x.phone)}">${esc(x.phone)}</a>` : ""}</td>
+            <td>${x.items.map((i) => `${esc(i.name)}${i.imei ? `<br><span class="muted small">IMEI ${esc(i.imei)}</span>` : ""}`).join("<br>")}</td>
+            <td><span class="adm-badge ${until >= now ? "adm-badge--ready" : "adm-badge--closed"}">${until >= now ? dBG(new Date(until)) : "изтекла"}</span></td>
+            <td><div class="adm-row adm-row--nowrap"><button class="btn btn--ghost btn--sm" data-wact="print">🖨 Печат</button><button class="btn btn--ghost btn--sm" data-wact="edit">Редакция</button><button class="icon-btn" data-wact="del" aria-label="Изтрий" title="Изтрий">🗑</button></div></td></tr>`; }).join("")}
+        </tbody></table></div>` : `<p class="muted">${WL.length ? "Няма карти, които отговарят на търсенето." : "Още няма издадени карти. Създай нова тук или от поръчка/ремонт в „Поръчки и заявки“ → „Гаранционна карта“."}</p>`}
+      </section>
+      <section class="adm-box"><details><summary><b>Условия на гаранцията</b> <span class="muted small">– печатат се на всяка карта</span></summary>
+        <textarea class="input" id="wTerms" rows="12">${esc(wTerms || W_TERMS_DEFAULT())}</textarea>
+        <div class="adm-row"><button class="btn btn--ghost btn--sm" id="wTermsSave">Запази условията</button><button class="btn btn--ghost btn--sm" id="wTermsReset">Върни стандартните</button></div>
+        <p class="muted small">Прегледай текста с юрист или счетоводител. Законовата гаранция (2 години за нова стока) не може да се ограничава.</p></details></section>
+    </div>`;
+    const main = $("#main");
+    main.addEventListener("input", (e) => { if (e.target.id === "wQ") { wQ = e.target.value; clearTimeout(renderWarranty.t); renderWarranty.t = setTimeout(() => { renderWarranty(); const i = $("#wQ"); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 250); } });
+    main.addEventListener("click", async (e) => {
+      const t = e.target;
+      if (t.id === "wNewBtn") { wDraft = wNew(); renderWarranty(); return $("#wName")?.focus(); }
+      if (t.id === "wCancel") { wDraft = null; return renderWarranty(); }
+      if (t.id === "wAddRow") { wRead(); wDraft.items.push({ name: "", variant: "", imei: "", months: wDraft.items.at(-1)?.months || 24 }); renderWarranty(); return $$("[data-wrow] [data-k=name]").at(-1)?.focus(); }
+      const dr = t.closest("[data-wdelrow]"); if (dr) { wRead(); wDraft.items.splice(+dr.dataset.wdelrow, 1); if (!wDraft.items.length) wDraft.items.push({ name: "", variant: "", imei: "", months: 24 }); return renderWarranty(); }
+      if (t.id === "wSave" || t.id === "wSavePrint") { t.disabled = true; await wSaveDraft(t.id === "wSavePrint"); if (t.isConnected) t.disabled = false; return; }
+      if (t.id === "wTermsReset") { $("#wTerms").value = W_TERMS_DEFAULT(); return; }
+      if (t.id === "wTermsSave") {
+        const terms = $("#wTerms").value.trim();
+        const r = await ordersApi("POST", "?wterms=1", { terms: terms === W_TERMS_DEFAULT() ? "" : terms });
+        if (r.ok) { wTerms = terms === W_TERMS_DEFAULT() ? "" : terms; toast("✓ Условията са запазени"); } else toast("Грешка (" + r.status + ")");
+        return;
+      }
+      const act = t.closest("[data-wact]"); if (!act) return;
+      const no = act.closest("tr[data-wno]").dataset.wno;
+      if (act.dataset.wact === "print") return wPrintNo(no);
+      if (act.dataset.wact === "edit") {
+        const r = await ordersApi("GET", "?wno=" + encodeURIComponent(no));
+        if (!r.ok) return toast("Картата не е намерена");
+        wDraft = r.data; renderWarranty(); return scrollTo(0, 0);
+      }
+      if (act.dataset.wact === "del") {
+        if (!confirm(`Изтриване на гаранционна карта ${no}? Номерът няма да се използва отново.`)) return;
+        const r = await ordersApi("POST", "?warranty_del=" + encodeURIComponent(no));
+        if (r.ok) { WL = WL.filter((x) => x.no !== no); OL = null; toast("Картата е изтрита"); renderWarranty(); } else toast("Грешка (" + r.status + ")");
+      }
+    });
+  }
+  function printWarranty(w) {
+    const terms = (wTerms || W_TERMS_DEFAULT()).split(/\n+/).map((l) => l.trim()).filter(Boolean);
+    const body = `<header><div><b class="logo">GD<span>Mobil</span></b><div>ИН-ТЕЛ ЕООД · ЕИК 101560088<br>${esc(st("address"))}<br>${esc(st("phone"))} · ${esc(st("email"))}</div></div>
+      <div class="r"><h1>Гаранционна карта</h1><div>№ <b>${esc(w.no)}</b><br>Дата на продажба: <b>${dBG(w.date)}</b></div></div></header>
+      <section class="box"><h3>Купувач</h3><p><b>${esc(w.customer.name)}</b>${w.customer.phone ? `<br>Тел.: ${esc(w.customer.phone)}` : ""}${w.customer.email ? `<br>${esc(w.customer.email)}` : ""}</p>
+        ${w.doc || w.ref ? `<p class="small">${w.doc ? `Документ за покупка: ${esc(w.doc)}` : ""}${w.doc && w.ref ? " · " : ""}${w.ref ? `Поръчка/ремонт № ${esc(w.ref)}` : ""}</p>` : ""}</section>
+      <table class="wt"><thead><tr><th>#</th><th>Устройство / артикул</th><th>IMEI / сериен №</th><th>Гаранция</th><th>Валидна до</th></tr></thead><tbody>
+        ${w.items.map((i, n) => `<tr><td>${n + 1}</td><td><b>${esc(i.name)}</b>${i.variant ? `<br><small>${esc(i.variant)}</small>` : ""}</td><td class="mono">${esc(i.imei) || "&nbsp;"}</td><td>${i.months} мес.</td><td>${dBG(addMonths(w.date, i.months))}</td></tr>`).join("")}
+      </tbody></table>
+      ${w.note ? `<p><b>Бележка:</b> ${esc(w.note)}</p>` : ""}
+      <section class="box terms"><h3>Гаранционни условия</h3><ol>${terms.map((l) => `<li>${esc(l.replace(/^\d+[.)]\s*/, ""))}</li>`).join("")}</ol></section>
+      <section class="box"><h3>Отметки на сервиза</h3><table class="kv svc"><thead><tr><th>Дата на приемане</th><th>Описание на повредата / извършен ремонт</th><th>Дата на връщане</th><th>Подпис</th></tr></thead>
+        <tbody>${"<tr><td></td><td></td><td></td><td></td></tr>".repeat(3)}</tbody></table></section>
+      <div class="sign"><div>Продавач (подпис и печат):<span></span></div><div>Купувач – запознат съм с условията и получих устройството в изправност:<span></span></div></div>`;
+    openPrint(w.no, body);
   }
 
   /* ===== СТАТИСТИКА ===== */

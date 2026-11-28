@@ -474,3 +474,20 @@ tr[hidden] { display: none; }
 @media (max-width: 700px) { .adm-dash .dash-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .adm-dash .kpi { padding-bottom: 44px; }
 .kpi__v { white-space: nowrap; font-size: clamp(1.25rem, 1.6vw, 1.75rem) !important; }
+
+/* гаранционни карти */
+.w-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 14px; }
+@media (max-width: 900px) { .w-grid { grid-template-columns: minmax(0, 1fr); } }
+.w-items td { vertical-align: middle; }
+.w-items td:first-child { min-width: 220px; } .w-items td:nth-child(3) { min-width: 170px; } .w-items td:nth-child(4) { width: 150px; min-width: 130px; }
+.w-items .input, .w-items .select { margin: 0; }
+.adm-warranty #wQ { margin: 4px 0 12px; }
+.adm-row--nowrap { flex-wrap: nowrap; }
+@media (max-width: 700px) {
+  .w-items thead { display: none; }
+  .w-items, .w-items tbody { display: block; }
+  .w-items { min-width: 0 !important; width: 100%; }
+  .w-items tr { display: grid; grid-template-columns: minmax(0, 1fr) 112px auto; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .w-items td { display: block; padding: 0; border: 0; min-width: 0 !important; width: auto !important; }
+  .w-items td:nth-child(-n+2) { grid-column: 1 / -1; }
+}
