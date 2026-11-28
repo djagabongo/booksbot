@@ -62,11 +62,47 @@ def prepare_dist():
     shutil.copytree(os.path.join(ROOT, "assets"), os.path.join(DIST, "assets"), copy_function=link_or_copy)
 
 
+def split_catalog():
+    """Каталогът за магазина се разделя: catalog.js (телефони, таблети, модели, лога) се зарежда веднага,
+    catalog-acc.js (аксесоарите – ~88 % от данните) – паралелно, след показването на страницата."""
+    src = load_js(os.path.join(ROOT, "assets", "catalog.js"), "CATALOG")
+    acc = [g for g in src["groups"] if g["c"] == "accessories"]
+    core = dict(src, groups=[g for g in src["groups"] if g["c"] != "accessories"])
+    head = "/* Автоматично генериран от tools/build_dist.py – не редактирайте ръчно. */\n"
+    rewrite(os.path.join(DIST, "assets", "catalog.js"), head + "window.CATALOG=" + json.dumps(core, ensure_ascii=False, separators=(",", ":")) + ";\n")
+    rewrite(os.path.join(DIST, "assets", "catalog-acc.js"), head + "window.CATALOG_ACC=" + json.dumps(acc, ensure_ascii=False, separators=(",", ":")) + ";\n")
+    print(f"каталог: основен {os.path.getsize(os.path.join(DIST, 'assets', 'catalog.js')) // 1024} KB + аксесоари {os.path.getsize(os.path.join(DIST, 'assets', 'catalog-acc.js')) // 1024} KB (отделно)")
+
+
+def minify_assets():
+    """Минифициране на JS и CSS в dist с esbuild (npm i -D esbuild). Без esbuild файловете остават както са."""
+    exe = os.path.join(ROOT, "node_modules", ".bin", "esbuild")
+    if not os.path.exists(exe):
+        print("(esbuild липсва – без минифициране; npm install в gdmobil-shop)")
+        return
+    d = os.path.join(DIST, "assets")
+    before = after = 0
+    for f in ["app.js", "admin.js", "boot.js", "styles.css", "admin.css"]:
+        p = os.path.join(d, f)
+        if not os.path.exists(p):
+            continue
+        src = open(p, encoding="utf-8").read()
+        loader = "css" if f.endswith(".css") else "js"
+        r = subprocess.run([exe, "--minify", f"--loader={loader}", "--charset=utf8", "--legal-comments=none"],
+                           input=src, capture_output=True, text=True)
+        if r.returncode != 0 or not r.stdout.strip():
+            print(f"(минифициране на {f} не успя – остава оригиналът)", r.stderr[:200])
+            continue
+        before += len(src.encode()); after += len(r.stdout.encode())
+        rewrite(p, r.stdout)
+    print(f"минифицирани JS/CSS: {before // 1024} KB → {after // 1024} KB")
+
+
 def asset_versions():
     """Кратък отпечатък на всеки JS/CSS файл – добавя се като ?v=… към адреса, за да не ползва браузърът стар кеш след публикуване."""
     import hashlib
     out = {}
-    d = os.path.join(ROOT, "assets")
+    d = os.path.join(DIST, "assets")
     for f in os.listdir(d):
         if f.endswith((".js", ".css")):
             out[f] = hashlib.md5(open(os.path.join(d, f), "rb").read()).hexdigest()[:10]
@@ -177,12 +213,14 @@ def main():
         return f"assets/img/products/{h}.webp" if big or h in no_thumb or re.match(r"^cs\d+$", h) else f"assets/img/products/{h}-sm.webp"
 
     prepare_dist()
+    split_catalog()
+    minify_assets()
     ver = asset_versions()
     template = stamp(open(os.path.join(ROOT, "index.html"), encoding="utf-8").read(), ver)
     for f in ["index.html", "admin.html"]:
         rewrite(os.path.join(DIST, f), stamp(open(os.path.join(ROOT, f), encoding="utf-8").read(), ver))
     boot = open(os.path.join(ROOT, "assets", "boot.js"), encoding="utf-8").read()
-    rewrite(os.path.join(DIST, "assets", "boot.js"), boot.replace('"assets/app.js"', f'"assets/app.js?v={ver["app.js"]}"'))
+    rewrite(os.path.join(DIST, "assets", "boot.js"), boot.replace('"assets/app.js"', f'"assets/app.js?v={ver["app.js"]}"').replace('"assets/catalog-acc.js"', f'"assets/catalog-acc.js?v={ver["catalog-acc.js"]}"'))
 
     def page(path, title, desc, body, ld=None, image=None):
         url = f"{site}{path}"
@@ -390,6 +428,18 @@ def main():
     # ---------- отказ от договора и отписване (формите се показват от сайта) ----------
     urls.append(page("/withdraw/", "Отказ от договора | GDMobil", "Функция за отказ от договор за покупка от разстояние в 14-дневния срок – с потвърждение за дата и час.",
         f'''<section class="container page seo-pre">{crumbs([("Отказ от договора", None)])}<h1>Отказ от договора</h1><p>Като потребител можеш да се откажеш от покупка от разстояние в срок от 14 дни от получаването на стоката, без да посочваш причина. Попълни формата и потвърди с бутона „Потвърждавам отказа от договора“.</p><p><a class="btn btn--primary" href="#/withdraw">Към формата за отказ</a></p></section>'''))
+    # директни адреси на страниците, които иначе съществуват само вътре в магазина
+    hrs = "".join(f"<li>{E(d)}: {E(h)}</li>" for d, h in store.get("hours", []))
+    urls.append(page("/contact/", "Контакти – GDMobil, ул. „Солун“ 21, Гоце Делчев", f'GDMobil – магазин и сервиз за телефони: {store.get("address", "")}, тел. {store.get("phone", "")}, {store.get("email", "")}. Работно време и упътване.',
+        f'''<section class="container page seo-pre">{crumbs([("Контакти", None)])}<h1>Контакти</h1><p>{E(store.get("company", ""))} · {E(store.get("address", ""))}</p>
+<p>Телефон: <a href="tel:{E(store.get("phoneIntl", ""))}">{E(store.get("phone", ""))}</a> · Имейл: <a href="mailto:{E(store.get("email", ""))}">{E(store.get("email", ""))}</a></p><h2>Работно време</h2><ul class="seo-list">{hrs}</ul>
+<p><a class="btn btn--primary" href="#/contact">Карта и упътване</a></p></section>'''))
+    page("/track/", "Проследяване на поръчка или ремонт | GDMobil", "Провери статуса на поръчка или ремонт в GDMobil по номер и телефон.",
+        f'''<section class="container page seo-pre"><h1>Проследи поръчка или ремонт</h1><p><a class="btn btn--primary" href="#/track">Към проследяването</a></p></section>''')
+    page("/compare/", "Сравнение на телефони | GDMobil", "Сравни характеристиките на избраните телефони и таблети.",
+        f'''<section class="container page seo-pre"><h1>Сравнение</h1><p><a class="btn btn--primary" href="#/compare">Към сравнението</a></p></section>''')
+    page("/inquiries/", "Запитвания за продукти | GDMobil", "Изпрати запитване за наличност или цена на продукт в GDMobil.",
+        f'''<section class="container page seo-pre"><h1>Запитвания за продукти</h1><p><a class="btn btn--primary" href="#/inquiries">Към запитванията</a></p></section>''')
     page("/unsubscribe/", "Отписване | GDMobil", "Отписване от бюлетина и известията за намаление на GDMobil.",
         f'''<section class="container page seo-pre"><h1>Отписване от бюлетина</h1><p><a class="btn btn--primary" href="#/unsubscribe">Към формата за отписване</a></p></section>''')
 

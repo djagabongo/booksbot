@@ -84,12 +84,16 @@
     BY_SLUG.set(p.slug, p);
   }
 
-  for (const g of C.groups) {
+  const addGroup = (g) => {
+    if (BY_SLUG.has(g.s)) return;
     addProduct({
       kind: "g", slug: g.s, name: g.n, brand: g.b, cat: g.c, mk: g.mk, specs: g.sp || {}, sub: g.sc, compat: g.cm, desc: g.d,
       variants: g.v.map((a) => ({ id: a[0], storage: a[1], ram: a[2], color: a[3], conn: a[4], base: a[5], img: a[6], code: a[7], disc: a[8], stock: a[9], gal: a[10] || [], old: a[11], model: a[12] || "", vmk: a[13] || "" })),
     });
-  }
+  };
+  C.groups.forEach(addGroup);
+  // Аксесоарите идват от отделен файл след показването на страницата (по-бързо зареждане).
+  let ACC_READY = false;
   for (const i of C.items) {
     addProduct({
       kind: "i", slug: i.s, name: i.n, brand: i.b, cat: i.c, sub: i.sc, compat: i.cm, desc: i.d, specs: {},
@@ -485,6 +489,7 @@
 
   function pageCatalog(key, q) {
     const catKey = CAT_NAMES[key] ? key : "all";
+    if (!ACC_READY && (catKey !== "phones" && catKey !== "tablets" || q.get("q") || q.get("model"))) return waitAcc();
     cat = {
       key: catKey,
       brands: new Set((q.get("brand") || "").split(",").filter(Boolean)),
@@ -866,9 +871,10 @@
          <button class="btn btn--primary btn--lg btn--block" data-add="${cur.id}">${icon("bag")} Добави в количката</button>`;
   }
 
+  const waitAcc = () => { if (!view.querySelector(".seo-pre")) view.innerHTML = `<section class="container page"><p class="muted page-loading">Зареждане…</p></section>`; };
   function pageProduct(slug, q) {
     const p = BY_SLUG.get(slug);
-    if (!p) return pageNotFound();
+    if (!p) return ACC_READY ? pageNotFound() : waitAcc();
     let cur = p.variants.find((v) => v.id === +q.get("v")) || p.def;
     let gi = 0;
     setTitle(p.name);
@@ -890,7 +896,7 @@
     const recent = state.recent.slice(1).map((s) => BY_SLUG.get(s)).filter(Boolean).slice(0, 8);
     const keySpecs = ["Дисплей", "Основна камера", "Батерия", "Процесор"].filter((k) => p.specs[k]);
 
-    const preImg = view.querySelector(".seo-pre .pd__stage img"); // снимката от страницата за Google – остава, без мигане
+    const preImg = view.querySelector(".seo-pre .pd__stage img") || view.querySelector("#pdImg"); // снимката от страницата за Google – остава, без мигане
     view.innerHTML = `<section class="container page">
       ${crumbs([[CAT_NAMES[p.cat], `#/c/${p.cat}`], [p.name]])}
       <div class="pd">
@@ -1603,7 +1609,7 @@
       hours: () => `🕘 <b>Работно време</b><br>${S.hours.map(([d, h]) => `${esc(d)}: <b>${esc(h)}</b>`).join("<br>")}<br><br>${todayText()}<br>📍 ${esc(S.address)}`,
       address: () => `📍 Магазинът и сервизът са на <b>${esc(S.address)}</b>.<br><a class="msg__link" href="${esc(S.maps)}" target="_blank" rel="noopener">Упътване в Google Maps →</a><br>${todayText()}`,
       delivery: () => `🚚 <b>Доставка</b><br>• Вземане от магазина – <b>без такса</b>, след потвърждение, че конфигурацията е готова.<br>• <b>Еконт или Спиди</b> до офис или адрес в България – таксата и срокът се потвърждават от магазина преди изпращане.<br>${link("#/legal/delivery", "Доставка и плащане")}`,
-      payment: () => `💳 <b>Плащане</b><br>• В магазина – при вземане на място.<br>• <b>Наложен платеж</b> – при доставка с куриер.<br>Не се изисква предплащане за непотвърдена заявка. За други възможности (напр. на изплащане) – попитай колегите ни.${human()}`,
+      payment: () => `💳 <b>Плащане</b><br>• В магазина – при вземане на място.<br>• <b>Наложен платеж</b> – при доставка с куриер.<br>Не се изисква предплащане за непотвърдена заявка. За други въпроси – попитай колегите ни.${human()}`,
       returns: () => `↩️ <b>Връщане и гаранция</b><br>• При покупка онлайн имаш <b>14 дни</b> за отказ без причина.<br>• За новите стоки важи минимум <b>2 години законова гаранция</b>.<br>• Рекламации: ${esc(S.email)} или в магазина.<br>${link("#/legal/returns", "Гаранция и връщане")}`,
       order: () => `📦 След заявка получаваш <b>номер на заявката</b>. Магазинът потвърждава наличността, сумата и срока по телефона или имейла, а при изпращане – номер на товарителница.<br>Статуса на поръчка или ремонт виждаш в <a href="#/track">Проследяване</a> – с номера и последните 4 цифри от телефона. Ако имаш въпрос:${human()}`,
       human: () => `Разбира се – ето как да говориш с колега от GDMobil:<br>${todayText()}${human()}`,
@@ -2812,15 +2818,16 @@
   function go(h) { if (location.hash === h) router(); else location.hash = h; }
   let lastPath = null;
   let navCount = 0;
-  function router() {
+  function router(e) {
+    const soft = e === "soft";
     const raw = location.hash.slice(1);
     if (raw === "cart") { history.replaceState(null, "", "#" + (lastPath ? "/" + lastPath.replace(/\?$/, "") : "/")); return openDrawer("cartDrawer"); }
     if (raw && !raw.startsWith("/")) return; // обикновена котва (#view)
     const { parts, q, anchor } = parseRoute();
     const key = routeKey();
     // само котва в същата страница → плавен скрол
-    if (anchor && key === lastPath) return document.getElementById(anchor)?.scrollIntoView({ behavior: "smooth" });
-    closeModal(); closeDrawers(); closeSearch();
+    if (!soft && anchor && key === lastPath) return document.getElementById(anchor)?.scrollIntoView({ behavior: "smooth" });
+    if (!soft) { closeModal(); closeDrawers(); closeSearch(); }
     $("#suggest").hidden = true;
     if (parts[0] !== "p") setLd("ld-product", null);
     if (parts[0] !== "service") setLd("ld-svcfaq", null);
@@ -2842,8 +2849,9 @@
       case "guides": parts[1] ? pageGuide(parts[1]) : pageGuides(); break;
       default: pageNotFound();
     }
-    if (!anchor && parts[0] !== "contact") window.scrollTo(0, 0);
+    if (!soft && !anchor && parts[0] !== "contact") window.scrollTo(0, 0);
     lastPath = routeKey();
+    if (soft) return;
     reveal();
     if (consent().ext && $("[data-loadmap]") && !$("#map iframe")) $("[data-loadmap]").click(); // картата – само със съгласие
     if (navCount++) { view.classList.remove("view-in"); void view.offsetWidth; view.classList.add("view-in"); }
@@ -3067,6 +3075,16 @@
   initAnalytics();
   consentBar();
   router();
+  function onAcc(groups) {
+    if (ACC_READY) return;
+    ACC_READY = true;
+    (groups || []).forEach(addGroup);
+    renderCart(); renderFavs();
+    const part = parseRoute().parts[0];
+    if (!part || part === "c" || part === "p") { const y = scrollY; router("soft"); scrollTo(0, y); }
+  }
+  if (window.CATALOG_ACC_READY) onAcc(window.CATALOG_ACC_READY);
+  else addEventListener("gdm:acc", (e) => onAcc(e.detail));
   if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
     addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));
   }

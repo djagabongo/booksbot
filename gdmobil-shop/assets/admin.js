@@ -110,7 +110,8 @@
     sessionStorage.removeItem(PW_KEY);
     $("#loginMsg").textContent =
       r.status === 503 ? "Паролата не е настроена. В Netlify добави променлива ADMIN_PASSWORD (поне 8 знака) и публикувай отново."
-      : r.status === 401 ? "Грешна парола."
+      : r.status === 429 ? `Твърде много грешни пароли – входът е заключен за ${Math.ceil(((r.data && r.data.retryAfter) || 900) / 60)} мин. Опитай по-късно.`
+      : r.status === 401 ? `Грешна парола.${r.data && r.data.left != null ? ` Остават ${r.data.left} опита преди заключване за 15 минути.` : ""}`
       : r.status === 404 ? "Админ функцията не е публикувана на този адрес."
       : "Няма връзка със сървъра.";
     return false;
@@ -1156,7 +1157,7 @@
       <section class="adm-box"><h2>Как да „обучиш“ асистента</h2>
         <p class="muted">Асистентът вече знае цените на ремонтите, доставката, гаранцията, въпросите и отговорите и ръководствата от сайта, и вижда намерените продукти с цени.
         Тук добавяш <b>своите</b> правила и отговори. Те важат веднага след „Запази“ и са с предимство пред общите. <a class="link" href="./#/" target="_blank">Пробвай чата в сайта →</a></p>
-        <label class="field"><span>Указания (свободен текст)</span><textarea class="input" id="chNotes" rows="7" placeholder="Напр.: Изкупуваме стари телефони срещу отстъпка – клиентът да донесе телефона за оценка.&#10;Изплащане предлагаме чрез TBI Bank в магазина.&#10;През август работим и в събота до 16:00.">${esc(CH.notes || "")}</textarea></label>
+        <label class="field"><span>Указания (свободен текст)</span><textarea class="input" id="chNotes" rows="7" placeholder="Напр.: Изкупуваме стари телефони срещу отстъпка – клиентът да донесе телефона за оценка.&#10;През август работим и в събота до 16:00.">${esc(CH.notes || "")}</textarea></label>
         <p class="muted small">Пиши кратки и конкретни изречения. Не пиши лични данни или пароли – текстът се изпраща на AI модела при всеки въпрос.</p></section>
       <section class="adm-box"><div class="adm-row"><h2>Готови отговори (${CH.qa.length})</h2><button class="btn btn--primary btn--sm" id="qaAdd">+ Нов отговор</button></div>
         <div class="adm-reviews" id="qaList">${CH.qa.map((x, i) => `<div class="adm-rev" data-i="${i}">

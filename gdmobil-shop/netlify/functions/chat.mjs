@@ -3,6 +3,7 @@
 // Без нея функцията връща 503 и сайтът използва вградения асистент с готови отговори.
 import Anthropic from "@anthropic-ai/sdk";
 import { getStore } from "@netlify/blobs";
+import { adminAuth } from "../lib/auth.mjs";
 import { createHash, randomInt, timingSafeEqual } from "node:crypto";
 import vm from "node:vm";
 
@@ -128,8 +129,8 @@ async function logQuestion(q, a) {
     await logStore().setJSON(`q/${new Date().toISOString()}-${randomInt(1000, 10000)}`, { q: clean(q, 400), a: clean(a, 500), at: new Date().toISOString() });
   } catch {}
 }
-async function adminLog(req, url) {
-  if (!passwordOk(req.headers.get("x-admin-password"))) { await new Promise((r) => setTimeout(r, 900)); return json({ error: "unauthorized" }, 401); }
+async function adminLog(req, url, context) {
+  const deny = await adminAuth(req, context); if (deny) return deny;
   const s = logStore();
   if (req.method === "POST" && url.searchParams.get("logdel")) {
     const k = url.searchParams.get("logdel");
@@ -160,7 +161,7 @@ const clean = (s, n = MAX_CHARS) => String(s ?? "").replace(/[\u0000-\u0008\u000
 
 export default async (req, context) => {
   const url = new URL(req.url);
-  if (req.headers.has("x-admin-password")) return adminLog(req, url);
+  if (req.headers.has("x-admin-password")) return adminLog(req, url, context);
   if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405);
   if (!client) return json({ error: "not_configured" }, 503);
 

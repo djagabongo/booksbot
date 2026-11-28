@@ -4,6 +4,7 @@
 // • Клиентът проследява статуса по номер + последните 4 цифри от телефона.
 // • Админ панелът (ADMIN_PASSWORD) вижда списъка и сменя статусите.
 import { getStore } from "@netlify/blobs";
+import { adminAuth } from "../lib/auth.mjs";
 import { createHash, randomInt, timingSafeEqual } from "node:crypto";
 import { runDaily } from "./daily.mjs";
 import { low30For } from "../lib/prices.mjs";
@@ -138,7 +139,7 @@ export default async (req, context) => {
 
   // ---------- админ ----------
   if (admin) {
-    if (!passwordOk(req.headers.get("x-admin-password"))) { await wait(900); return json({ error: "unauthorized" }, 401); }
+    const deny = await adminAuth(req, context); if (deny) return deny;
     if (req.method === "GET" && url.searchParams.has("list")) {
       const index = (await store.get("index", { type: "json" })) || [];
       return json({ orders: index.slice(0, 1000), statuses: STATUSES });

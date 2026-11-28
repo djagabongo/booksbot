@@ -2,6 +2,7 @@
 //   POST /api/media            – качване (само с паролата на админ панела); тялото е самата снимка (webp/jpeg/png, до 3 MB)
 //   GET  /media/<id>.<ext>     – показване в сайта (публично, кешира се дълго – всяка снимка има уникално име)
 import { getStore } from "@netlify/blobs";
+import { adminAuth } from "../lib/auth.mjs";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 
 const TYPES = { "image/webp": "webp", "image/jpeg": "jpg", "image/png": "png" };
@@ -25,7 +26,7 @@ function sniff(buf) {
   return "";
 }
 
-export default async (req) => {
+export default async (req, context) => {
   const store = getStore({ name: "gdmobil-media" });
   const url = new URL(req.url);
 
@@ -38,7 +39,7 @@ export default async (req) => {
   }
 
   if (req.method === "POST" && url.pathname === "/api/media") {
-    if (!passwordOk(req.headers.get("x-admin-password"))) return json({ error: "unauthorized" }, 401);
+    const deny = await adminAuth(req, context); if (deny) return deny;
     const buf = await req.arrayBuffer();
     if (!buf.byteLength) return json({ error: "empty" }, 400);
     if (buf.byteLength > MAX) return json({ error: "too_large" }, 413);

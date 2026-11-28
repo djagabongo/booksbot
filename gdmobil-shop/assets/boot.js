@@ -7,6 +7,43 @@
   const read = () => { try { return JSON.parse(localStorage.getItem(KEY) || "null"); } catch { return null; } };
   const write = (v) => { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch {} };
 
+  // цени, наличност, скрити/изтрити продукти, варианти и редакции – за списък от групи
+  function applyGroups(o, groups) {
+    o = o || {};
+    const prices = o.prices || {}, stock = o.stock || {}, hidden = new Set([...(o.hidden || []), ...(o.deleted || [])]);
+    const vadd = o.vadd || {}, vedits = o.vedits || {}, vdel = new Set((o.vdel || []).map(String));
+    const VI = { storage: 1, ram: 2, color: 3, conn: 4, model: 12 };
+    const str = (x) => String(x ?? "").slice(0, 80);
+    groups.forEach((g) => {
+      (Array.isArray(vadd[g.s]) ? vadd[g.s] : []).forEach((x) => {
+        if (!x || !x.id) return;
+        g.v.push([Number(x.id), str(x.storage), str(x.ram), str(x.color), str(x.conn), null, x.img || (g.v[0] && g.v[0][6]) || "", "", 0, 1, [], null, str(x.model), str(x.vmk)]);
+      });
+      g.v.forEach((v) => { const e = vedits[v[0]]; if (e && typeof e === "object") for (const k in VI) if (k in e) v[VI[k]] = str(e[k]); });
+      if (vdel.size) g.v = g.v.filter((v) => !vdel.has(String(v[0])));
+    });
+    groups = groups.filter((g) => g.v.length && !hidden.has(g.s));
+    groups.forEach((g) => g.v.forEach((v) => {
+      if (prices[v[0]] != null && prices[v[0]] !== "") v[5] = Number(prices[v[0]]);
+      if (stock[v[0]] === 0 || stock[g.s] === 0) v[9] = 0;
+    }));
+    const ed = o.edits && typeof o.edits === "object" ? o.edits : {};
+    const ok = (u) => typeof u === "string" && /^(media\/[a-z0-9]+\.(webp|jpg|png)|https:\/\/[^\s"'<>]+)$/.test(u);
+    const gal = (e) => (Array.isArray(e.gal) ? e.gal.filter(ok) : null);
+    groups.forEach((g) => {
+      const e = ed[g.s]; if (!e) return;
+      if (e.n && String(e.n).trim()) g.n = String(e.n).trim();
+      if (typeof e.d === "string" && e.d.trim()) g.d = e.d.trim();
+      const gl = gal(e);
+      g.v.forEach((v) => {
+        const vi = e.vimg && e.vimg[v[0]];
+        if (ok(vi)) v[6] = vi; else if (ok(e.img)) v[6] = e.img;
+        if (gl) v[10] = gl;
+      });
+    });
+    return groups;
+  }
+
   function apply(o) {
     if (!o || typeof o !== "object") return;
     const S = window.STORE, L = (window.LABELS = window.LABELS || {}), C = window.CATALOG;
@@ -36,13 +73,8 @@
       if (Array.isArray(o.labels.newAdd)) L.newAdd = o.labels.newAdd;
       if (Array.isArray(o.labels.newRemove)) L.newRemove = o.labels.newRemove;
     }
-    // 3) цени, наличност и скрити продукти в каталога
-    const prices = o.prices || {}, stock = o.stock || {}, hidden = new Set([...(o.hidden || []), ...(o.deleted || [])]);
+    // 3) продукти, добавени ръчно от админ панела
     if (C) {
-      // варианти от админ панела: нови (vadd), променени текстове (vedits), изтрити (vdel)
-      const vadd = o.vadd || {}, vedits = o.vedits || {}, vdel = new Set((o.vdel || []).map(String));
-      const VI = { storage: 1, ram: 2, color: 3, conn: 4, model: 12 };
-      // продукти, добавени ръчно от админ панела
       const padd = o.padd && typeof o.padd === "object" ? o.padd : {};
       for (const s in padd) {
         const d = padd[s];
@@ -50,49 +82,12 @@
         C.groups.push({ s, n: String(d.n).slice(0, 160), b: String(d.b || "").slice(0, 40), c: ["phones", "tablets", "accessories"].includes(d.c) ? d.c : "accessories",
           mk: "", sc: String(d.sc || "").slice(0, 40), cm: Array.isArray(d.cm) ? d.cm.map(String) : [], v: [] });
       }
-      const str = (x) => String(x ?? "").slice(0, 80);
-      C.groups.forEach((g) => {
-        (Array.isArray(vadd[g.s]) ? vadd[g.s] : []).forEach((x) => {
-          if (!x || !x.id) return;
-          g.v.push([Number(x.id), str(x.storage), str(x.ram), str(x.color), str(x.conn), null, x.img || (g.v[0] && g.v[0][6]) || "", "", 0, 1, [], null, str(x.model), str(x.vmk)]);
-        });
-        g.v.forEach((v) => { const e = vedits[v[0]]; if (e && typeof e === "object") for (const k in VI) if (k in e) v[VI[k]] = str(e[k]); });
-        if (vdel.size) g.v = g.v.filter((v) => !vdel.has(String(v[0])));
-      });
-      C.groups = C.groups.filter((g) => g.v.length);
-      C.groups = C.groups.filter((g) => !hidden.has(g.s));
+      C.groups = applyGroups(o, C.groups);
+      const hidden = new Set([...(o.hidden || []), ...(o.deleted || [])]), prices = o.prices || {}, stock = o.stock || {};
       C.items = C.items.filter((i) => !hidden.has(i.s));
-      C.groups.forEach((g) => g.v.forEach((v) => {
-        if (prices[v[0]] != null && prices[v[0]] !== "") v[5] = Number(prices[v[0]]);
-        if (stock[v[0]] === 0 || stock[g.s] === 0) v[9] = 0;
-      }));
       C.items.forEach((i) => {
         if (prices[i.i] != null && prices[i.i] !== "") i.p = Number(prices[i.i]);
         if (stock[i.i] === 0 || stock[i.s] === 0) i.st = 0;
-      });
-    }
-    // 3а) редакции от админ панела: име, описание, снимки
-    const ed = o.edits && typeof o.edits === "object" ? o.edits : {};
-    if (C) {
-      const ok = (u) => typeof u === "string" && /^(media\/[a-z0-9]+\.(webp|jpg|png)|https:\/\/[^\s"'<>]+)$/.test(u);
-      const gal = (e) => (Array.isArray(e.gal) ? e.gal.filter(ok) : null);
-      C.groups.forEach((g) => {
-        const e = ed[g.s]; if (!e) return;
-        if (e.n && String(e.n).trim()) g.n = String(e.n).trim();
-        if (typeof e.d === "string" && e.d.trim()) g.d = e.d.trim();
-        const gl = gal(e);
-        g.v.forEach((v) => {
-          const vi = e.vimg && e.vimg[v[0]];
-          if (ok(vi)) v[6] = vi; else if (ok(e.img)) v[6] = e.img;
-          if (gl) v[10] = gl;
-        });
-      });
-      C.items.forEach((i) => {
-        const e = ed[i.s]; if (!e) return;
-        if (e.n && String(e.n).trim()) i.n = String(e.n).trim();
-        if (typeof e.d === "string" && e.d.trim()) i.d = e.d.trim();
-        if (ok(e.img)) i.im = e.img;
-        const gl = gal(e); if (gl) i.gl = gl;
       });
     }
     // 4) отзиви и статистика
@@ -102,9 +97,18 @@
 
   function start(o) {
     apply(o);
+    const base = document.querySelector("base") ? "/" : "";
     const s = document.createElement("script");
-    s.src = (document.querySelector("base") ? "/" : "") + "assets/app.js";
+    s.src = base + "assets/app.js";
     document.body.appendChild(s);
+    // аксесоарите – отделен файл, зарежда се паралелно и се добавя, щом пристигне
+    const ready = (groups) => { window.CATALOG_ACC_READY = groups; dispatchEvent(new CustomEvent("gdm:acc", { detail: groups })); };
+    if (window.CATALOG_ACC) return ready(applyGroups(o, window.CATALOG_ACC));
+    const a = document.createElement("script");
+    a.src = base + "assets/catalog-acc.js";
+    a.onload = () => ready(applyGroups(o, window.CATALOG_ACC || []));
+    a.onerror = () => ready([]); // няма отделен файл (напр. при разработка) – каталогът е пълен
+    document.body.appendChild(a);
   }
 
   if (!/^https?:$/.test(location.protocol)) return start(null);

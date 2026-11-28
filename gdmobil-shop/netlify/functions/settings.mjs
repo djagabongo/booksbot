@@ -2,6 +2,7 @@
 // Съхраняват се в Netlify Blobs. Четенето е публично, записът изисква паролата
 // от променливата на средата ADMIN_PASSWORD (Netlify → Site configuration → Environment variables).
 import { getStore } from "@netlify/blobs";
+import { adminAuth } from "../lib/auth.mjs";
 import { createHash, timingSafeEqual } from "node:crypto";
 
 const KEY = "overrides";
@@ -23,14 +24,14 @@ function passwordOk(given) {
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-export default async (req) => {
+export default async (req, context) => {
   const store = getStore({ name: "gdmobil-settings", consistency: "strong" });
   const url = new URL(req.url);
 
   if (req.method === "GET") {
     const data = (await store.get(KEY, { type: "json" })) || {};
     if (req.headers.has("x-admin-password")) {
-      if (!passwordOk(req.headers.get("x-admin-password"))) { await wait(900); return json({ error: "unauthorized" }, 401); }
+      const deny = await adminAuth(req, context); if (deny) return deny;
       return json(data, 200, { "cache-control": "no-store" });
     }
     delete data.promos; // промо кодовете не се показват публично – проверяват се в /api/orders?promo=
@@ -41,10 +42,7 @@ export default async (req) => {
 
   if (req.method === "POST") {
     if ((process.env.ADMIN_PASSWORD || "").length < 8) return json({ error: "not_configured" }, 503);
-    if (!passwordOk(req.headers.get("x-admin-password"))) {
-      await wait(900); // забавяне срещу налучкване на паролата
-      return json({ error: "unauthorized" }, 401);
-    }
+    const deny = await adminAuth(req, context); if (deny) return deny; // с заключване след 5 грешни опита
     if (url.searchParams.has("check")) return json({ ok: true });
 
     const text = await req.text();
