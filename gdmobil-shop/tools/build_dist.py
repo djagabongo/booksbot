@@ -264,6 +264,11 @@ def main():
                          "variants": [{"id": i["i"], "storage": "", "ram": "", "color": "", "conn": "", "price": i["p"], "img": i["im"]}], "specs": {}, "img": i["im"], "desc": i.get("d") or ""})
     model_names = {m["key"]: f'{m["brand"]} {m["name"]}' for m in catalog["models"]}
 
+    SHOP_FACTS = ('<h2>Доставка, гаранция и връщане</h2><ul class="seo-list">'
+                  '<li>Доставка с Еконт или Спиди до офис или адрес в цяла България, или вземане от магазина – ул. „Солун“ 21, Гоце Делчев.</li>'
+                  '<li>Минимум 2 години законова гаранция за новите стоки.</li>'
+                  '<li>14 дни право на отказ при покупка онлайн.</li>'
+                  '<li>Сервиз и помощ на място в магазина.</li></ul>')
     for p in products:
         priced = [v["price"] for v in p["variants"] if v["price"] is not None]
         lo = min(priced) if priced else None
@@ -284,13 +289,16 @@ def main():
                 f'<li>{E(" · ".join(x for x in [v["model"] and "за " + v["model"], v["storage"], v["ram"] and v["ram"] + " RAM", v["color"], v["conn"]] if x) or "Стандартна")} – <b>{E(eur(v["price"]))}</b></li>'
                 for v in p["variants"]) + "</ul>"
         compat = ""
+        if p.get("compat") and not own:
+            desc = f'{p["name"]} – {price_txt}. Съвместим с ' + ", ".join(model_names.get(k, k) for k in p["compat"][:4]) + ". Поръчай онлайн или вземи от GDMobil в Гоце Делчев."
+            desc = desc if len(desc) <= 160 else desc[:157].rsplit(" ", 1)[0] + "…"
         if p.get("compat"):
             compat = "<h2>Съвместим с</h2><p>" + ", ".join(E(model_names.get(k, k)) for k in p["compat"]) + "</p>"
         body = f'''<section class="container page seo-pre">{crumbs([(cat, f"/c/{p['cat']}/"), (p["name"], None)])}
 <div class="pd"><div class="pd__gallery"><div class="pd__main"><div class="pd__stage"><img src="{E(img(p["img"]))}" alt="{E(p["name"])}" width="600" height="600"></div></div></div>
 <div class="pd__info"><div class="pd__brand"><span>{E(" / ".join(x for x in [p["brand"], cat, p.get("sub")] if x))}</span></div><h1>{E(p["name"])}</h1>{f'<div class="pd__desc pd__desc--own"><p>{E(p["desc"])}</p></div>' if p.get("desc") else ""}
 <div class="pd__buy"><div class="pd__price"><span class="price">{E(price_txt)}</span><small class="muted">с ДДС</small></div><p class="stock"><i></i>В наличност</p>
-<a class="btn btn--primary btn--lg btn--block" href="#/p/{p["slug"]}">Избери и поръчай</a></div>{var_list}{compat}</div></div>
+<a class="btn btn--primary btn--lg btn--block" href="#/p/{p["slug"]}">Избери и поръчай</a></div>{var_list}{compat}{SHOP_FACTS}</div></div>
 {f'<div class="pd-section"><h2>Технически характеристики</h2><div class="specgrid">{"".join(rows)}</div></div>' if rows else ""}</section>'''
         ld = {"@context": "https://schema.org", "@type": "Product", "name": p["name"], "brand": {"@type": "Brand", "name": p["brand"]},
               "image": img(p["img"]) if img(p["img"]).startswith("https:") else f'{site}/{img(p["img"])}', "sku": str(p["variants"][0]["id"]), "category": cat, "url": f'{site}/p/{p["slug"]}/'}
@@ -301,7 +309,9 @@ def main():
         if lo is not None:
             ld["offers"] = {"@type": "AggregateOffer", "priceCurrency": "EUR", "lowPrice": lo, "highPrice": hi, "offerCount": len(priced),
                             "availability": "https://schema.org/InStock", "seller": {"@type": "Organization", "name": "GDMobil"}}
-        urls.append(page(f'/p/{p["slug"]}/', f'{p["name"]} – {price_txt} | GDMobil', desc, body, ld, img(p["img"])))
+        # заглавие до ~65 знака: с цената, ако се събира; иначе без нея; иначе само името
+        title = next((t for t in (f'{p["name"]} – {price_txt} | GDMobil', f'{p["name"]} | GDMobil') if len(t) <= 65), p["name"])
+        urls.append(page(f'/p/{p["slug"]}/', title, desc, body, ld, img(p["img"])))
 
     # ---------- категории ----------
     for c in cats:
@@ -435,7 +445,9 @@ def main():
     urls.append(page("/contact/", "Контакти – GDMobil, ул. „Солун“ 21, Гоце Делчев", f'GDMobil – магазин и сервиз за телефони: {store.get("address", "")}, тел. {store.get("phone", "")}, {store.get("email", "")}. Работно време и упътване.',
         f'''<section class="container page seo-pre">{crumbs([("Контакти", None)])}<h1>Контакти</h1><p>{E(store.get("company", ""))} · {E(store.get("address", ""))}</p>
 <p>Телефон: <a href="tel:{E(store.get("phoneIntl", ""))}">{E(store.get("phone", ""))}</a> · Имейл: <a href="mailto:{E(store.get("email", ""))}">{E(store.get("email", ""))}</a></p><h2>Работно време</h2><ul class="seo-list">{hrs}</ul>
-<p><a class="btn btn--primary" href="#/contact">Карта и упътване</a></p></section>'''))
+<h2>Какво предлагаме</h2><ul class="seo-list"><li><a href="/c/phones/">Телефони</a> и <a href="/c/tablets/">таблети</a> – нови модели с гаранция</li><li><a href="/c/accessories/">Аксесоари</a> – калъфи, протектори, зарядни, кабели и слушалки</li><li><a href="/service/">Сервиз</a> – ремонт на дисплеи, батерии, букси и камери, също и по куриер</li></ul>
+<p><a class="btn btn--primary" href="#/contact">Карта и упътване</a></p></section>''', {"@context": "https://schema.org", "@type": "ContactPage", "name": "Контакти – GDMobil", "url": f"{site}/contact/",
+        "mainEntity": {"@type": "MobilePhoneStore", "name": "GDMobil", "telephone": store.get("phoneIntl"), "email": store.get("email"), "address": store.get("address"), "url": site + "/"}}))
     page("/track/", "Проследяване на поръчка или ремонт | GDMobil", "Провери статуса на поръчка или ремонт в GDMobil по номер и телефон.",
         f'''<section class="container page seo-pre"><h1>Проследи поръчка или ремонт</h1><p><a class="btn btn--primary" href="#/track">Към проследяването</a></p></section>''')
     page("/compare/", "Сравнение на телефони | GDMobil", "Сравни характеристиките на избраните телефони и таблети.",
@@ -504,6 +516,26 @@ def main():
     sm += [f"  <url><loc>{E(u)}</loc><lastmod>{today}</lastmod></url>" for u in urls]
     sm.append("</urlset>")
     open(os.path.join(DIST, "sitemap.xml"), "w", encoding="utf-8").write("\n".join(sm) + "\n")
+    # llms.txt – кратко описание на магазина за AI търсачки и асистенти
+    open(os.path.join(DIST, "llms.txt"), "w", encoding="utf-8").write(f"""# GDMobil
+
+> Магазин и сервиз за мобилни телефони, таблети и аксесоари в Гоце Делчев (България). {store.get("company", "")}, {store.get("address", "")}, тел. {store.get("phone", "")}, {store.get("email", "")}. Цени в евро с ДДС, доставка в цяла България с Еконт и Спиди.
+
+## Основни страници
+- [Телефони]({site}/c/phones/): смартфони с цени и конфигурации
+- [Таблети]({site}/c/tablets/)
+- [Аксесоари]({site}/c/accessories/): калъфи, протектори, зарядни, кабели, слушалки
+- [Сервиз и цени на ремонти]({site}/service/): ремонт на телефони и таблети, също и по куриер
+- [Въпроси и отговори]({site}/faq/)
+- [Ръководства]({site}/guides/)
+- [За нас]({site}/about/)
+- [Контакти]({site}/contact/)
+
+## Условия
+- [Доставка и плащане]({site}/legal/delivery/)
+- [Гаранция и връщане]({site}/legal/returns/)
+- [Общи условия]({site}/legal/terms/)
+""")
     open(os.path.join(DIST, "robots.txt"), "w").write(f"User-agent: *\nAllow: /\nDisallow: /admin.html\nDisallow: /api/\n\nSitemap: {site}/sitemap.xml\n")
     # старият адрес на Netlify пренасочва към основния домейн
     if "netlify.app" not in site:

@@ -6,6 +6,8 @@ import { getStore } from "@netlify/blobs";
 import { adminAuth } from "../lib/auth.mjs";
 import { createHash, randomInt, timingSafeEqual } from "node:crypto";
 import vm from "node:vm";
+import { selfFetch } from "../lib/self.mjs";
+
 
 const MODEL = "claude-opus-5-5";
 const MAX_MESSAGES = 10;
@@ -37,10 +39,10 @@ const json = (data, status = 200) =>
 
 // Знания от сайта (Въпроси и отговори, Ръководства) – от assets/content.js; кешират се за 10 минути.
 let siteKb = { at: 0, text: "" };
-async function loadSiteKnowledge(origin) {
+async function loadSiteKnowledge(req, context) {
   if (Date.now() - siteKb.at < 600_000 && siteKb.text) return siteKb.text;
   try {
-    const src = await (await fetch(origin + "/assets/content.js", { signal: AbortSignal.timeout(3000) })).text();
+    const src = await (await selfFetch("/assets/content.js", req, context, 3000)).text();
     const box = { window: {} };
     vm.runInNewContext(src, box, { timeout: 200 });
     const C = box.window.CONTENT || {};
@@ -50,7 +52,7 @@ async function loadSiteKnowledge(origin) {
     let svc = "", prices = [], cols = [];
     try {
       const d = { window: {} };
-      vm.runInNewContext(await (await fetch(origin + "/assets/data.js", { signal: AbortSignal.timeout(3000) })).text(), d, { timeout: 200 });
+      vm.runInNewContext(await (await selfFetch("/assets/data.js", req, context, 3000)).text(), d, { timeout: 200 });
       const W = d.window;
       prices = W.REPAIR_PRICES || []; cols = (W.REPAIR_COLS || []).map((c) => c.name);
       svc = `\n\nСервиз – въпроси и отговори:\n${(W.SERVICE_FAQ || []).map((f) => `В: ${f.q}\nО: ${f.a}`).join("\n")}` +
@@ -196,7 +198,7 @@ export default async (req, context) => {
   ];
 
   try {
-    const [{ store, chat }, kb] = await Promise.all([loadSettings(), loadSiteKnowledge(url.origin)]);
+    const [{ store, chat }, kb] = await Promise.all([loadSettings(), loadSiteKnowledge(req, context)]);
     const response = await client.beta.messages.create({
       model: MODEL,
       max_tokens: 4000,

@@ -4,14 +4,15 @@
 // наличността и скритите продукти се вземат на живо от админ панела (Netlify Blobs).
 import { getStore } from "@netlify/blobs";
 import { SPEEDY } from "../lib/shipping.mjs";
+import { selfFetch } from "../lib/self.mjs";
 
 const X = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" }[c]));
 const money = (n) => `${Number(n).toFixed(2)} EUR`;
 
-export default async (req) => {
+export default async (req, context) => {
   const origin = new URL(req.url).origin;
-  const r = await fetch(origin + "/feeds/base.json");
-  if (!r.ok) return new Response("feed base missing", { status: 503 });
+  const r = await selfFetch("/feeds/base.json", req, context, 8000).catch(() => null);
+  if (!r) return new Response("feed base missing", { status: 503, headers: { "retry-after": "60" } });
   const base = await r.json();
   let o = {};
   try { o = (await getStore({ name: "gdmobil-settings" }).get("overrides", { type: "json" })) || {}; } catch {}
