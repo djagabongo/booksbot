@@ -51,7 +51,8 @@
     if (o.store && typeof o.store === "object") {
       const st = o.store;
       ["phone", "email", "address", "viber", "orderEndpoint", "heroSlug", "tagline"].forEach((k) => { if (typeof st[k] === "string" && st[k].trim()) S[k] = st[k].trim(); });
-      if (typeof st.viber === "string") S.viber = st.viber.trim();
+      if (typeof st.viber === "string") S.viber = st.viber.replace(/\D/g, "");
+      if (typeof st.whatsapp === "string") S.whatsapp = st.whatsapp.replace(/\D/g, "");
       if (typeof st.orderEndpoint === "string") S.orderEndpoint = st.orderEndpoint.trim();
       ["deliveryOffice", "deliveryAddress", "freeShipOver"].forEach((k) => { if (k in st) S[k] = st[k] === "" || st[k] == null ? null : Number(st[k]); });
       if (st.shipMode === "fixed" || st.shipMode === "tariff") S.shipMode = st.shipMode;

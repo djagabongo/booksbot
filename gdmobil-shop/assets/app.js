@@ -40,7 +40,17 @@
     : !h || h.startsWith("assets/") || h.startsWith("media/") || /^cs\d+$/.test(h) || noThumb.has(h) ? full(h) : `assets/img/products/${h}-sm.webp`);
   const finalPrice = (base, disc) => (base == null ? null : disc ? Math.round(base * (100 - disc)) / 100 : base);
   const CAT_NAMES = Object.fromEntries(window.CATEGORIES.map((c) => [c.key, c.name]));
-  const MODEL_NAMES = Object.fromEntries(C.models.map((m) => [m.key, `${m.brand} ${m.name}`]));
+  const MODEL_NAMES = Object.fromEntries(C.models.map((m) => [m.key, m.name.toLowerCase().startsWith(m.brand.toLowerCase()) ? m.name : `${m.brand} ${m.name}`]));
+  const slugify = (t) => String(t).toLowerCase().replace(/\+/g, " plus").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  const MODEL_BY_SLUG = new Map(C.models.map((m) => [slugify(MODEL_NAMES[m.key]), m.key]));
+  // страница „Аксесоари за модел“ има за модели с поне 3 аксесоара (същото правило като в tools/build_dist.py)
+  const accPage = (k) => MODEL_NAMES[k] && PRODUCTS.filter((p) => p.cat === "accessories" && (p.compat || []).includes(k)).length >= 3 ? `/aksesoari/${slugify(MODEL_NAMES[k])}/` : "";
+  // Viber и WhatsApp (номерата се задават в админ панела; празно = не се показват)
+  const chatApps = (text = "") => [
+    S.viber && ["viber", "Viber", `viber://chat?number=%2B${encodeURIComponent(S.viber)}${text ? "&draft=" + encodeURIComponent(text) : ""}`],
+    S.whatsapp && ["whatsapp", "WhatsApp", `https://wa.me/${encodeURIComponent(S.whatsapp)}${text ? "?text=" + encodeURIComponent(text) : ""}`],
+  ].filter(Boolean);
+  const chatBtns = (text, cls = "") => chatApps(text).map(([k, n, u]) => `<a class="btn btn--sm msg-app msg-app--${k} ${cls}" href="${esc(u)}"${k === "whatsapp" ? ' target="_blank" rel="noopener"' : ""}>${socIcon(k)} ${n}</a>`).join("");
 
   const PRODUCTS = [];
   const BY_SLUG = new Map();
@@ -460,6 +470,7 @@
           <p class="muted">${esc(S.tagline)} Вземане на поръчки без такса, консултация и сервиз на място.</p>
           <ul class="contact__list">
             <li><span class="ic-box">${icon("phone")}</span><div><small>Телефон</small><a href="tel:${tel}"><b>${esc(S.phone)}</b></a></div></li>
+            ${chatApps().length ? `<li><span class="ic-box">${socIcon("viber")}</span><div><small>Пиши ни</small><div class="msg-apps">${chatBtns()}</div></div></li>` : ""}
             <li><span class="ic-box">${icon("mail")}</span><div><small>Имейл</small><a href="mailto:${esc(S.email)}"><b>${esc(S.email)}</b></a></div></li>
             <li><span class="ic-box">${icon("pin")}</span><div><small>Адрес</small><a href="${esc(S.maps)}" target="_blank" rel="noopener"><b>${esc(S.address)}</b></a></div></li>
           </ul>
@@ -502,7 +513,7 @@
       max: +q.get("max") || 0,
       shown: PAGE,
     };
-    const title = cat.q ? `Резултати за „${cat.q}“` : catKey === "all" ? "Целият каталог" : CAT_NAMES[catKey];
+    const title = cat.q ? `Резултати за „${cat.q}“` : catKey === "all" ? "Целият каталог" : catKey === "accessories" && MODEL_NAMES[cat.model] ? `Аксесоари за ${MODEL_NAMES[cat.model]}` : CAT_NAMES[catKey];
     setTitle(title);
     $("#searchInput").value = cat.q;
 
@@ -929,6 +940,7 @@
             <div>${icon("store")}<span><b>Вземи от магазина</b><small>Без такса · ${esc(S.address)}</small></span></div>
             <div>${icon("truck")}<span><b>Еконт или Спиди</b><small>До офис, автомат или адрес · наложен платеж · <button type="button" class="link-btn" id="pdShip">Изчисли доставката</button></small></span></div>
             <div>${icon("shield")}<span><b>Гаранция и 14 дни за отказ</b><small><a href="#/legal/returns">Условия</a></small></span></div>
+            ${chatApps().length ? `<div>${socIcon("viber")}<span><b>Въпрос за продукта?</b><small class="msg-apps">${chatBtns(`Здравейте, интересувам се от ${p.name} – ${(S.siteUrl || location.origin).replace(/\/$/, "")}/p/${p.slug}/`)}</small></span></div>` : ""}
           </div>
         </div>
       </div>
@@ -1242,6 +1254,7 @@
           <div>${icon("pin")}<span><small>Сервиз и магазин</small><b>${esc(S.address)}</b></span></div>
           <div>${icon("clock")}<span><small>Работно време</small><b data-today3></b></span></div>
           <div>${icon("phone")}<span><small>Телефон</small><a href="tel:${tel}"><b>${esc(S.phone)}</b></a></span></div>
+          ${chatApps().length ? `<div class="msg-apps">${chatBtns("Здравейте, имам въпрос за ремонт на ")}</div>` : ""}
           <a class="btn btn--primary" href="${esc(S.maps)}" target="_blank" rel="noopener">${icon("pin")} Упътване</a>
         </div>
       </div>
@@ -1291,6 +1304,8 @@
       $("#plNote").textContent = `${rows.length} модела · цените са ориентировъчни, в евро с ДДС, с включена част и труд. Точната цена и срокът се потвърждават след преглед.`;
       $$("#plB [data-plb]").forEach((b) => b.classList.toggle("active", b.dataset.plb === plBrand));
     };
+    const plRow = q.get("pl") && PL.find((r) => slugify(r.b + " " + r.m) === q.get("pl"));
+    if (plRow) { $("#plQ").value = plRow.m; plBrand = plRow.b; setTitle(`Ремонт на ${plRow.b} ${plRow.m} – цени`); }
     drawPL();
     $("#plQ").addEventListener("input", drawPL);
     $("#plMore").addEventListener("click", () => { plAll = true; drawPL(); });
@@ -1599,6 +1614,7 @@
     };
     const human = () => `<div class="msg__acts">
         <a class="btn btn--sm btn--primary" href="tel:${tel}">${icon("phone")} Обади се</a>
+        ${chatBtns(lastQ)}
         ${S.social.messenger ? `<a class="btn btn--sm btn--ghost" href="${esc(S.social.messenger)}" target="_blank" rel="noopener">${socIcon("messenger")} Messenger</a>` : ""}
         <a class="btn btn--sm btn--ghost" href="#/inquiries?topic=${encodeURIComponent("Въпрос от чата")}&msg=${encodeURIComponent(lastQ)}" data-chat-close>${icon("mail")} Изпрати въпроса</a>
       </div>`;
@@ -2590,7 +2606,7 @@
           <p class="muted">Въведи номера, който получи (напр. GD-261124-1234 или R-261124-1234), и последните 4 цифри от телефона, с който е направена заявката.</p>
           ${mine.length ? `<div class="track-mine"><b class="small">Твоите последни заявки</b>${mine.map((o) => `<a class="chip" href="${trackLink(o.num, o.phone)}">${esc(o.num)}</a>`).join("")}</div>` : ""}
           <div class="info-cards">
-            <div class="info-card">${icon("phone")}<div><b>Имаш въпрос?</b><p class="muted">Обади се на <a href="tel:${tel}">${esc(S.phone)}</a> и кажи номера на заявката.</p></div></div>
+            <div class="info-card">${icon("phone")}<div><b>Имаш въпрос?</b><p class="muted">Обади се на <a href="tel:${tel}">${esc(S.phone)}</a> или пиши ни и кажи номера на заявката.</p>${chatApps().length ? `<div class="msg-apps">${chatBtns("Здравейте, въпрос за заявка № ")}</div>` : ""}</div></div>
           </div>
         </div>
         <div>
@@ -2807,7 +2823,10 @@
   function parseRoute() {
     let h = location.hash.slice(1);
     if (!h || !h.startsWith("/")) {
-      const m = location.pathname.match(/^\/(p|c|legal|guides)\/([\w-]+)\/?$/) || location.pathname.match(/^\/(service|inquiries|compare|contact|track|about|faq|guides|withdraw|unsubscribe)\/?$/);
+      const ma = location.pathname.match(/^\/aksesoari\/([\w-]+)\/?$/), ms = location.pathname.match(/^\/servis\/([\w-]+)\/?$/);
+      if (ma) { const k = MODEL_BY_SLUG.get(ma[1]); h = k ? `/c/accessories?model=${k}` : "/c/accessories"; }
+      else if (ms) h = `/service#prices?pl=${ms[1]}`;
+      const m = h ? null : location.pathname.match(/^\/(p|c|legal|guides)\/([\w-]+)\/?$/) || location.pathname.match(/^\/(service|inquiries|compare|contact|track|about|faq|guides|withdraw|unsubscribe)\/?$/);
       if (m) h = "/" + m[1] + (m[2] ? "/" + m[2] : "") + location.search; // /p/slug/?v=123 от фийда
     }
     const [pathA, qs] = (h.startsWith("/") ? h : "/").split("?");
@@ -2851,12 +2870,12 @@
     }
     if (!soft && !anchor && parts[0] !== "contact") window.scrollTo(0, 0);
     lastPath = routeKey();
-    if (soft) return;
+    if (soft) return setCanonical(parts, q); // напр. след зареждане на аксесоарите
     reveal();
     if (consent().ext && $("[data-loadmap]") && !$("#map iframe")) $("[data-loadmap]").click(); // картата – само със съгласие
     if (navCount++) { view.classList.remove("view-in"); void view.offsetWidth; view.classList.add("view-in"); }
     document.body.classList.toggle("has-contact", !parts[0] || ["contact", "about"].includes(parts[0]));
-    setCanonical(parts);
+    setCanonical(parts, q);
     track("pageview", "/" + parts.join("/"));
     const active = parts[0] === "p" ? BY_SLUG.get(parts[1])?.cat : parts[0] === "c" ? parts[1] : parts[0] || "";
     $$("[data-nav]").forEach((a) => a.classList.toggle("active", a.dataset.nav === active));
@@ -2865,10 +2884,14 @@
   }
 
   /* ---------- canonical адрес за Google ---------- */
-  function setCanonical(parts) {
+  function setCanonical(parts, q = new URLSearchParams()) {
     const base = (S.siteUrl || location.origin).replace(/\/$/, "");
     let href = base + "/";
-    if (parts[0] === "p" && BY_SLUG.get(parts[1])) href = `${base}/p/${parts[1]}/`;
+    const acc = parts[0] === "c" && parts[1] === "accessories" && q.get("model") ? accPage(q.get("model")) : "";
+    const rp = parts[0] === "service" && q.get("pl") && (window.REPAIR_PRICES || []).some((r) => slugify(r.b + " " + r.m) === q.get("pl")) ? q.get("pl") : "";
+    if (acc) href = base + acc;
+    else if (rp) href = `${base}/servis/${rp}/`;
+    else if (parts[0] === "p" && BY_SLUG.get(parts[1])) href = `${base}/p/${parts[1]}/`;
     else if (parts[0] === "c" && CAT_NAMES[parts[1]]) href = `${base}/c/${parts[1]}/`;
     else if (parts[0] === "service") href = `${base}/service/`;
     else if (["about", "faq"].includes(parts[0])) href = `${base}/${parts[0]}/`;
@@ -2959,7 +2982,7 @@
     $("[data-copy]").textContent = `© ${new Date().getFullYear()} GDMobil · ${S.company} · ЕИК ${S.eik}${S.vat ? ` · ДДС № ${S.vat}` : ""} · ${S.seat || S.address}`;
     $("#socials").innerHTML = SOCIAL().map(([k, n, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener" aria-label="${n}" title="${n}">${socIcon(k)}</a>`).join("");
     $("#footNews").innerHTML = store.get("newsletter", false) ? `<p class="footer__news-ok">${icon("check")} Абониран си за бюлетина.</p>` : newsForm("news-form--foot");
-    $("#fab").innerHTML = S.viber ? `<a href="viber://chat?number=%2B${esc(S.viber)}" class="fab__btn fab__viber" aria-label="Пиши ни във Viber">V</a>` : "";
+    $("#fab").innerHTML = "";
     $("#menuBody").innerHTML = `
       ${window.CATEGORIES.map((c) => `<a href="#/c/${c.key}"><img src="${esc(c.img)}" alt="">${esc(c.name)}</a>`).join("")}
       <hr><a href="#/service">${icon("wrench")} Сервиз и ремонти</a><a href="#/inquiries">${icon("mail")} Запитвания</a>
@@ -2968,7 +2991,7 @@
       <button data-open-chat>${icon("mail")} Чат с асистента</button>
       <button id="themeToggle2">${icon("moon")} Тъмна / светла тема</button>
       <hr><a href="#/legal/delivery">Доставка и плащане</a><a href="#/legal/returns">Гаранция и връщане</a><a href="#/legal/terms">Общи условия</a>
-      <hr><a href="tel:${tel}"><b>${esc(S.phone)}</b></a><span class="muted small">${esc(S.address)}</span>`;
+      <hr><a href="tel:${tel}"><b>${esc(S.phone)}</b></a>${chatApps().map(([k, n, u]) => `<a href="${esc(u)}"${k === "whatsapp" ? ' target="_blank" rel="noopener"' : ""}>${socIcon(k)} ${n}</a>`).join("")}<span class="muted small">${esc(S.address)}</span>`;
     setLd("ld-store", {
       "@context": "https://schema.org", "@type": "MobilePhoneStore", name: "GDMobil", telephone: S.phoneIntl, email: S.email,
       address: { "@type": "PostalAddress", streetAddress: "ул. „Солун“ 21", addressLocality: "Гоце Делчев", postalCode: S.postcode, addressCountry: "BG" },

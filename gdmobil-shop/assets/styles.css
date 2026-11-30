@@ -1576,3 +1576,17 @@ body.lock .toast { display: none; }
 /* достатъчен контраст (WCAG AA) */
 .tile__copy p.muted { color: #55524e; opacity: 1; }
 .pd__buy .bgn, .sticky-buy .bgn, .calc__result .bgn, .courier .bgn { color: #b3b0aa; }
+
+/* Viber / WhatsApp */
+.msg-apps { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.msg-app { display: inline-flex; align-items: center; gap: 6px; border: 0; font-weight: 600; }
+.msg-app .ic { width: 16px; height: 16px; }
+.msg-app--viber { background: #6f5ce8; color: #fff; }
+.msg-app--viber:hover { background: #5a47d6; color: #fff; }
+.msg-app--whatsapp { background: #25d366; color: #0b2e1b; }
+.msg-app--whatsapp:hover { background: #1fbd5a; color: #0b2e1b; }
+.pd__perks .msg-apps { margin-top: 6px; }
+.msg-apps a.msg-app { text-decoration: none; }
+.msg-apps a.msg-app--viber, .msg-apps a.msg-app--viber:hover { color: #fff; }
+.msg-apps a.msg-app--whatsapp, .msg-apps a.msg-app--whatsapp:hover { color: #0b2e1b; }
+.msg-apps .msg-app .ic, .msg-apps .msg-app svg { color: currentColor !important; stroke: currentColor; }

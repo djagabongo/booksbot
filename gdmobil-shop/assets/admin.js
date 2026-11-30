@@ -885,7 +885,7 @@
     const f = (k, label, type = "text", ph = "") => `<label class="field"><span>${label}</span><input class="input" data-k="${k}" type="${type}" value="${esc(st(k) ?? "")}" placeholder="${esc(ph)}" /></label>`;
     $("#main").innerHTML = `<div class="adm-page">
       <section class="adm-box"><h2>Контакти</h2><div class="adm-grid">
-        ${f("phone", "Телефон")}${f("email", "Имейл", "email")}${f("address", "Адрес")}${f("viber", "Viber (номер без +, по желание)", "text", "359893933338")}</div></section>
+        ${f("phone", "Телефон")}${f("email", "Имейл", "email")}${f("address", "Адрес")}${f("viber", "Viber (номер без +; празно – скрит)", "text", "359893933338")}${f("whatsapp", "WhatsApp (номер без +; празно – скрит)", "text", "359893933338")}</div></section>
       <section class="adm-box"><h2>Работно време</h2><div class="adm-grid">
         ${hours.map((h, i) => `<label class="field"><span>${esc(h[0])}</span><input class="input" data-h="${i}" value="${esc(h[1])}" /></label>`).join("")}</div>
         <p class="muted small">Формат: „09:30 – 18:00“ или „Почивен ден“. По него сайтът показва „Отворено/Затворено сега“.</p></section>
