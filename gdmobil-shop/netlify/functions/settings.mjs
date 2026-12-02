@@ -29,7 +29,10 @@ export default async (req, context) => {
   const url = new URL(req.url);
 
   if (req.method === "GET") {
-    const data = (await store.get(KEY, { type: "json" })) || {};
+    let data;
+    try { data = await store.get(KEY, { type: "json" }); }
+    catch { await wait(250); try { data = await store.get(KEY, { type: "json" }); } catch { return json({ error: "unavailable" }, 503, { "cache-control": "no-store", "retry-after": "2" }); } }
+    data ||= {};
     if (req.headers.has("x-admin-password")) {
       const deny = await adminAuth(req, context); if (deny) return deny;
       return json(data, 200, { "cache-control": "no-store" });

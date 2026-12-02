@@ -121,8 +121,9 @@
   const go = (o) => { if (!done) { done = true; start(o); } };
   if (box && box.admin && Date.now() - box.t < 120000) go(cached);
   const timer = setTimeout(() => go(cached), 1200);
-  fetch("/api/settings", { cache: "no-cache" })
-    .then((r) => (r.ok ? r.json() : null))
+  // един повторен опит при временна грешка на сървъра (напр. 502 при „студен старт“)
+  const getSettings = () => fetch("/api/settings", { cache: "no-cache" }).then((r) => (r.ok ? r.json() : null));
+  getSettings().catch(() => null).then((o) => o || getSettings())
     .then((o) => { if (o) write({ t: Date.now(), o }); clearTimeout(timer); go(o || cached); })
     .catch(() => { clearTimeout(timer); go(cached); });
 })();
