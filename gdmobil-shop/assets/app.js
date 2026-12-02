@@ -44,6 +44,8 @@
   const slugify = (t) => String(t).toLowerCase().replace(/\+/g, " plus").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
   const MODEL_BY_SLUG = new Map(C.models.map((m) => [slugify(MODEL_NAMES[m.key]), m.key]));
   // страница „Аксесоари за модел“ има за модели с поне 3 аксесоара (същото правило като в tools/build_dist.py)
+  // страница „<Категория> <Марка>“ има за марки с поне 3 продукта в категорията (като в tools/build_dist.py)
+  const brandPage = (c, b) => b && !b.includes(",") && slugify(b) && PRODUCTS.filter((p) => p.cat === c && p.brand === b).length >= 3 ? `/c/${c}/${slugify(b)}/` : "";
   const accPage = (k) => MODEL_NAMES[k] && PRODUCTS.filter((p) => p.cat === "accessories" && (p.compat || []).includes(k)).length >= 3 ? `/aksesoari/${slugify(MODEL_NAMES[k])}/` : "";
   // Viber и WhatsApp (номерата се задават в админ панела; празно = не се показват)
   const chatApps = (text = "") => [
@@ -513,7 +515,7 @@
       max: +q.get("max") || 0,
       shown: PAGE,
     };
-    const title = cat.q ? `Резултати за „${cat.q}“` : catKey === "all" ? "Целият каталог" : catKey === "accessories" && MODEL_NAMES[cat.model] ? `Аксесоари за ${MODEL_NAMES[cat.model]}` : CAT_NAMES[catKey];
+    const title = cat.q ? `Резултати за „${cat.q}“` : catKey === "all" ? "Целият каталог" : catKey === "accessories" && MODEL_NAMES[cat.model] ? `Аксесоари за ${MODEL_NAMES[cat.model]}` : cat.brands.size === 1 && CAT_NAMES[catKey] ? `${CAT_NAMES[catKey]} ${[...cat.brands][0]}` : CAT_NAMES[catKey];
     setTitle(title);
     $("#searchInput").value = cat.q;
 
@@ -2309,8 +2311,23 @@
     }
     $("#cartFoot").innerHTML = `
       <div class="row"><span class="muted">Стоки (${n})</span><b>${eur(subtotal(), true)} ${bgnHtml(subtotal())}</b></div>
+      ${freeShipBar(subtotal())}
       <p class="muted small">Вземане от магазина е без такса. Доставка с Еконт или Спиди – по тарифата на куриера. <button type="button" class="link-btn" id="cartShip">Изчисли доставката</button></p>
       <button class="btn btn--primary btn--block btn--lg" id="checkoutBtn">Към поръчката ${icon("arrow")}</button>`;
+  }
+
+  // напредък до безплатната доставка (само ако магазинът е задал праг в админ панела)
+  function freeShipBar(goods) {
+    if (!(S.freeShipOver > 0) || !(goods > 0)) return "";
+    const left = Math.round((S.freeShipOver - goods) * 100) / 100, pct = Math.min(100, Math.round(goods / S.freeShipOver * 100));
+    return `<div class="freeship${left <= 0 ? " freeship--ok" : ""}" role="status"><p>${left <= 0 ? `${icon("check")} <b>Имаш безплатна доставка</b> с Еконт или Спиди`
+      : `${icon("truck")} Още <b>${eur(left, true)}</b> до безплатна доставка`}</p><span class="freeship__bar"><i style="width:${pct}%"></i></span></div>`;
+  }
+  // напомняне за незавършена поръчка: само с изрично съгласие на клиента
+  const cartId = () => { let id = store.get("cartId", ""); if (!/^[a-z0-9]{12}$/.test(id)) { id = Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-6); id = id.padEnd(12, "0").slice(0, 12); store.set("cartId", id); } return id; };
+  async function saveCartReminder(email, on) {
+    const lines = cartLines().map((l) => { const { p, v } = lineInfo(l); return { slug: p.slug, id: v.id, name: p.name, variant: varLabel(v), qty: l.qty, price: v.price }; });
+    try { await fetch("/api/orders", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ type: "cart", cid: cartId(), email: on ? email : "", consent: !!on, items: lines }) }); } catch {}
   }
 
   /* ---------- доставка: цени по тарифите на Еконт и Спиди ---------- */
@@ -2385,6 +2402,15 @@
           <div class="two"><label class="field"><span>Име и фамилия *</span><input class="input" name="name" required autocomplete="name"></label>
           <label class="field"><span>Телефон *</span><input class="input" name="phone" type="tel" required pattern="\\+?[0-9 ]{6,}" title="Само цифри, напр. 0888 123 456" autocomplete="tel"></label></div>
           <label class="field"><span>Имейл <small class="muted">(по избор – ще получиш потвърждение и статуса)</small></span><input class="input" name="email" type="email" autocomplete="email"></label>
+          <label class="check small" id="remindRow" hidden><input type="checkbox" name="remind"><span>Напомни ми по имейл, ако не завърша поръчката (еднократно; данните се изтриват до 7 дни)</span></label>
+          <label class="check"><input type="checkbox" name="inv" id="invChk"><span>Искам фактура</span></label>
+          <div class="inv-box" id="invBox" hidden>
+            <div class="two"><label class="field"><span>Фирма / име *</span><input class="input" name="invCo" autocomplete="organization" maxlength="160"></label>
+            <label class="field"><span>ЕИК / БУЛСТАТ *</span><input class="input" name="invEik" inputmode="numeric" pattern="[0-9]{9}|[0-9]{10}|[0-9]{13}" title="9, 10 или 13 цифри" maxlength="13"></label></div>
+            <div class="two"><label class="field"><span>ДДС номер <small class="muted">(ако има)</small></span><input class="input" name="invVat" placeholder="BG…" maxlength="20" pattern="[A-Za-z]{2}[0-9A-Za-z]{2,13}" title="напр. BG123456789"></label>
+            <label class="field"><span>МОЛ *</span><input class="input" name="invMol" maxlength="120"></label></div>
+            <label class="field"><span>Адрес по регистрация *</span><input class="input" name="invAddr" maxlength="240"></label>
+          </div>
         </fieldset>
         <fieldset><legend>2. Получаване</legend>
           <div class="radio-cards">
@@ -2446,7 +2472,7 @@
       const sub = subtotal(), disc = promoDisc(sub);
       const c = recv === "Еконт" ? "econt" : "speedy", w = shipWeight(cartLines());
       const tariff = courier && shipMode() === "tariff";
-      let fee = !courier ? 0 : dest === "address" ? S.deliveryAddress : S.deliveryOffice, codFee = 0, shipInfo = "";
+      let fee = !courier ? 0 : S.freeShipOver > 0 && sub - disc >= S.freeShipOver ? 0 : dest === "address" ? S.deliveryAddress : S.deliveryOffice, codFee = 0, shipInfo = "";
       if (tariff) {
         const payCod = (f.pay?.value || "Наложен платеж") === "Наложен платеж";
         const params = { office: econtOffice && office ? office[0] : "", city: dest === "address" ? f.city.value : "", w, cod: payCod ? Math.max(0, sub - disc) : 0 };
@@ -2464,6 +2490,7 @@
       $("#sum").innerHTML = `
         ${cartLines().map((l) => { const { p, v } = lineInfo(l); return `<div class="row small"><span>${esc(p.name)}${varLabel(v) ? ` <span class="muted">(${esc(varLabel(v))})</span>` : ""} × ${l.qty}</span><span>${eur(v.price * l.qty, true)}</span></div>`; }).join("")}
         <hr><div class="row"><span class="muted">Стоки</span><span>${eur(sub, true)}</span></div>
+        ${courier ? freeShipBar(sub - disc) : ""}
         ${disc ? `<div class="row promo-line"><span>Отстъпка (${esc(promo.code)})</span><span>−${eur(disc, true)}</span></div>` : ""}
         <div class="row"><span class="muted">Доставка${shipInfo ? `<small class="ship-info">${esc(shipInfo)}</small>` : ""}</span><span>${fee === "…" ? `<span class="muted">изчисляване…</span>` : fee === 0 ? "Без такса" : fee == null ? "Предстои уточняване" : eur(fee, true)}</span></div>
         ${codFee ? `<div class="row"><span class="muted">Такса наложен платеж<small class="ship-info">на куриера</small></span><span>${eur(codFee, true)}</span></div>` : ""}
@@ -2471,6 +2498,23 @@
       return { courier, fee: typeof fee === "number" ? fee : null, codFee, sub, disc, econtOffice, shipInfo };
     };
     f.addEventListener("change", (e) => { if (e.target.id !== "officeQ" && e.target.id !== "promoIn") upd(); });
+    // фактура
+    $("#invChk").addEventListener("change", () => {
+      const on = $("#invChk").checked; $("#invBox").hidden = !on;
+      ["invCo", "invEik", "invMol", "invAddr"].forEach((n) => (f[n].required = on));
+      if (on) f.invCo.focus();
+    });
+    // напомняне: показва се, след като клиентът въведе имейл; записва се само ако е отметнато
+    const emailOk = () => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email.value.trim());
+    let remindSent = "";
+    const syncRemind = () => {
+      $("#remindRow").hidden = !emailOk();
+      const key = f.remind.checked && emailOk() ? f.email.value.trim().toLowerCase() : "";
+      if (key !== remindSent) { if (key || remindSent) saveCartReminder(key, !!key); remindSent = key; }
+    };
+    f.email.addEventListener("input", () => { $("#remindRow").hidden = !emailOk(); });
+    f.email.addEventListener("change", syncRemind);
+    f.remind.addEventListener("change", syncRemind);
     let cityT; f.city.addEventListener("input", () => { clearTimeout(cityT); cityT = setTimeout(upd, 600); });
     f.addEventListener("click", (e) => { if (e.target.closest("#shipCmp")) { const sub = subtotal(); openShipCalc({ w: shipWeight(cartLines()), cod: sub, title: "Твоята поръчка" }); } });
     upd();
@@ -2533,11 +2577,13 @@
       const recvTxt = econtOffice ? `Еконт, до офис: ${office[1]}${office[5] === "a" ? " (Еконтомат)" : ""} [код ${office[0]}], ${office[2]}${office[4] ? ", " + office[4] : ""}`
         : courier ? `${fd.recv}, ${DEST_NAME[fd.dest] || "до офис"}: ${fd.city}, ${fd.addr}` : `Вземане от магазина (${S.address})`;
       const total = Math.round((sub - disc + (fee || 0) + (codFee || 0)) * 100) / 100;
+      const invoice = fd.inv ? { company: fd.invCo.trim(), eik: fd.invEik.trim(), vat: (fd.invVat || "").trim().toUpperCase(), mol: fd.invMol.trim(), address: fd.invAddr.trim() } : null;
       const text = [`Заявка за поръчка № ${num}`, "", ...items, "", `Стоки: ${eur(sub, true)}`, disc ? `Отстъпка (код ${promo.code}): −${eur(disc, true)}` : false,
         `Доставка: ${fee === 0 ? "без такса" : fee == null ? "предстои уточняване" : eur(fee, true)}${shipInfo ? ` (${shipInfo}, по тарифа на куриера)` : ""}`,
         codFee ? `Такса наложен платеж (куриер): ${eur(codFee, true)}` : false, `Общо: ${eur(total, true)}${DUAL ? ` (${bgn(total)})` : ""}`, "",
         `Клиент: ${fd.name}`, `Телефон: ${fd.phone}`, fd.email ? `Имейл: ${fd.email}` : false, `Получаване: ${recvTxt}`, `Плащане: ${fd.pay}`,
-        fd.note ? `Бележка: ${fd.note}` : false].filter((x) => x !== false).join("\n");
+        fd.note ? `Бележка: ${fd.note}` : false,
+        ...(invoice ? ["", "ФАКТУРА:", `Фирма: ${invoice.company}`, `ЕИК: ${invoice.eik}`, invoice.vat ? `ДДС №: ${invoice.vat}` : "Без ДДС регистрация", `МОЛ: ${invoice.mol}`, `Адрес: ${invoice.address}`] : [])].filter((x) => x !== false).join("\n");
       const btn = f.querySelector("[type=submit]");
       btn.disabled = true; btn.textContent = "Изпращане…";
       track("Изпратена заявка за поръчка");
@@ -2545,7 +2591,8 @@
         type: "order", ref: num, title: `${cartLines().length} продукт(а) – ${eur(total, true)}`, ...(disc ? { promo: promo.code, discount: disc } : {}),
         customer: { name: fd.name, phone: fd.phone, email: fd.email || "" },
         items: cartLines().map((l) => { const { p, v } = lineInfo(l); return { id: v.id, name: p.name, variant: varLabel(v), qty: l.qty, price: v.price }; }),
-        total, delivery: recvTxt, payment: fd.pay });
+        total, delivery: recvTxt, payment: fd.pay, cid: cartId(), ...(invoice ? { invoice } : {}) });
+      store.set("cartId", "");
       const ref = typeof sent === "string" ? sent : num;
       const orders = store.get("orders", []);
       orders.push({ num: ref, phone: fd.phone, date: new Date().toISOString(), text });
@@ -2826,6 +2873,8 @@
       const ma = location.pathname.match(/^\/aksesoari\/([\w-]+)\/?$/), ms = location.pathname.match(/^\/servis\/([\w-]+)\/?$/);
       if (ma) { const k = MODEL_BY_SLUG.get(ma[1]); h = k ? `/c/accessories?model=${k}` : "/c/accessories"; }
       else if (ms) h = `/service#prices?pl=${ms[1]}`;
+      const mb = location.pathname.match(/^\/c\/(phones|tablets|accessories)\/([\w-]+)\/?$/);
+      if (mb) { const b = PRODUCTS.find((p) => p.cat === mb[1] && p.brand && slugify(p.brand) === mb[2])?.brand; h = `/c/${mb[1]}` + (b ? `?brand=${encodeURIComponent(b)}` : ""); }
       const m = h ? null : location.pathname.match(/^\/(p|c|legal|guides)\/([\w-]+)\/?$/) || location.pathname.match(/^\/(service|inquiries|compare|contact|track|about|faq|guides|withdraw|unsubscribe)\/?$/);
       if (m) h = "/" + m[1] + (m[2] ? "/" + m[2] : "") + location.search; // /p/slug/?v=123 от фийда
     }
@@ -2887,7 +2936,8 @@
   function setCanonical(parts, q = new URLSearchParams()) {
     const base = (S.siteUrl || location.origin).replace(/\/$/, "");
     let href = base + "/";
-    const acc = parts[0] === "c" && parts[1] === "accessories" && q.get("model") ? accPage(q.get("model")) : "";
+    const acc = parts[0] === "c" && parts[1] === "accessories" && q.get("model") ? accPage(q.get("model"))
+      : parts[0] === "c" && q.get("brand") && [...q.keys()].every((k) => k === "brand") ? brandPage(parts[1], q.get("brand")) : "";
     const rp = parts[0] === "service" && q.get("pl") && (window.REPAIR_PRICES || []).some((r) => slugify(r.b + " " + r.m) === q.get("pl")) ? q.get("pl") : "";
     if (acc) href = base + acc;
     else if (rp) href = `${base}/servis/${rp}/`;

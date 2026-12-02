@@ -66,7 +66,14 @@ const publicView = (o) => ({
 });
 const SLOT_RX = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
 const WNO_RX = /^GK-\d{4}-\d{5}$/;
-const summary = (o) => ({ ref: o.ref, type: o.type, status: o.status, createdAt: o.createdAt, name: o.customer?.name || "", phone: o.customer?.phone || "", total: o.total ?? null, title: o.title || "",
+const CID_RX = /^[a-z0-9]{12}$/;
+// данни за фактура (по желание на клиента при поръчка)
+function cleanInvoice(v) {
+  if (!v || typeof v !== "object") return null;
+  const inv = { company: clean(v.company, 160), eik: digits(v.eik).slice(0, 13), vat: clean(v.vat, 20).toUpperCase().replace(/[^A-Z0-9]/g, ""), mol: clean(v.mol, 120), address: clean(v.address, 240) };
+  return inv.company && [9, 10, 13].includes(inv.eik.length) && inv.mol && inv.address ? inv : null;
+}
+const summary = (o) => ({ ref: o.ref, type: o.type, status: o.status, createdAt: o.createdAt, name: o.customer?.name || "", phone: o.customer?.phone || "", total: o.total ?? null, title: o.title || "", invoice: !!o.invoice,
   items: (o.items || []).map((i) => ({ id: i.id, name: i.name, qty: i.qty, price: i.price })), promo: o.promo?.code || "", discount: o.promo?.discount || 0, appointment: o.appointment || "" });
 const KIND = { order: "поръчка", repair: "заявка за ремонт", inquiry: "запитване", withdrawal: "заявление за отказ от договора" };
 
@@ -94,6 +101,7 @@ async function mailNew(o) {
   const details = rows([
     ["Номер", o.ref], o.appointment && ["Час в сервиза", when(o.appointment)], o.device && ["Устройство", o.device],
     o.delivery && ["Получаване", o.delivery], o.payment && ["Плащане", o.payment], o.promo && ["Промо код", `${o.promo.code} (−${eur(o.promo.discount)})`],
+    o.invoice && ["Фактура за", `${o.invoice.company}, ЕИК ${o.invoice.eik}${o.invoice.vat ? ", ДДС № " + o.invoice.vat : ""}, МОЛ ${o.invoice.mol}, ${o.invoice.address}`],
   ]);
   const jobs = [];
   if (o.customer.email) {
@@ -300,7 +308,19 @@ export default async (req, context) => {
   if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405);
   if (limited("new:" + ip, 12)) return json({ error: "rate_limited" }, 429);
   const b = await req.json().catch(() => null);
-  if (!b || !["order", "repair", "inquiry", "newsletter", "review", "watch", "withdrawal", "unsubscribe"].includes(b.type)) return json({ error: "bad_request" }, 400);
+  if (!b || !["order", "repair", "inquiry", "newsletter", "review", "watch", "withdrawal", "unsubscribe", "cart"].includes(b.type)) return json({ error: "bad_request" }, 400);
+
+  if (b.type === "cart") { // напомняне за незавършена поръчка – само със съгласие; празен имейл = изтриване
+    const cid = String(b.cid || "");
+    if (!CID_RX.test(cid)) return json({ error: "bad_request" }, 400);
+    const email = clean(b.email, 200).toLowerCase();
+    if (!email || !b.consent) { await store.delete("cart/" + cid); return json({ ok: true }); }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json({ error: "bad_request" }, 400);
+    const items = (Array.isArray(b.items) ? b.items : []).slice(0, 20).map((i) => ({ slug: /^[\w-]{1,160}$/.test(i.slug || "") ? i.slug : "", id: clean(i.id, 30), name: clean(i.name, 200), variant: clean(i.variant, 120), qty: Math.max(1, Math.min(99, parseInt(i.qty) || 1)), price: Number(i.price) || 0 })).filter((i) => i.name);
+    if (!items.length) return json({ error: "bad_request" }, 400);
+    await store.setJSON("cart/" + cid, { email, items, at: new Date().toISOString() });
+    return json({ ok: true });
+  }
 
   if (b.type === "unsubscribe") { // отписване от бюлетина и от известията за намаление
     const email = clean(b.email, 200).toLowerCase();
@@ -308,6 +328,8 @@ export default async (req, context) => {
     await store.delete("newsletter/" + email);
     const { blobs } = await store.list({ prefix: "watch/" });
     for (const x of blobs) { const w = await store.get(x.key, { type: "json" }); if (w?.email === email) await store.delete(x.key); }
+    const { blobs: carts } = await store.list({ prefix: "cart/" });
+    for (const x of carts) { const c = await store.get(x.key, { type: "json" }); if (c?.email === email) await store.delete(x.key); }
     return json({ ok: true });
   }
 
@@ -343,6 +365,9 @@ export default async (req, context) => {
     if (new Date(appointment + ":00+02:00") < new Date()) return json({ error: "slot_past" }, 400);
     if (await store.get("slot/" + appointment)) return json({ error: "slot_taken" }, 409);
   }
+  const invoice = b.type === "order" ? cleanInvoice(b.invoice) : null;
+  if (b.type === "order" && b.invoice && !invoice) return json({ error: "bad_request" }, 400);
+  if (b.type === "order" && CID_RX.test(String(b.cid || ""))) await store.delete("cart/" + b.cid);
   let promo = null;
   if (b.type === "order" && b.promo) {
     const p = await findPromo(store, b.promo);
@@ -356,7 +381,7 @@ export default async (req, context) => {
     ref, type: b.type, status: "new", createdAt: now, history: [{ status: "new", at: now, note: "" }],
     customer, title: clean(b.title, 200), text: clean(b.text, 6000), device: clean(b.device, 120),
     items: (Array.isArray(b.items) ? b.items : []).slice(0, 50).map((i) => ({ id: clean(i.id, 30), name: clean(i.name, 200), variant: clean(i.variant, 200), qty: Math.max(1, Math.min(99, parseInt(i.qty) || 1)), price: Number(i.price) || 0 })),
-    total: typeof b.total === "number" ? b.total : null, delivery: clean(b.delivery, 300), payment: clean(b.payment, 80), tracking: "", appointment, ...(promo ? { promo } : {}),
+    total: typeof b.total === "number" ? b.total : null, delivery: clean(b.delivery, 300), payment: clean(b.payment, 80), tracking: "", appointment, ...(promo ? { promo } : {}), ...(invoice ? { invoice } : {}),
   };
   if (promo) await store.set("promo-uses/" + promo.code, String((Number(await store.get("promo-uses/" + promo.code)) || 0) + 1));
   if (appointment) await store.setJSON("slot/" + appointment, { ref });

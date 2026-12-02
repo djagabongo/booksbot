@@ -2,20 +2,43 @@
 // 0) Записва цените за деня (история за правилото „най-ниска цена през последните 30 дни“).
 // 1) Напомня по имейл за утрешните часове в сервиза.
 // 2) Пише на абонатите от „Кажи ми при намаление“, ако цената е паднала, и ги изтрива от списъка.
+// 3) Еднократно напомняне за незавършена поръчка (само ако клиентът го е поискал в поръчката); после записът се изтрива.
 // Работи само ако са зададени BREVO_API_KEY и MAIL_FROM (виж netlify/lib/mail.mjs).
 import { getStore } from "@netlify/blobs";
-import { sendMail, mailEnabled, layout, rows, storeInfo, siteUrl, eur, when } from "../lib/mail.mjs";
+import { sendMail, mailEnabled, layout, rows, itemsTable, storeInfo, siteUrl, eur, when } from "../lib/mail.mjs";
 import { snapshotPrices } from "../lib/prices.mjs";
 
 const sofiaDay = (d) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Sofia" }).format(d); // YYYY-MM-DD
 
 export async function runDaily() {
-  const report = { reminders: 0, priceAlerts: 0, skipped: !mailEnabled(), low30: 0 };
+  const report = { reminders: 0, priceAlerts: 0, carts: 0, cartsExpired: 0, skipped: !mailEnabled(), low30: 0 };
   const S = await storeInfo(), site = siteUrl(S);
   // ---------- 0) история на цените (за „най-ниска цена за 30 дни“) – винаги ----------
   try { report.low30 = await snapshotPrices(site); } catch (e) { report.priceError = String(e).slice(0, 120); }
-  if (!mailEnabled()) return report;
   const store = getStore({ name: "gdmobil-orders", consistency: "strong" });
+  // ---------- 3) незавършени поръчки ----------
+  // Записите по-стари от 7 дни се изтриват винаги (и без имейли); иначе – напомняне след поне 2 часа.
+  try {
+    const { blobs: carts } = await store.list({ prefix: "cart/" });
+    for (const c of carts) {
+      const x = await store.get(c.key, { type: "json" });
+      const age = x?.at ? Date.now() - Date.parse(x.at) : Infinity;
+      if (!x || !(age < 7 * 864e5)) { await store.delete(c.key); report.cartsExpired++; continue; }
+      if (!mailEnabled() || age < 2 * 3600e3 || !x.email || !x.items?.length) continue;
+      const total = Math.round(x.items.reduce((a, i) => a + (Number(i.price) || 0) * i.qty, 0) * 100) / 100;
+      const ok = await sendMail({
+        to: x.email, replyTo: S.email, subject: "Поръчката ти в GDMobil не е завършена",
+        html: layout(S, {
+          title: "Забрави ли нещо?", intro: "Започна поръчка в GDMobil, но не я изпрати. Продуктите са по-долу – цените и наличността се потвърждават от магазина при поръчка. Ако имаш въпрос, обади се или отговори на това писмо.",
+          body: itemsTable(x.items, total) + `<p style="font-size:13.5px;margin:0 0 6px">${x.items.filter((i) => i.slug).slice(0, 5).map((i) => `<a href="${site}/p/${i.slug}/" style="color:#ff5a1f">${String(i.name).replace(/[&<>"]/g, "")}</a>`).join(" · ")}</p>`,
+          button: { text: "Към количката", url: `${site}/#cart` },
+          footer: `Получаваш това писмо еднократно, защото го поиска при поръчката. Имейлът ти е изтрит от този списък. <a href="${site}/unsubscribe/?email=${encodeURIComponent(x.email)}" style="color:#777">Отписване от всички известия</a>`,
+        }),
+      });
+      if (ok) { await store.delete(c.key); report.carts++; }
+    }
+  } catch (e) { report.cartError = String(e).slice(0, 120); }
+  if (!mailEnabled()) return report;
 
   // ---------- 1) напомняния за утре ----------
   const tomorrow = sofiaDay(new Date(Date.now() + 24 * 3600 * 1000));

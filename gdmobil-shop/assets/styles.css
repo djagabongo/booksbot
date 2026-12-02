@@ -1590,3 +1590,16 @@ body.lock .toast { display: none; }
 .msg-apps a.msg-app--viber, .msg-apps a.msg-app--viber:hover { color: #fff; }
 .msg-apps a.msg-app--whatsapp, .msg-apps a.msg-app--whatsapp:hover { color: #0b2e1b; }
 .msg-apps .msg-app .ic, .msg-apps .msg-app svg { color: currentColor !important; stroke: currentColor; }
+
+/* безплатна доставка – напредък */
+.freeship { margin: 8px 0 6px; font-size: .9rem; }
+.freeship p { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; }
+.freeship .ic { width: 16px; height: 16px; flex: none; }
+.freeship__bar { display: block; height: 6px; border-radius: 999px; background: var(--line, #e6e3dc); overflow: hidden; }
+.freeship__bar i { display: block; height: 100%; border-radius: inherit; background: var(--accent, #ff5a1f); transition: width .3s; }
+.freeship--ok p { color: #1c7a3d; }
+.freeship--ok .freeship__bar i { background: #1c7a3d; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .freeship--ok p { color: #5fd08a; } }
+:root[data-theme="dark"] .freeship--ok p { color: #5fd08a; }
+/* фактура */
+.inv-box { border: 1px dashed var(--line, #ddd); border-radius: 12px; padding: 10px 12px 2px; margin: 6px 0 4px; }

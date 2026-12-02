@@ -1085,6 +1085,7 @@
     const link = `${location.origin}/#/track?ref=${encodeURIComponent(o.ref)}&phone=${String(o.customer.phone).replace(/\D/g, "").slice(-4)}`;
     return `<div class="adm-row"><h2>${TYPE[o.type] || ""} ${esc(o.ref)}</h2><span class="muted small">${fmt(o.createdAt)}</span></div>
       <p><b>${esc(o.customer.name)}</b> · <a href="tel:${esc(o.customer.phone)}">${esc(o.customer.phone)}</a>${o.customer.email ? ` · <a href="mailto:${esc(o.customer.email)}">${esc(o.customer.email)}</a>` : ""}</p>
+      ${o.invoice ? `<div class="adm-inv"><b>🧾 Фактура</b><br>${esc(o.invoice.company)} · ЕИК ${esc(o.invoice.eik)}${o.invoice.vat ? ` · ДДС № ${esc(o.invoice.vat)}` : " · без ДДС рег."}<br>МОЛ: ${esc(o.invoice.mol)} · ${esc(o.invoice.address)}</div>` : ""}
       <pre class="adm-pre">${esc(o.text)}</pre>
       <label class="field"><span>Статус</span><select class="select" id="oStatus">${Object.entries(S).map(([k, l]) => `<option value="${k}" ${o.status === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>
       <label class="field"><span>Бележка към клиента (вижда се при проследяване)</span><input class="input" id="oNote" placeholder="напр. Очакваме частта до четвъртък"></label>
@@ -1426,7 +1427,8 @@
     const items = o.items || [], subtotal = items.reduce((s, i) => s + i.price * i.qty, 0);
     const head = (title) => `<header><div><b class="logo">GD<span>Mobil</span></b><div>${esc(C.company)} · ЕИК ${C.eik}<br>${esc(C.address)}<br>${esc(C.phone)} · ${esc(C.email)}</div></div>
       <div class="r"><h1>${title}</h1><div>№ <b>${esc(o.ref)}</b><br>${d(o.createdAt)}</div></div></header>`;
-    const client = `<section class="box"><h3>Клиент</h3><p><b>${esc(o.customer.name)}</b><br>Тел.: ${esc(o.customer.phone)}${o.customer.email ? `<br>${esc(o.customer.email)}` : ""}</p></section>`;
+    const inv = o.invoice;
+    const client = `<section class="box"><h3>Клиент</h3><p><b>${esc(o.customer.name)}</b><br>Тел.: ${esc(o.customer.phone)}${o.customer.email ? `<br>${esc(o.customer.email)}` : ""}</p></section>${inv ? `<section class="box"><h3>Данни за фактура</h3><p><b>${esc(inv.company)}</b><br>ЕИК: ${esc(inv.eik)}${inv.vat ? `<br>ДДС №: ${esc(inv.vat)}` : ""}<br>МОЛ: ${esc(inv.mol)}<br>${esc(inv.address)}</p></section>` : ""}`;
     const sign = (a, b) => `<div class="sign"><div>${a}<span></span></div><div>${b}<span></span></div></div>`;
     let body = "";
     if (kind === "receipt") {

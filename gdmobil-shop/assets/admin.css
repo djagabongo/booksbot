@@ -491,3 +491,5 @@ tr[hidden] { display: none; }
   .w-items td { display: block; padding: 0; border: 0; min-width: 0 !important; width: auto !important; }
   .w-items td:nth-child(-n+2) { grid-column: 1 / -1; }
 }
+
+.adm-inv { border: 1px solid var(--line, #ddd); border-left: 4px solid #ff5a1f; border-radius: 10px; padding: 8px 12px; margin: 8px 0; font-size: .92rem; }

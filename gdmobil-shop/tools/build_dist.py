@@ -17,6 +17,7 @@ import shutil
 import subprocess
 import sys
 from datetime import date
+from urllib.parse import quote
 
 LT_ESC = "\\u003c"  # „<“ в JSON-LD, за да не може текст да затвори или отвори <script>
 
@@ -273,6 +274,62 @@ def main():
             for k in p["compat"]:
                 ACC_BY_MODEL.setdefault(k, []).append(p)
     ACC_PAGES = {k: slugify(model_names[k]) for k, ps in ACC_BY_MODEL.items() if len(ps) >= 3 and k in model_names}
+    BRAND_PAGES = {}
+    # кратко фактическо описание на аксесоар без собствен текст – само от вида, марката, съвместимите модели и цветовете
+    # (същата логика като accDesc() в assets/app.js; нищо не се измисля)
+    def acc_desc(p):
+        n, out = p["name"], []
+        has = lambda rx: re.search(rx, n, re.I) is not None
+        models = list(dict.fromkeys(v.get("model") for v in p["variants"] if v.get("model")))
+        compat = models or [re.sub(r"^\S+\s", "", model_names.get(k, "")) for k in p.get("compat", []) if model_names.get(k)]
+        for_txt = f"{len(compat)} модела телефони – избери своя при поръчката" if len(compat) > 3 else ", ".join(compat)
+        maker = f' {p["brand"]}' if p.get("brand") and p["brand"] != "OG Premium" else ""
+        m = re.search(r"(\d{1,3})\s?W\b", n, re.I); watt = m.group(1) if m else None
+        m = re.search(r"(\d{3,5})\s?mAh", n, re.I); mah = m.group(1) if m else None
+        m = re.search(r"(\d(?:[.,]\d)?)\s?m\b", n); ln = m.group(1) if m else None
+        sub = p.get("sub") or ""
+        for_s = f" за {for_txt}" if for_txt else ""
+        if sub == "Калъфи":
+            book = has(r"book|книга")
+            out.append(f'{"Калъф тип книга" if book else "Калъф"}{maker}{for_s}.')
+            if has(r"magsafe|\bmag\b"): out.append("Съвместим с MagSafe – работи с магнитни зарядни, поставки и портфейли.")
+            if book: out.append("Пази и екрана, когато е затворен.")
+            if has(r"clear|прозрач|transparent"): out.append("Прозрачен – показва цвета на телефона.")
+            if has(r"armor|tough|rugged|shock|defender|удар|airbag"): out.append("С усилена защита при изпускане.")
+            if has(r"silicone|силикон|jelly|tpu"): out.append("Мек и приятен за хващане.")
+            if has(r"leather|кож"): out.append("С кожена повърхност.")
+            if has(r"camera protection|камера"): out.append("Повдигнат ръб пази и камерите.")
+        elif sub == "Протектори":
+            cam = has(r"camera|камер|lens|обектив")
+            out.append(f'{"Протектор за камерата" if cam else "Протектор за екрана"}{maker}{for_s}.')
+            if has(r"privacy|затъмн|anti-peep"): out.append("Затъмняващ (privacy) – екранът се вижда само отпред, полезно на обществени места.")
+            if has(r"glass|стъкл|закален|tempered"): out.append("Закалено стъкло – пази от драскотини и удари.")
+            if has(r"matt|матов|anti-glare|anti-reflection"): out.append("Матово покритие срещу отблясъци и отпечатъци.")
+            if has(r"full|edge|3d|full glass") and not cam: out.append("Покрива целия екран.")
+        elif sub == "Зарядни":
+            out.append(f'{"Безжично зарядно" if has(r"безжич|wireless|induction|magsafe") else "Зарядно за кола" if has(r"кола|car") else "Зарядно"}{maker}.')
+            if watt: out.append(f'Мощност до {watt} W{" с Power Delivery" if has(r"pd|power delivery") else ""}.')
+            if has(r"usb-?c|type[ -]?c"): out.append("С изход USB-C.")
+            if has(r"magsafe"): out.append("Съвместимо с MagSafe.")
+            if has(r"gan"): out.append("GaN технология – по-малко и по-хладно.")
+        elif sub == "Кабели":
+            out.append(f'Кабел{maker}{" с Lightning" if has(r"lightning") else ""}{" с USB-C" if has(r"usb-?c|type[ -]?c") else ""}{", " + ln.replace(".", ",") + " м" if ln else ""}.')
+            if watt: out.append(f"Поддържа зареждане до {watt} W.")
+        elif sub == "Power Bank":
+            out.append(f'Външна батерия{maker}{" " + mah + " mAh" if mah else ""}.')
+            if has(r"magsafe|induction|wireless|безжич"): out.append("Зарежда безжично/магнитно – без кабел.")
+            if watt: out.append(f"Мощност до {watt} W.")
+        elif sub == "Слушалки":
+            out.append(f'{"Безжични слушалки" if has(r"bluetooth|безжич|tws|wireless|airpods") else "Слушалки"}{maker}.')
+            if has(r"anc|шумопотис"): out.append("С активно шумопотискане.")
+            if has(r"type[ -]?c"): out.append("С USB-C конектор.")
+        else:
+            out.append(f'{sub or "Аксесоар"}{maker}{for_s}.')
+        colors = list(dict.fromkeys(v.get("color") for v in p["variants"] if v.get("color")))
+        if len(colors) > 1:
+            out.append(f"Наличен в {len(colors)} цвята: {', '.join(colors[:6])}{'…' if len(colors) > 6 else ''}.")
+        out.append("Вземи го от магазина в Гоце Делчев без такса или поръчай с доставка.")
+        return " ".join(out)
 
     SHOP_FACTS = ('<h2>Доставка, гаранция и връщане</h2><ul class="seo-list">'
                   '<li>Доставка с Еконт или Спиди до офис или адрес в цяла България, или вземане от магазина – ул. „Солун“ 21, Гоце Делчев.</li>'
@@ -288,6 +345,10 @@ def main():
         price_txt = (("от " if many else "") + eur(lo)) if lo is not None else "Цена при запитване"
         desc = f'{p["name"]} – {price_txt} с ДДС. {"Избери памет и цвят, п" if many else "П"}оръчай онлайн или вземи от GDMobil в Гоце Делчев.'
         own = re.sub(r"\s+", " ", p.get("desc") or "").strip()
+        auto = acc_desc(p) if not own and p["cat"] == "accessories" else ""
+        if auto:
+            desc = f'{p["name"]} – {price_txt}. {auto}'
+            desc = desc if len(desc) <= 160 else desc[:157].rsplit(" ", 1)[0] + "…"
         if own:
             desc = f'{p["name"]} – {price_txt}. ' + (own[:150].rsplit(" ", 1)[0] + "…" if len(own) > 155 else own)
         rows = []
@@ -301,21 +362,21 @@ def main():
         compat = ""
         if p.get("mk") in ACC_PAGES and p["cat"] != "accessories":
             compat = f'<p><a class="btn btn--ghost" href="/aksesoari/{ACC_PAGES[p["mk"]]}/">Аксесоари за {E(model_names[p["mk"]])} ({len(ACC_BY_MODEL[p["mk"]])})</a></p>'
-        if p.get("compat") and not own:
+        if p.get("compat") and not own and not auto:
             desc = f'{p["name"]} – {price_txt}. Съвместим с ' + ", ".join(model_names.get(k, k) for k in p["compat"][:4]) + ". Поръчай онлайн или вземи от GDMobil в Гоце Делчев."
             desc = desc if len(desc) <= 160 else desc[:157].rsplit(" ", 1)[0] + "…"
         if p.get("compat"):
             compat += "<h2>Съвместим с</h2><p>" + ", ".join(f'<a href="/aksesoari/{ACC_PAGES[k]}/">{E(model_names.get(k, k))}</a>' if k in ACC_PAGES else E(model_names.get(k, k)) for k in p["compat"]) + "</p>"
         body = f'''<section class="container page seo-pre">{crumbs([(cat, f"/c/{p['cat']}/"), (p["name"], None)])}
 <div class="pd"><div class="pd__gallery"><div class="pd__main"><div class="pd__stage"><img src="{E(img(p["img"]))}" alt="{E(p["name"])}" width="600" height="600"></div></div></div>
-<div class="pd__info"><div class="pd__brand"><span>{E(" / ".join(x for x in [p["brand"], cat, p.get("sub")] if x))}</span></div><h1>{E(p["name"])}</h1>{f'<div class="pd__desc pd__desc--own"><p>{E(p["desc"])}</p></div>' if p.get("desc") else ""}
+<div class="pd__info"><div class="pd__brand"><span>{E(" / ".join(x for x in [p["brand"], cat, p.get("sub")] if x))}</span></div><h1>{E(p["name"])}</h1>{f'<div class="pd__desc pd__desc--own"><p>{E(p["desc"])}</p></div>' if p.get("desc") else f'<p class="pd__desc">{E(auto)}</p>' if auto else ""}
 <div class="pd__buy"><div class="pd__price"><span class="price">{E(price_txt)}</span><small class="muted">с ДДС</small></div><p class="stock"><i></i>В наличност</p>
 <a class="btn btn--primary btn--lg btn--block" href="#/p/{p["slug"]}">Избери и поръчай</a></div>{var_list}{compat}{SHOP_FACTS}</div></div>
 {f'<div class="pd-section"><h2>Технически характеристики</h2><div class="specgrid">{"".join(rows)}</div></div>' if rows else ""}</section>'''
         ld = {"@context": "https://schema.org", "@type": "Product", "name": p["name"], "brand": {"@type": "Brand", "name": p["brand"]},
               "image": img(p["img"]) if img(p["img"]).startswith("https:") else f'{site}/{img(p["img"])}', "sku": str(p["variants"][0]["id"]), "category": cat, "url": f'{site}/p/{p["slug"]}/'}
-        if p.get("desc"):
-            ld["description"] = p["desc"][:5000]
+        if p.get("desc") or auto:
+            ld["description"] = (p.get("desc") or auto)[:5000]
         if not p["brand"]:
             ld.pop("brand")
         if lo is not None:
@@ -331,6 +392,48 @@ def main():
     acc_models = "<h2>Аксесоари по модел</h2>" + "".join(f'<h3>{E(b)}</h3><ul class="seo-list seo-list--cols">' + "".join(
         f'<li><a href="/aksesoari/{sl}/">Аксесоари за {E(model_names[k])}</a> ({len(ACC_BY_MODEL[k])})</li>' for k, sl in ms) + "</ul>" for b, ms in sorted(by_mb.items(), key=lambda kv: -len(kv[1])))
 
+    # ---------- страници по марка: /c/<категория>/<марка>/ (поне 3 продукта) ----------
+    for c in cats:
+        groups = {}
+        for p in products:
+            if p["cat"] == c["key"] and p.get("brand") and slugify(p["brand"]):
+                groups.setdefault(p["brand"], []).append(p)
+        for b, ps in sorted(groups.items(), key=lambda kv: -len(kv[1])):
+            if len(ps) < 3:
+                continue
+            sl = slugify(b)
+            label = f'{c["name"]} {b}'
+            ps = sorted(ps, key=lambda p: (-(lo_price(p) or 0) if c["key"] != "accessories" else -len(p["variants"]), p["name"].lower()))
+            top = [p for p in ps if lo_price(p) is not None][:8]
+            prices = [lo_price(p) for p in ps if lo_price(p) is not None]
+            cards = '<div class="grid grid--4">' + "".join(
+                f'<article class="card"><a class="card__media" href="/p/{p["slug"]}/"><img class="ld" src="{E(img(p["img"], False))}" alt="{E(p["name"])}" width="300" height="300" loading="lazy"></a>'
+                f'<div class="card__body"><span class="card__brand">{E(p.get("sub") or b)}</span><a class="card__title" href="/p/{p["slug"]}/">{E(p["name"])}</a>'
+                f'<div class="card__foot"><div class="card__price"><span class="price">{"от " if len(p["variants"]) > 1 else ""}{E(eur(lo_price(p)))}</span></div></div></div></article>' for p in top) + "</div>"
+            if c["key"] == "accessories":
+                sub_g = {}
+                for p in ps:
+                    sub_g.setdefault(p.get("sub") or "Други аксесоари", []).append(p)
+                sub_g = dict(sorted(sub_g.items(), key=lambda kv: -len(kv[1])))
+            else:
+                sub_g = {label: ps}
+            lists = "".join(f'<h2>{E(g)} <small class="muted">({len(v)})</small></h2><ul class="seo-list seo-list--cols">' + "".join(
+                f'<li><a href="/p/{p["slug"]}/">{E(p["name"])}</a> – {E(("от " if len(p["variants"]) > 1 else "") + eur(lo_price(p)))}</li>' for p in v[:120]) + "</ul>" for g, v in sub_g.items())
+            rng = f'Цени от {eur(min(prices))} до {eur(max(prices))} с ДДС. ' if prices else ""
+            what = ", ".join(f'{g.lower()} ({len(v)})' for g, v in list(sub_g.items())[:4]) if c["key"] == "accessories" else ""
+            body = f'''<section class="container page seo-pre">{crumbs([(c["name"], f'/c/{c["key"]}/'), (b, None)])}<div class="cat-head"><h1>{E(label)}</h1>
+<p class="muted">{len(ps)} продукта{": " + E(what) if what else ""}. {E(rng)}Поръчай онлайн с доставка в цяла България или вземи от магазина в Гоце Делчев.</p></div>
+{cards}<p><a class="btn btn--primary" href="#/c/{c["key"]}?brand={quote(b)}">Разгледай с филтри</a></p>{lists}{SHOP_FACTS}</section>'''
+            title = next((t for t in (f"{label} – цени и наличност | GDMobil", f"{label} | GDMobil") if len(t) <= 65), label)
+            desc = f'{label} в GDMobil: {len(ps)} продукта{" – " + what if what else ""}. {rng}Доставка или вземане от магазина в Гоце Делчев.'
+            desc = desc if len(desc) <= 160 else desc[:157].rsplit(" ", 1)[0] + "…"
+            ld = {"@context": "https://schema.org", "@type": "CollectionPage", "name": label, "url": f'{site}/c/{c["key"]}/{sl}/',
+                  "mainEntity": {"@type": "ItemList", "numberOfItems": len(ps), "itemListElement": [{"@type": "ListItem", "position": i + 1, "url": f'{site}/p/{p["slug"]}/', "name": p["name"]} for i, p in enumerate(top)]}}
+            BRAND_PAGES.setdefault(c["key"], []).append((b, sl, len(ps)))
+            urls.append(page(f'/c/{c["key"]}/{sl}/', title, desc, body, ld, img(top[0]["img"]) if top else None))
+
+    brand_links = lambda c: (f'<h2>{E(c["name"])} по марка</h2><ul class="seo-list seo-list--cols">' + "".join(
+        f'<li><a href="/c/{c["key"]}/{sl}/">{E(c["name"])} {E(b)}</a> ({n})</li>' for b, sl, n in sorted(BRAND_PAGES[c["key"]], key=lambda x: x[0].lower())) + "</ul>") if BRAND_PAGES.get(c["key"]) else ""
     # ---------- категории ----------
     for c in cats:
         items = sorted([p for p in products if p["cat"] == c["key"]], key=lambda p: (p["brand"].lower(), p["name"].lower()))
@@ -352,7 +455,7 @@ def main():
             f'<div class="card__body"><span class="card__brand">{E(p["brand"] or p.get("sub", ""))}</span><a class="card__title" href="/p/{p["slug"]}/">{E(p["name"])}</a>'
             f'<div class="card__foot"><div class="card__price"><span class="price">{"от " if len(p["variants"]) > 1 else ""}{E(eur(lo_of(p)))}</span></div></div></div></article>' for p in top) + "</div>"
         body = f'''<section class="container page seo-pre">{crumbs([(c["name"], None)])}<div class="cat-head"><h1>{E(c["name"])}</h1><p class="muted">{len(items)} продукта · {E(c["sub"])}</p></div>
-{cards}<p><a class="btn btn--primary" href="#/c/{c["key"]}">Разгледай с филтри</a></p>{acc_models if c["key"] == "accessories" else ""}{lists}</section>'''
+{cards}<p><a class="btn btn--primary" href="#/c/{c["key"]}">Разгледай с филтри</a></p>{brand_links(c)}{acc_models if c["key"] == "accessories" else ""}{lists}</section>'''
         ld = {"@context": "https://schema.org", "@type": "CollectionPage", "name": f'{c["name"]} | GDMobil', "url": f'{site}/c/{c["key"]}/'}
         urls.append(page(f'/c/{c["key"]}/', f'{c["name"]} – {c["sub"]} | GDMobil Гоце Делчев', f'{c["name"]} в GDMobil: {len(items)} продукта с цени в евро. Поръчай онлайн или вземи от магазина в Гоце Делчев.', body, ld))
 
