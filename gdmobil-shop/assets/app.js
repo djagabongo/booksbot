@@ -341,7 +341,7 @@
     </section>
 
     <section class="container">
-      <div class="ticker">
+      <div class="ticker" tabindex="0" role="region" aria-label="Най-търсени модели">
         <span>${icon("store")}<b>Вземане без такса</b></span>
         <span>${icon("truck")}<b>Еконт и Спиди</b></span>
         <span>${icon("shield")}<b>14 дни за отказ</b></span>
@@ -641,16 +641,16 @@
     const clip = brands.length > 10;
     const TAGS = [["new", "Ново"], ["sale", "Намаление"], ["hot", "Хит"]].map(([k, n]) => [k, n, base.filter((p) => p.tags[k]).length]).filter((t) => t[2]);
     return `
-      ${TAGS.length ? `<div class="fgroup"><h4>Етикети</h4><div class="tagf">${TAGS.map(([k, n, c]) => `<label class="tagf__chip tagf__chip--${k}"><input type="checkbox" data-f="tag" value="${k}" ${cat.tags.has(k) ? "checked" : ""}><span>${n} <em>${c}</em></span></label>`).join("")}</div></div>` : ""}
-      ${subs.length > 1 ? `<div class="fgroup"><h4>Вид аксесоар</h4>
+      ${TAGS.length ? `<div class="fgroup"><h2 class="fgroup__h">Етикети</h2><div class="tagf">${TAGS.map(([k, n, c]) => `<label class="tagf__chip tagf__chip--${k}"><input type="checkbox" data-f="tag" value="${k}" ${cat.tags.has(k) ? "checked" : ""}><span>${n} <em>${c}</em></span></label>`).join("")}</div></div>` : ""}
+      ${subs.length > 1 ? `<div class="fgroup"><h2 class="fgroup__h">Вид аксесоар</h2>
         <label class="check"><input type="radio" name="fsub" data-f="sub" value="" ${!cat.sub ? "checked" : ""}><span>Всички</span></label>
         ${subs.map(([v, n]) => `<label class="check"><input type="radio" name="fsub" data-f="sub" value="${esc(v)}" ${cat.sub === v ? "checked" : ""}><span>${esc(v)}</span><em>${n}</em></label>`).join("")}</div>` : ""}
-      ${cat.key === "accessories" || cat.model ? `<div class="fgroup"><h4>За модел</h4>${modelSelect("", cat.model, 'data-f="model" aria-label="За модел"')}</div>` : ""}
-      ${brands.length > 1 ? `<div class="fgroup ${clip ? "fgroup--clip" : ""}"><h4>Марка</h4>
+      ${cat.key === "accessories" || cat.model ? `<div class="fgroup"><h2 class="fgroup__h">За модел</h2>${modelSelect("", cat.model, 'data-f="model" aria-label="За модел"')}</div>` : ""}
+      ${brands.length > 1 ? `<div class="fgroup ${clip ? "fgroup--clip" : ""}"><h2 class="fgroup__h">Марка</h2>
         ${brands.map(([v, n]) => check("brand", v, n, cat.brands.has(v))).join("")}
         ${clip ? `<button class="link-btn" data-expand>Покажи всички (${brands.length})</button>` : ""}</div>` : ""}
-      ${mems.length > 1 ? `<div class="fgroup"><h4>Вградена памет</h4><div class="mem-grid">${mems.map(([v, n]) => check("mem", v, n, cat.mem.has(v))).join("")}</div></div>` : ""}
-      ${maxP ? `<div class="fgroup"><h4>Максимална цена</h4>
+      ${mems.length > 1 ? `<div class="fgroup"><h2 class="fgroup__h">Вградена памет</h2><div class="mem-grid">${mems.map(([v, n]) => check("mem", v, n, cat.mem.has(v))).join("")}</div></div>` : ""}
+      ${maxP ? `<div class="fgroup"><h2 class="fgroup__h">Максимална цена</h2>
         <input type="range" data-f="max" min="0" max="${maxP}" step="${maxP > 500 ? 10 : 1}" value="${cat.max || maxP}" aria-label="Максимална цена">
         <div class="range-l"><span>0 €</span><b data-maxl>${eur(cat.max || maxP)}</b></div></div>` : ""}
       <button class="btn btn--ghost btn--block btn--sm" data-reset>Изчисти филтрите</button>`;
@@ -1905,12 +1905,12 @@
       <header class="g-head"><span class="eyebrow">GDMobil · Гоце Делчев</span><h1>${esc(CT.about.title)}</h1><p class="lead">${md(CT.about.lead)}</p></header>
       <div class="g-about">
         <article class="g-body">${blocksHtml(CT.about.blocks)}</article>
-        <aside class="g-facts">
+        <div class="g-facts">
           <div><b>${plural(PRODUCTS.filter((p) => p.cat === "phones").length, "модел", "модела")}</b><span>телефони</span></div>
           <div><b>${PRODUCTS.filter((p) => p.cat === "accessories").length}+</b><span>аксесоара</span></div>
           <div><b>${window.REPAIRS.length}</b><span>вида ремонти</span></div>
           <div><b>0 €</b><span>за вземане от магазина</span></div>
-        </aside>
+        </div>
       </div>
     </section>${contactBlock()}`;
   }
@@ -2217,10 +2217,10 @@
     view.innerHTML = `<section class="container page">
       ${crumbs([[d.title]])}
       <div class="legal">
-        <aside class="legal__nav">
+        <div class="legal__nav">
           <nav aria-label="Правна информация">${LEGAL_ORDER.filter(([k]) => LEGAL[k]).map(([k, n]) => `<a href="#/legal/${k}" class="${k === key ? "active" : ""}">${esc(n)}</a>`).join("")}</nav>
           <div class="legal__toc"><h4>На тази страница</h4>${d.sections.map((s, i) => `<a href="#/legal/${key}#${sid(i)}">${esc(s.h)}</a>`).join("")}</div>
-        </aside>
+        </div>
         <article class="legal__body">
           <h1>${esc(d.title)}</h1><p class="lead muted">${esc(d.intro)}</p>
           ${d.sections.map((s, i) => `<section id="${sid(i)}"><h2>${esc(s.h)}</h2>${s.p.map((x) => `<p>${esc(x)}</p>`).join("")}</section>`).join("")}
@@ -2423,7 +2423,7 @@
             <div id="officeBox" hidden>
               <label class="field"><span>Офис или Еконтомат *</span><input class="input" id="officeQ" placeholder="Търси по град, квартал или улица" autocomplete="off"></label>
               <div class="office-pick" id="officePick" hidden></div>
-              <div class="office-list" id="officeList" role="listbox" aria-label="Офиси на Еконт"></div>
+              <div class="office-list" id="officeList" aria-label="Офиси на Еконт" aria-live="polite"></div>
             </div>
             <div class="two" id="addrFields"><label class="field"><span>Населено място *</span><input class="input" name="city" autocomplete="address-level2"></label>
             <label class="field"><span id="addrLbl">Офис на куриера *</span><input class="input" name="addr" autocomplete="street-address"></label></div>
@@ -2542,7 +2542,7 @@
         .sort((a, b) => (norm(a[2]).startsWith(toks[0]) ? 0 : 1) - (norm(b[2]).startsWith(toks[0]) ? 0 : 1)).slice(0, 40);
       $("#officeList").innerHTML = !OFFICES ? `<p class="muted small">Зареждане на офисите…</p>`
         : !toks.length ? `<p class="muted small">Започни да пишеш – напр. „Гоце Делчев“ или „София Младост“.</p>`
-        : hits.length ? hits.map((o) => `<button type="button" class="office" data-office="${esc(o[0])}" role="option">
+        : hits.length ? hits.map((o) => `<button type="button" class="office" data-office="${esc(o[0])}">
             <b>${esc(o[1])}</b>${o[5] === "a" ? ' <span class="office__aps">Еконтомат</span>' : ""}<small>${esc(o[2])}${o[4] ? ", " + esc(o[4]) : ""}</small></button>`).join("")
         : `<p class="muted small">Няма намерени офиси. Опитай само с името на града.</p>`;
     };
@@ -2818,6 +2818,8 @@
     box.className = "modal__box " + cls;
     box.onclick = null; box.onkeydown = null;
     box.innerHTML = html;
+    const mh = box.querySelector("h1, h2, h3");
+    $("#modal").setAttribute("aria-label", (mh?.textContent || "Прозорец").trim().slice(0, 80));
     $("#modal").classList.add("open"); $("#modal").setAttribute("aria-hidden", "false");
     document.body.classList.add("lock");
     box.scrollTop = 0;
