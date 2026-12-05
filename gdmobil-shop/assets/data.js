@@ -153,6 +153,22 @@ window.REPAIR_PRICES = [
   { b: "Motorola", m: "Moto g54", p: ["60 – 70", "30 – 80", "15 – 45", "20 – 70", "20 – 60"] },
 ];
 
+/* Краткият списък с цени (window.REPAIRS) се смята от ценоразписа по модел за ремонтите, които имат колона в него:
+   от най-ниската до най-високата цена в колоната. Така двете места винаги съвпадат. */
+window.syncRepairRanges = function (rows) {
+  rows = rows || window.REPAIR_PRICES || [];
+  (window.REPAIR_COLS || []).forEach(function (c, i) {
+    var lo = Infinity, hi = -Infinity;
+    rows.forEach(function (r) {
+      var n = (String((r.p || [])[i] == null ? "" : r.p[i]).match(/\d+(?:[.,]\d+)?/g) || []).map(function (x) { return parseFloat(x.replace(",", ".")); });
+      n.forEach(function (x) { if (x < lo) lo = x; if (x > hi) hi = x; });
+    });
+    var rep = (window.REPAIRS || []).find(function (r) { return r.title === c.repair; });
+    if (rep && lo !== Infinity) rep.price = lo === hi ? "от " + lo + " €" : lo + " – " + hi + " €";
+  });
+};
+window.syncRepairRanges();
+
 /* Ремонт по куриер – стъпки */
 window.COURIER_STEPS = [
   { title: "Заяви ремонта онлайн", text: "Попълни формата с модела и проблема. Ще ти се обадим, за да потвърдим ориентировъчната цена." },

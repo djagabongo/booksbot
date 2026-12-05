@@ -49,16 +49,18 @@ async function loadSiteKnowledge(req, context) {
     const faq = (C.faq || []).map((f) => `В: ${f.q}\nО: ${f.a}`).join("\n");
     const guides = (C.guides || []).map((g) => `- [${g.title}](#/guides/${g.slug}) – ${g.desc}`).join("\n");
     // сервиз: ценоразпис по модел, въпроси, ремонт по куриер – от assets/data.js
-    let svc = "", prices = [], cols = [];
+    let svc = "", prices = [], cols = [], repairs = null, repairCols = [];
     try {
       const d = { window: {} };
       vm.runInNewContext(await (await selfFetch("/assets/data.js", req, context, 3000)).text(), d, { timeout: 200 });
       const W = d.window;
       prices = W.REPAIR_PRICES || []; cols = (W.REPAIR_COLS || []).map((c) => c.name);
+      if (Array.isArray(W.REPAIRS)) repairs = W.REPAIRS.map((r) => [r.title, r.price]);
+      repairCols = W.REPAIR_COLS || [];
       svc = `\n\nСервиз – въпроси и отговори:\n${(W.SERVICE_FAQ || []).map((f) => `В: ${f.q}\nО: ${f.a}`).join("\n")}` +
         `\n\nРемонт по куриер от цяла България ([Ремонт по куриер](#/service#courier)): ${(W.COURIER_STEPS || []).map((x, i) => `${i + 1}) ${x.title} – ${x.text}`).join(" ")}`;
     } catch {}
-    siteKb = { at: Date.now(), prices, cols, text: `Въпроси и отговори от сайта:\n${faq}\n\nРъководства в сайта (препоръчвай ги, когато са полезни):\n${guides}${svc}` };
+    siteKb = { at: Date.now(), prices, cols, repairs, repairCols, text: `Въпроси и отговори от сайта:\n${faq}\n\nРъководства в сайта (препоръчвай ги, когато са полезни):\n${guides}${svc}` };
   } catch {
     siteKb.at = Date.now() - 540_000; // нов опит след минута
   }
@@ -71,6 +73,19 @@ function ownerKnowledge(chat) {
     .map((x) => `В: ${clean(x.q, 300)}\nО: ${clean(x.a, 1200)}`).join("\n");
   if (!notes && !qa) return "";
   return `\n\nУказания и готови отговори от собственика на магазина (те са с предимство пред общите факти по-горе; следвай ги точно):\n${notes}${qa ? `\n${qa}` : ""}`;
+}
+
+// краткият списък – от data.js; ако собственикът е сменил ценоразписа в админа, диапазоните се смятат от него
+function repairSummary(store) {
+  const base = (siteKb.repairs || REPAIRS).map(([t, p]) => [t, p]);
+  const rows = Array.isArray(store.repairPrices) && store.repairPrices.length ? store.repairPrices : null;
+  if (!rows) return base;
+  (siteKb.repairCols || []).forEach((c, i) => {
+    const n = rows.flatMap((r) => (String(r?.p?.[i] ?? "").match(/\d+(?:[.,]\d+)?/g) || []).map((x) => parseFloat(x.replace(",", "."))));
+    const row = base.find(([t]) => t === c.repair);
+    if (row && n.length) { const lo = Math.min(...n), hi = Math.max(...n); row[1] = lo === hi ? `от ${lo} €` : `${lo} – ${hi} €`; }
+  });
+  return base;
 }
 
 function priceList(store) {
@@ -93,7 +108,7 @@ function systemPrompt(store, kb = "", owner = "") {
 - Плащане: в магазина или с наложен платеж при куриер. Не се изисква предплащане за непотвърдена заявка. Плащане с карта онлайн и изплащане не се предлагат през сайта – за тях клиентът да попита колегите.
 - Поръчката е заявка: клиентът получава номер, а магазинът потвърждава наличността, сумата и срока по телефона или имейла.
 - Връщане: 14 дни отказ при покупка онлайн; минимум 2 години законова гаранция за нови стоки; рекламации на ${store.email} или в магазина.
-- Сервиз – ориентировъчни цени (точната цена е след преглед и се потвърждава преди ремонта): ${REPAIRS.map(([t, p]) => `${t}: ${p}`).join("; ")}. Срокът зависи от диагностиката и частите.
+- Сервиз – ориентировъчни цени (точната цена е след преглед и се потвърждава преди ремонта): ${repairSummary(store).map(([t, p]) => `${t}: ${p}`).join("; ")}. Срокът зависи от диагностиката и частите.
 - Сервиз: часът за ремонт може да се запази онлайн в [Запази час](#/service#book) – избор на ден и час, потвърждение по телефона, по желание напомняне по имейл.
 - Протектори: стъклен протектор OG Premium Strong (Full Glass) и Privacy OG Premium (със затъмняващ ефект) – Strong 12 €, Privacy 16 € за всеки телефон, който продаваме; моделът се избира в продукта ([Протектори](#/c/accessories?sub=Протектори)).
 - Аксесоари за конкретен модел: в [Аксесоари](#/c/accessories) има филтър „За модел“; при продукт за няколко модела клиентът избира своя.

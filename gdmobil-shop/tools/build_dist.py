@@ -197,6 +197,14 @@ def main():
     store = load_js(os.path.join(ROOT, "assets", "data.js"), "STORE")
     cats = load_js(os.path.join(ROOT, "assets", "data.js"), "CATEGORIES")
     repairs = load_js(os.path.join(ROOT, "assets", "data.js"), "REPAIRS")
+    _rp = store.get("repairPrices") or load_js(os.path.join(ROOT, "assets", "data.js"), "REPAIR_PRICES")
+    for _i, _c in enumerate(load_js(os.path.join(ROOT, "assets", "data.js"), "REPAIR_COLS")):
+        _n = [float(x.replace(",", ".")) for r in _rp for x in re.findall(r"\d+(?:[.,]\d+)?", str((r.get("p") or [])[_i] if _i < len(r.get("p") or []) else ""))]
+        for r in repairs:
+            if r["title"] == _c["repair"] and _n:
+                lo, hi = min(_n), max(_n)
+                fmt = lambda x: str(int(x)) if x == int(x) else str(x)
+                r["price"] = f"от {fmt(lo)} €" if lo == hi else f"{fmt(lo)} – {fmt(hi)} €"
     catalog = load_js(os.path.join(ROOT, "assets", "catalog.js"), "CATALOG")
     specs = load_js(os.path.join(ROOT, "assets", "specs.js"), "SPECS")
     legal = load_js(os.path.join(ROOT, "assets", "legal.js"), "LEGAL")
@@ -521,7 +529,7 @@ def main():
           {"@type": "Service", "serviceType": "Ремонт на телефони и таблети", "areaServed": "България",
            "provider": {"@type": "MobilePhoneStore", "name": "GDMobil", "telephone": store.get("phoneIntl"), "address": store.get("address")}},
           {"@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": x["q"], "acceptedAnswer": {"@type": "Answer", "text": x["a"]}} for x in sfaq]}]}
-    urls.append(page("/service/", "Сервиз за телефони и таблети – цени | GDMobil Гоце Делчев", "Ремонт на телефони и таблети в Гоце Делчев: дисплей от 30 €, батерия от 30 €, букса от 15 €. Оферта преди ремонта.", body, ld))
+    urls.append(page("/service/", "Сервиз за телефони и таблети – цени | GDMobil Гоце Делчев", "Ремонт на телефони и таблети в Гоце Делчев: " + ", ".join(f'{w} от {re.match(r"(?:от )?([\d.,]+)", next(r["price"] for r in repairs if r["title"] == t)).group(1)} €' for w, t in [("дисплей", "Смяна на дисплей"), ("батерия", "Смяна на батерия"), ("букса", "Букса за зареждане")]) + ". Оферта преди ремонта.", body, ld))
 
     # ---------- За нас, Въпроси и отговори, Ръководства ----------
     def md(t):
