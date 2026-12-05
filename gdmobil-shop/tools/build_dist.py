@@ -333,6 +333,15 @@ def main():
         out.append("Вземи го от магазина в Гоце Делчев без такса или поръчай с доставка.")
         return " ".join(out)
 
+    SENS = {"accelerometer": "Ускорение", "proximity": "Приближаване", "proximity (accessories only)": "Приближаване", "gyro": "Жироскоп", "compass": "Компас", "barometer": "Барометър",
+            "fingerprint (side-mounted)": "Пръстов отпечатък (отстрани)", "fingerprint scanner": "Пръстов отпечатък", "fingerprint": "Пръстов отпечатък", "пръстов": "Пръстов отпечатък"}
+    def spec_val(k, v):
+        if k != "Сензори":
+            return str(v)
+        out = list(dict.fromkeys(SENS.get(x.strip().lower(), x.strip()) for x in str(v).split(",") if x.strip()))
+        if any(x.startswith("Пръстов отпечатък (") for x in out):
+            out = [x for x in out if x != "Пръстов отпечатък"]
+        return ", ".join(out)
     SHOP_FACTS = ('<h2>Доставка, гаранция и връщане</h2><ul class="seo-list">'
                   '<li>Доставка с Еконт или Спиди до офис или адрес в цяла България, или вземане от магазина – ул. „Солун“ 21, Гоце Делчев.</li>'
                   '<li>Минимум 2 години законова гаранция за новите стоки.</li>'
@@ -373,7 +382,7 @@ def main():
             desc = desc if len(desc) <= 160 else desc[:157].rsplit(" ", 1)[0] + "…"
         rows = []
         for title, sec in (specs.get(p["slug"]) or ([["Характеристики", list(p["specs"].items())]] if p["specs"] else [])):
-            rows.append(f'<section class="specbox"><h3>{E(title)}</h3><dl>' + "".join(f"<div><dt>{E(k)}</dt><dd>{E(str(v))}</dd></div>" for k, v in sec) + "</dl></section>")
+            rows.append(f'<section class="specbox"><h3>{E(title)}</h3><dl>' + "".join(f"<div><dt>{E(k)}</dt><dd>{E(spec_val(k, v))}</dd></div>" for k, v in sec) + "</dl></section>")
         var_list = ""
         if many:
             var_list = "<h2>Конфигурации и цени</h2><ul class=\"seo-list\">" + "".join(

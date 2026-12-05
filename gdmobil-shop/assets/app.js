@@ -334,7 +334,7 @@
       </a>
       <a class="tile tile--ink" href="#/c/accessories">
         <span class="eyebrow eyebrow--dark">Аксесоари</span>
-        <h3>${counts.accessories.toLocaleString("bg-BG")} аксесоара</h3>
+        <h3>${ACC_READY ? counts.accessories.toLocaleString("bg-BG") + " аксесоара" : "Аксесоари"}</h3>
         <p>Калъфи, протектори, зарядни, слушалки</p>
         <img src="assets/img/airpods.webp" alt="" class="tile__acc" loading="lazy">
       </a>
@@ -354,7 +354,7 @@
       <div class="cats">
         ${window.CATEGORIES.map((c) => `<a class="cat" href="#/c/${c.key}">
           <span class="cat__img"><img src="${esc(c.img)}" alt="" loading="lazy"></span>
-          <b>${esc(c.name)}</b><small>${plural(counts[c.key], "продукт", "продукта")}</small></a>`).join("")}
+          <b>${esc(c.name)}</b><small>${c.key === "accessories" && !ACC_READY ? "Калъфи, зарядни и още" : plural(counts[c.key], "продукт", "продукта")}</small></a>`).join("")}
         <a class="cat cat--svc" href="#/service"><span class="cat__img"><img src="assets/img/service-hero.svg" alt="" loading="lazy"></span>
           <b>Сервиз</b><small>Ремонт с ясна цена</small></a>
       </div>
@@ -491,6 +491,11 @@
       </div>
     </section>`;
   }
+  // „Сензори“ идват смесено на английски и български – превеждаме и махаме повторенията
+  const SENS = { accelerometer: "Ускорение", proximity: "Приближаване", "proximity (accessories only)": "Приближаване", gyro: "Жироскоп", compass: "Компас", barometer: "Барометър",
+    "fingerprint (side-mounted)": "Пръстов отпечатък (отстрани)", "fingerprint scanner": "Пръстов отпечатък", fingerprint: "Пръстов отпечатък", "пръстов": "Пръстов отпечатък" };
+  const specVal = (k, v) => k !== "Сензори" ? v : [...new Set(String(v).split(",").map((x) => x.trim()).filter(Boolean).map((x) => SENS[x.toLowerCase()] || x))]
+    .filter((x, i, a) => !(x === "Пръстов отпечатък" && a.some((y) => y.startsWith("Пръстов отпечатък (")))).join(", ");
   const hoursHtml = () => S.hours.map(([d, h]) => `<div><dt>${esc(d)}</dt><dd>${esc(h)}</dd></div>`).join("");
 
   /* ================= КАТАЛОГ ================= */
@@ -1006,7 +1011,7 @@
       const render = (sections) => {
         const secs = [["Избрана конфигурация", base], ...sections];
         $("#specsSec").innerHTML = `<div class="section__head"><div><span class="eyebrow">Всичко за модела</span><h2>Технически характеристики</h2></div></div>
-          <div class="specgrid">${secs.map(([t, rows]) => `<section class="specbox"><h3>${esc(t)}</h3><dl>${rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl></section>`).join("")}</div>`;
+          <div class="specgrid">${secs.map(([t, rows]) => `<section class="specbox"><h3>${esc(t)}</h3><dl>${rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(specVal(k, v))}</dd></div>`).join("")}</dl></section>`).join("")}</div>`;
       };
       if (p.kind !== "g") {
         const rows = Object.entries(p.specs);
@@ -1912,7 +1917,7 @@
         <article class="g-body">${blocksHtml(CT.about.blocks)}</article>
         <div class="g-facts">
           <div><b>${plural(PRODUCTS.filter((p) => p.cat === "phones").length, "модел", "модела")}</b><span>телефони</span></div>
-          <div><b>${PRODUCTS.filter((p) => p.cat === "accessories").length}+</b><span>аксесоара</span></div>
+          <div><b>${ACC_READY ? PRODUCTS.filter((p) => p.cat === "accessories").length + "+" : "…"}</b><span>аксесоара</span></div>
           <div><b>${window.REPAIRS.length}</b><span>вида ремонти</span></div>
           <div><b>0 €</b><span>за вземане от магазина</span></div>
         </div>
@@ -3170,7 +3175,7 @@
     (groups || []).forEach(addGroup);
     renderCart(); renderFavs();
     const part = parseRoute().parts[0];
-    if (!part || part === "c" || part === "p") { const y = scrollY; router("soft"); scrollTo(0, y); }
+    if (!part || ["c", "p", "contact", "about"].includes(part)) { const y = scrollY; router("soft"); scrollTo(0, y); }
   }
   if (window.CATALOG_ACC_READY) onAcc(window.CATALOG_ACC_READY);
   else addEventListener("gdm:acc", (e) => onAcc(e.detail));
