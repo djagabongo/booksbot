@@ -482,7 +482,7 @@ def main():
 <p>Цените са ориентировъчни – точната сума се уточнява след преглед.</p>
 <ul class="seo-list">{rep}</ul>
 <h2>Как протича ремонтът</h2><ol class="seo-list">{steps}</ol>
-<h2>Цени по модел</h2><p>Ориентировъчни цени в евро с ДДС, с включена част и труд.</p>
+<h2>Цени по модел</h2><p>Ориентировъчни диапазони в евро с ДДС, с включена част и труд: по-ниската цена е с качествена съвместима част, по-високата – с оригинална. Точната цена се потвърждава след преглед.</p>
 <table class="seo-table"><thead><tr><th>Модел</th>{"".join(f"<th>{E(c['name'])}</th>" for c in rcols)}</tr></thead><tbody>{plist}</tbody></table>
 <h2>Ремонт по куриер от цяла България</h2><ol class="seo-list">{courier}</ol>
 <h2>Съвети преди ремонт</h2><ul class="seo-list">{tips}</ul>
@@ -591,6 +591,17 @@ def main():
     # ---------- ремонт по модел ----------
     rp_live = (LIVE.get("store") or {}).get("repairPrices") if isinstance(LIVE, dict) else None
     rp_rows = [r for r in (rp_live if isinstance(rp_live, list) and rp_live else rprices) if isinstance(r, dict) and r.get("m") and isinstance(r.get("p"), list)]
+    # „90 – 130“ / „от 90“ / 90 → ценова спецификация за schema.org
+    def price_spec(v):
+        nums = [float(x.replace(",", ".")) for x in re.findall(r"\d+(?:[.,]\d+)?", str(v))]
+        if not nums:
+            return None
+        spec = {"@type": "PriceSpecification", "priceCurrency": "EUR", "minPrice": nums[0]}
+        if len(nums) > 1:
+            spec["maxPrice"] = nums[1]
+        elif not str(v).strip().startswith("от"):
+            spec["price"] = nums[0]; spec.pop("minPrice")
+        return spec
     for r in rp_rows:
         full = f'{r["b"]} {r["m"]}'.strip()
         sl = slugify(full)
@@ -598,10 +609,9 @@ def main():
             continue
         priced = [(c, v) for c, v in zip(rcols, r["p"]) if v not in ("", None)]
         rows_h = "".join(f'<tr><th>{E(c["repair"])}</th><td>{E(str(v) + " €") if v not in ("", None) else "по запитване"}</td></tr>' for c, v in zip(rcols, r["p"]))
-        lowest = min([float(v) for _, v in priced], default=None)
         body = f'''<section class="container page seo-pre">{crumbs([("Сервиз", "/service/"), (full, None)])}
 <h1>Ремонт на {E(full)} в Гоце Делчев</h1>
-<p class="lead">Ориентировъчни цени за ремонт на {E(full)} – в евро с ДДС, с включена част и труд. Точната цена и срокът се потвърждават след безплатна диагностика, преди да започнем.</p>
+<p class="lead">Ориентировъчни цени за ремонт на {E(full)} – диапазони в евро с ДДС, с включена част и труд (по-ниската цена е със съвместима част, по-високата – с оригинална). Точната цена и срокът се потвърждават след безплатна диагностика, преди да започнем.</p>
 <table class="seo-table"><thead><tr><th>Ремонт</th><th>Цена</th></tr></thead><tbody>{rows_h}</tbody></table>
 <p><a class="btn btn--primary" href="#/service#book?model={E(__import__('urllib.parse').parse.quote(full))}">Запази час за ремонт</a> <a class="btn btn--ghost" href="#/service#calc">Калкулатор на цената</a></p>
 <h2>Как протича ремонтът</h2><ol class="seo-list">{steps}</ol>
@@ -615,7 +625,7 @@ def main():
         ld = {"@context": "https://schema.org", "@type": "Service", "serviceType": f"Ремонт на {full}", "name": f"Ремонт на {full}", "url": f"{site}/servis/{sl}/", "areaServed": "BG",
               "provider": {"@type": "MobilePhoneStore", "name": "GDMobil", "telephone": store.get("phoneIntl"), "address": store.get("address")},
               "hasOfferCatalog": {"@type": "OfferCatalog", "name": f"Ремонт на {full}", "itemListElement": [
-                  {"@type": "Offer", "itemOffered": {"@type": "Service", "name": f'{c["repair"]} – {full}'}, "price": str(v), "priceCurrency": "EUR"} for c, v in priced]}}
+                  {"@type": "Offer", "itemOffered": {"@type": "Service", "name": f'{c["repair"]} – {full}'}, "priceSpecification": price_spec(v)} for c, v in priced if price_spec(v)]}}
         urls.append(page(f"/servis/{sl}/", title, desc, body, ld))
 
     # ---------- отказ от договора и отписване (формите се показват от сайта) ----------

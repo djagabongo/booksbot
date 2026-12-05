@@ -1616,3 +1616,8 @@ body.lock .toast { display: none; }
 .line__name { min-height: 24px; }
 .inv-box { display: grid; gap: 12px; padding: 12px 12px 14px; }
 .inv-box .two, .inv-box .field { margin: 0; }
+/* ценоразпис с диапазони на телефон: 3 колони, без излизане от екрана */
+@media (max-width: 700px) {
+  .plist__table tbody tr { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .plist__table td button { white-space: normal; line-height: 1.25; min-height: 36px; }
+}

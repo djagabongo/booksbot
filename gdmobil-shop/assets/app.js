@@ -1175,7 +1175,7 @@
       </div>
 
       <div class="section" id="pricelist">
-        <div class="section__head"><div><span class="eyebrow">Ценоразпис</span><h2>Цени по модел</h2><p class="muted">Ориентировъчни цени с част и труд. Натисни цена, за да поискаш точна оферта. Няма го твоят модел? Пиши ни – ремонтираме и много други.</p></div></div>
+        <div class="section__head"><div><span class="eyebrow">Ценоразпис</span><h2>Цени по модел</h2><p class="muted">Ориентировъчни диапазони с част и труд – по-ниската цена е с качествена съвместима част, по-високата – с оригинална. Точната цена казваме след преглед. Натисни цена, за да поискаш точна оферта. Няма го твоят модел? Пиши ни – ремонтираме и много други.</p></div></div>
         <div class="plist">
           <div class="plist__tools">
             <label class="plist__search"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input class="input" id="plQ" type="search" placeholder="Търси модел, напр. iPhone 13 или A55" aria-label="Търси модел"></label>
@@ -1294,7 +1294,12 @@
     const PL = window.REPAIR_PRICES || [], COLS = window.REPAIR_COLS || [];
     const plBrands = [...new Set(PL.map((r) => r.b))];
     let plBrand = "", plAll = false;
-    const money = (v) => (v === "" || v == null || isNaN(v) ? "" : eur(Number(v)));
+    // клетка от ценоразписа: число, "A – B" (диапазон), "от A" или "" (= по запитване)
+    const money = (v) => {
+      const t = String(v ?? "").trim().replace(/\s*[-–]\s*/, " – ");
+      if (!t || !/^(от )?\d+(?:[.,]\d+)?( – \d+(?:[.,]\d+)?)?$/.test(t)) return "";
+      return t + " €";
+    };
     $("#plB").innerHTML = ["", ...plBrands].map((b) => `<button type="button" class="chip ${b === plBrand ? "active" : ""}" data-plb="${esc(b)}">${esc(b || "Всички")}</button>`).join("");
     const drawPL = () => {
       const toks = norm($("#plQ").value).split(/\s+/).filter(Boolean);

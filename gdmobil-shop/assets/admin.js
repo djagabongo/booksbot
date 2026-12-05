@@ -939,7 +939,7 @@
       $("#svBody").innerHTML = all.map((r, i) => (!t || norm(r.b + " " + r.m).includes(t)) ? `<tr data-i="${i}">
         <td><input class="input input--sm" data-sf="b" value="${esc(r.b)}" list="svBrands" style="width:110px"></td>
         <td><input class="input input--sm" data-sf="m" value="${esc(r.m)}" style="min-width:170px"></td>
-        ${COLS.map((c, j) => `<td><input class="input input--sm" type="number" min="0" step="1" data-sp="${j}" value="${esc(r.p[j] ?? "")}" placeholder="—" style="width:84px"></td>`).join("")}
+        ${COLS.map((c, j) => `<td><input class="input input--sm" type="text" inputmode="numeric" data-sp="${j}" value="${esc(r.p[j] ?? "")}" placeholder="—" title="Напр. 90 – 130, от 90 или 90; празно = запитване" style="width:104px"></td>`).join("")}
         <td><button class="link-btn" data-del="${i}" title="Изтрий">Изтрий</button></td></tr>` : "").join("")
         + `<datalist id="svBrands">${[...new Set(all.map((r) => r.b))].map((b) => `<option value="${esc(b)}">`).join("")}</datalist>`;
       $("#svCount").textContent = `${all.length} модела`;
@@ -950,7 +950,14 @@
       const tr = e.target.closest("tr[data-i]"); if (!tr) return;
       const r = rows().map((x) => ({ ...x, p: [...x.p] })), it = r[+tr.dataset.i];
       if (e.target.dataset.sf) it[e.target.dataset.sf] = e.target.value;
-      if (e.target.dataset.sp) it.p[+e.target.dataset.sp] = e.target.value === "" ? "" : Math.max(0, Number(e.target.value));
+      if (e.target.dataset.sp) {
+        // „90 – 130“ (диапазон), „от 90“ или „90“; празно = по запитване
+        const v = e.target.value.trim().replace(/\s*[-–]\s*/, " – ");
+        const ok = v === "" || /^(от )?\d+(?:[.,]\d+)?( – \d+(?:[.,]\d+)?)?$/.test(v);
+        e.target.classList.toggle("input--bad", !ok);
+        if (!ok) return;
+        it.p[+e.target.dataset.sp] = /^\d+$/.test(v) ? Number(v) : v;
+      }
       setRows(r);
     });
     $("#svBody").addEventListener("click", (e) => {
