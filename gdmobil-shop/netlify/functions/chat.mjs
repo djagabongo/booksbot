@@ -93,7 +93,7 @@ function priceList(store) {
   const cols = siteKb.cols?.length ? siteKb.cols : ["Дисплей", "Батерия", "Букса", "Заден капак", "Камера"];
   if (!rows.length) return "";
   return `\n\nЦеноразпис на ремонти по модел (ориентировъчни диапазони „от – до“, € с ДДС, част и труд – долната граница е със съвместима част, горната с оригинална; кажи диапазона, не обещавай точна цена; празно = при запитване; виж [Цени по модел](#/service#pricelist)):\n` +
-    rows.slice(0, 120).map((r) => `${clean(r.b, 30)} ${clean(r.m, 60)}: ${cols.map((c, i) => `${c} ${r.p?.[i] === "" || r.p?.[i] == null ? "запитване" : clean(String(r.p[i]), 20) + " €"}`).join(", ")}`).join("\n");
+    rows.slice(0, 220).map((r) => `${clean(r.b, 30)} ${clean(r.m, 60)}: ${cols.map((c, i) => `${c} ${r.p?.[i] === "" || r.p?.[i] == null ? "запитване" : clean(String(r.p[i]), 20) + " €"}`).join(", ")}`).join("\n");
 }
 
 function systemPrompt(store, kb = "", owner = "") {

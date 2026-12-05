@@ -1309,9 +1309,10 @@
     const drawPL = () => {
       const toks = norm($("#plQ").value).split(/\s+/).filter(Boolean);
       const rows = PL.filter((r) => (!plBrand || r.b === plBrand) && toks.every((t) => norm(r.b + " " + r.m).includes(t)));
-      const cut = !plAll && !toks.length && matchMedia("(max-width: 700px)").matches && rows.length > 8;
+      const lim = matchMedia("(max-width: 700px)").matches ? 8 : 15; // ценоразписът е дълъг – първо най-новите модели
+      const cut = !plAll && !toks.length && rows.length > lim;
       $("#plMore").hidden = !cut; $("#plMore").textContent = `Покажи всички ${rows.length} модела`;
-      $("#plBody").innerHTML = (cut ? rows.slice(0, 8) : rows).map((r) => `<tr><th scope="row"><small>${esc(r.b)}</small>${esc(r.m)}</th>${COLS.map((c, i) => `<td data-label="${esc(c.name)}">${money(r.p[i]) ? `<button type="button" data-plm="${esc(r.b + " " + r.m)}" data-plr="${esc(c.repair)}">${money(r.p[i])}</button>` : `<button type="button" class="plist__ask" data-plm="${esc(r.b + " " + r.m)}" data-plr="${esc(c.repair)}">запитване</button>`}</td>`).join("")}</tr>`).join("")
+      $("#plBody").innerHTML = (cut ? rows.slice(0, lim) : rows).map((r) => `<tr><th scope="row"><small>${esc(r.b)}</small>${esc(r.m)}</th>${COLS.map((c, i) => `<td data-label="${esc(c.name)}">${money(r.p[i]) ? `<button type="button" data-plm="${esc(r.b + " " + r.m)}" data-plr="${esc(c.repair)}">${money(r.p[i])}</button>` : `<button type="button" class="plist__ask" data-plm="${esc(r.b + " " + r.m)}" data-plr="${esc(c.repair)}">запитване</button>`}</td>`).join("")}</tr>`).join("")
         || `<tr><td colspan="${COLS.length + 1}" class="plist__none">Няма го в списъка? <button type="button" class="link-btn" data-plm="${esc($("#plQ").value)}" data-plr="">Поискай оферта за „${esc($("#plQ").value)}“</button></td></tr>`;
       $("#plNote").textContent = `${rows.length} модела · цените са ориентировъчни, в евро с ДДС, с включена част и труд. Точната цена и срокът се потвърждават след преглед.`;
       $$("#plB [data-plb]").forEach((b) => b.classList.toggle("active", b.dataset.plb === plBrand));
