@@ -413,7 +413,9 @@
       </div>
     </section>
 
-
+    ${CT.blog.length ? `<section class="container section">
+      <div class="section__head"><div><span class="eyebrow">Блог</span><h2>Новини и съвети</h2></div><a class="link" href="#/blog">Всички статии ${icon("arrow")}</a></div>
+      <div class="g-cards">${CT.blog.slice(0, 3).map(postCard).join("")}</div></section>` : ""}
 
     ${contactBlock()}`;
 
@@ -1866,7 +1868,9 @@
   /* ================= ЗА НАС, ВЪПРОСИ, РЪКОВОДСТВА ================= */
   const CT = window.CONTENT || { about: { title: "За нас", lead: "", blocks: [] }, faq: [], guides: [] };
   const GUIDES = new Map(CT.guides.map((g) => [g.slug, g]));
-  const md = (t) => esc(t).replace(/\[([^\]]+)\]\((#\/[^)\s]+)\)/g, '<a class="link" href="$2">$1</a>');
+  CT.blog = CT.blog || [];
+  const POSTS = new Map(CT.blog.map((g) => [g.slug, g]));
+  const md = (t) => esc(t).replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>").replace(/\[([^\]]+)\]\((#\/[^)\s]+)\)/g, '<a class="link" href="$2">$1</a>');
   const fmtDate = (d) => new Date(d + "T12:00").toLocaleDateString("bg-BG", { day: "numeric", month: "long", year: "numeric" });
   function blockProducts(o) {
     let list = PRODUCTS.filter((p) => p.cat === o.cat && p.min != null && (!o.max || p.min <= o.max) && (!o.min || p.min >= o.min)
@@ -1875,6 +1879,14 @@
     else if (o.sort === "price-desc") list.sort((a, b) => b.min - a.min);
     else list = diversify(list.sort((a, b) => accRank(a) - accRank(b)).slice(0, 60));
     return `<div class="grid grid--4 g-products">${list.slice(0, o.limit || 8).map((x) => card(x)).join("")}</div>`;
+  }
+  // редове от ценоразписа на сервиза (живи цени – сменят се от админ панела)
+  function blockRepairs(models) {
+    const rows = models.map((m) => (window.REPAIR_PRICES || []).find((r) => r.m === m)).filter(Boolean);
+    if (!rows.length) return "";
+    const cell = (v) => { const t = String(v ?? "").trim(); return /\d/.test(t) ? esc(t.replace(/\s*[-–]\s*/, " – ")) + " €" : "запитване"; };
+    return `<div class="g-cmp g-rep"><table class="specs"><thead><tr><th>Модел</th>${window.REPAIR_COLS.map((c) => `<th>${esc(c.name)}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr><th><a class="link" href="#/service#prices?pl=${slugify(r.b + " " + r.m)}">${esc(r.b)} ${esc(r.m)}</a></th>${r.p.map((v) => `<td>${cell(v)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
+      <p class="g-cmp__more muted small">Ориентировъчни цени с ДДС (част и труд). Точната цена казваме след преглед.</p>`;
   }
   function blockCompare(slugs) {
     const ps = slugs.map((s) => BY_SLUG.get(s)).filter(Boolean);
@@ -1905,6 +1917,7 @@
       if (t === "tip") return `<div class="g-tip">${icon("star")}<p>${md(v)}</p></div>`;
       if (t === "products") return blockProducts(v);
       if (t === "compare") return blockCompare(v);
+      if (t === "repairs") return blockRepairs(v);
       if (t === "cta") return `<div class="g-cta"><a class="btn btn--primary" href="${esc(v.href)}">${esc(v.text)} ${icon("arrow")}</a>${v.note ? `<small class="muted">${md(v.note)}</small>` : ""}</div>`;
       return "";
     }).join("");
@@ -1945,6 +1958,40 @@
   }
   function guideCard(g) {
     return `<a class="g-card" href="#/guides/${g.slug}"><span class="eyebrow">${g.minutes} мин. четене</span><h2>${esc(g.title)}</h2><p class="muted">${esc(g.desc)}</p><span class="link">Прочети ${icon("arrow")}</span></a>`;
+  }
+  const BLOG_TAGS = ["iPhone", "Samsung", "Сервиз"];
+  function postCard(g) {
+    return `<a class="g-card" href="#/blog/${g.slug}"><span class="eyebrow">${esc(g.tag)} · ${g.minutes} мин. четене</span><h2>${esc(g.title)}</h2><p class="muted">${esc(g.desc)}</p><span class="link">Прочети ${icon("arrow")}</span></a>`;
+  }
+  function pageBlog(tag) {
+    tag = BLOG_TAGS.includes(tag) ? tag : "";
+    setTitle(tag ? `Блог – ${tag}` : "Блог");
+    const list = CT.blog.filter((g) => !tag || g.tag === tag);
+    view.innerHTML = `<section class="container page g-page">
+      ${crumbs([["Блог"]])}
+      <header class="g-head"><span class="eyebrow">Блог</span><h1>Новини и съвети от GDMobil</h1><p class="lead">Новите модели iPhone и Samsung, сравнения и съвети от нашия сервиз в Гоце Делчев.</p></header>
+      <div class="chips g-tags" role="group" aria-label="Тема">${["", ...BLOG_TAGS].map((t) => `<a class="chip ${t === tag ? "active" : ""}" href="#/blog${t ? "?tag=" + encodeURIComponent(t) : ""}" ${t === tag ? 'aria-current="page"' : ""}>${esc(t || "Всички")}</a>`).join("")}</div>
+      <div class="g-cards">${list.map(postCard).join("")}</div>
+      <p class="muted g-more">Още полезни статии – в <a class="link" href="#/guides">Ръководства и съвети</a>.</p>
+    </section>`;
+  }
+  function pagePost(slug) {
+    const g = POSTS.get(slug);
+    if (!g) return pageNotFound();
+    setTitle(g.title);
+    const more = [...CT.blog.filter((x) => x !== g && x.tag === g.tag), ...CT.blog.filter((x) => x !== g && x.tag !== g.tag)].slice(0, 3);
+    view.innerHTML = `<section class="container page g-page">
+      ${crumbs([["Блог", "#/blog"], [g.tag, "#/blog?tag=" + encodeURIComponent(g.tag)], [g.title]])}
+      <article class="g-article">
+        <header class="g-head"><span class="eyebrow">${esc(g.tag)} · ${fmtDate(g.date)} · ${g.minutes} мин. четене</span><h1>${esc(g.title)}</h1><p class="lead">${esc(g.desc)}</p></header>
+        <div class="g-body">${blocksHtml(g.blocks)}</div>
+      </article>
+      ${more.length ? `<section class="section"><div class="section__head"><div><span class="eyebrow">Още</span><h2>Още от блога</h2></div><a class="link" href="#/blog">Всички статии ${icon("arrow")}</a></div><div class="g-cards">${more.map(postCard).join("")}</div></section>` : ""}
+    </section>`;
+    $$("[data-cmpset]").forEach((a) => a.addEventListener("click", () => {
+      state.compare = [...new Set([...a.dataset.cmpset.split(","), ...state.compare])].slice(0, 4);
+      saveState("compare"); setCount("#cmpCount", state.compare.length);
+    }));
   }
   function pageGuides() {
     setTitle("Ръководства и съвети");
@@ -2888,7 +2935,7 @@
       else if (ms) h = `/service#prices?pl=${ms[1]}`;
       const mb = location.pathname.match(/^\/c\/(phones|tablets|accessories)\/([\w-]+)\/?$/);
       if (mb) { const b = PRODUCTS.find((p) => p.cat === mb[1] && p.brand && slugify(p.brand) === mb[2])?.brand; h = `/c/${mb[1]}` + (b ? `?brand=${encodeURIComponent(b)}` : ""); }
-      const m = h ? null : location.pathname.match(/^\/(p|c|legal|guides)\/([\w-]+)\/?$/) || location.pathname.match(/^\/(service|inquiries|compare|contact|track|about|faq|guides|withdraw|unsubscribe)\/?$/);
+      const m = h ? null : location.pathname.match(/^\/(p|c|legal|guides|blog)\/([\w-]+)\/?$/) || location.pathname.match(/^\/(service|inquiries|compare|contact|track|about|faq|guides|blog|withdraw|unsubscribe)\/?$/);
       if (m) h = "/" + m[1] + (m[2] ? "/" + m[2] : "") + location.search; // /p/slug/?v=123 от фийда
     }
     const [pathA, qs] = (h.startsWith("/") ? h : "/").split("?");
@@ -2900,7 +2947,7 @@
   document.addEventListener("click", (e) => {
     const a = e.target.closest?.('a[href^="/"]');
     if (!a || a.target || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button) return;
-    const m = a.getAttribute("href").match(/^\/((?:legal\/[a-z]+)|about|faq|guides|withdraw|service|inquiries|track)\/?$/);
+    const m = a.getAttribute("href").match(/^\/((?:legal\/[a-z]+)|(?:blog\/[\w-]+)|about|faq|guides|blog|withdraw|service|inquiries|track)\/?$/);
     if (!m) return;
     e.preventDefault();
     go("#/" + m[1]);
@@ -2937,6 +2984,7 @@
       case "unsubscribe": pageUnsubscribe(q); break;
       case "faq": pageFaq(); break;
       case "guides": parts[1] ? pageGuide(parts[1]) : pageGuides(); break;
+      case "blog": parts[1] ? pagePost(parts[1]) : pageBlog(q.get("tag")); break;
       default: pageNotFound();
     }
     if (!soft && !anchor && parts[0] !== "contact") window.scrollTo(0, 0);
@@ -2967,6 +3015,7 @@
     else if (parts[0] === "c" && CAT_NAMES[parts[1]]) href = `${base}/c/${parts[1]}/`;
     else if (parts[0] === "service") href = `${base}/service/`;
     else if (["about", "faq"].includes(parts[0])) href = `${base}/${parts[0]}/`;
+    else if (parts[0] === "blog") href = parts[1] && POSTS.has(parts[1]) ? `${base}/blog/${parts[1]}/` : `${base}/blog/`;
     else if (parts[0] === "guides") href = parts[1] && GUIDES.has(parts[1]) ? `${base}/guides/${parts[1]}/` : `${base}/guides/`;
     else if (parts[0] === "legal" && LEGAL[parts[1]]) href = `${base}/legal/${parts[1]}/`;
     let l = document.querySelector('link[rel="canonical"]');
@@ -3058,7 +3107,7 @@
     $("#menuBody").innerHTML = `
       ${window.CATEGORIES.map((c) => `<a href="#/c/${c.key}"><img src="${esc(c.img)}" alt="">${esc(c.name)}</a>`).join("")}
       <hr><a href="#/service">${icon("wrench")} Сервиз и ремонти</a><a href="#/inquiries">${icon("mail")} Запитвания</a>
-      <a href="#/guides">${icon("star")} Ръководства и съвети</a><a href="#/faq">${icon("check")} Въпроси и отговори</a><a href="#/about">${icon("store")} За нас</a>
+      <a href="#/blog">${icon("star")} Блог</a><a href="#/guides">${icon("star")} Ръководства и съвети</a><a href="#/faq">${icon("check")} Въпроси и отговори</a><a href="#/about">${icon("store")} За нас</a>
       <a href="#/compare">${icon("swap")} Сравнение</a><a href="#/contact">${icon("pin")} Контакти</a>
       <button data-open-chat>${icon("mail")} Чат с асистента</button>
       <button id="themeToggle2">${icon("moon")} Тъмна / светла тема</button>
@@ -3176,7 +3225,7 @@
     (groups || []).forEach(addGroup);
     renderCart(); renderFavs();
     const part = parseRoute().parts[0];
-    if (!part || ["c", "p", "contact", "about"].includes(part)) { const y = scrollY; router("soft"); scrollTo(0, y); }
+    if (!part || ["c", "p", "contact", "about", "blog", "guides"].includes(part)) { const y = scrollY; router("soft"); scrollTo(0, y); }
   }
   if (window.CATALOG_ACC_READY) onAcc(window.CATALOG_ACC_READY);
   else addEventListener("gdm:acc", (e) => onAcc(e.detail));

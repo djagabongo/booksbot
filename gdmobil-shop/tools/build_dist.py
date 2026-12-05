@@ -198,7 +198,8 @@ def main():
     cats = load_js(os.path.join(ROOT, "assets", "data.js"), "CATEGORIES")
     repairs = load_js(os.path.join(ROOT, "assets", "data.js"), "REPAIRS")
     _rp = store.get("repairPrices") or load_js(os.path.join(ROOT, "assets", "data.js"), "REPAIR_PRICES")
-    for _i, _c in enumerate(load_js(os.path.join(ROOT, "assets", "data.js"), "REPAIR_COLS")):
+    _rcols = load_js(os.path.join(ROOT, "assets", "data.js"), "REPAIR_COLS")
+    for _i, _c in enumerate(_rcols):
         _n = [float(x.replace(",", ".")) for r in _rp for x in re.findall(r"\d+(?:[.,]\d+)?", str((r.get("p") or [])[_i] if _i < len(r.get("p") or []) else ""))]
         for r in repairs:
             if r["title"] == _c["repair"] and _n:
@@ -533,7 +534,7 @@ def main():
 
     # ---------- За нас, Въпроси и отговори, Ръководства ----------
     def md(t):
-        out = E(t)
+        out = re.sub(r"\*\*([^*]+)\*\*", r"<b>\1</b>", E(t))
         return re.sub(r"\[([^\]]+)\]\((#/[^)\s]+)\)", lambda m: f'<a class="link" href="{m.group(2)}">{m.group(1)}</a>', out)
     lo_of = lambda p: min([v["price"] for v in p["variants"] if v["price"] is not None], default=None)
     def blocks(bl):
@@ -546,9 +547,16 @@ def main():
             elif kind == "cta": out.append(f'<div class="g-cta"><a class="btn btn--primary" href="{E(v["href"])}">{E(v["text"])}</a>' + (f'<small class="muted">{md(v["note"])}</small>' if v.get("note") else "") + "</div>")
             elif kind == "products":
                 ps = [p for p in products if p["cat"] == v.get("cat") and lo_of(p) is not None and (not v.get("max") or lo_of(p) <= v["max"])
-                      and (not v.get("min") or lo_of(p) >= v["min"]) and (not v.get("brand") or p["brand"] == v["brand"]) and (not v.get("sub") or p.get("sub") == v["sub"])]
+                      and (not v.get("min") or lo_of(p) >= v["min"]) and (not v.get("brand") or p["brand"] == v["brand"]) and (not v.get("sub") or p.get("sub") == v["sub"]) and (not v.get("model") or v["model"] in (p.get("compat") or []))]
                 ps.sort(key=lambda p: lo_of(p) if v.get("sort") == "price-asc" else -(lo_of(p) if v.get("sort") == "price-desc" else len(p["variants"])))
                 out.append('<ul class="seo-list">' + "".join(f'<li><a href="/p/{p["slug"]}/">{E(p["name"])}</a> – {E(("от " if len(p["variants"]) > 1 else "") + eur(lo_of(p)))}</li>' for p in ps[: v.get("limit", 8)]) + "</ul>")
+            elif kind == "repairs":
+                rows = [r for m in v for r in _rp if r.get("m") == m]
+                if rows:
+                    cell = lambda x: E(re.sub(r"\s*[-–]\s*", " – ", str(x).strip(), count=1)) + " €" if re.search(r"\d", str(x or "")) else "запитване"
+                    out.append('<div class="g-cmp g-rep"><table class="specs"><thead><tr><th>Модел</th>' + "".join(f'<th>{E(c["name"])}</th>' for c in _rcols) + "</tr></thead><tbody>"
+                               + "".join(f'<tr><th><a class="link" href="/servis/{slugify(r["b"] + " " + r["m"])}/">{E(r["b"])} {E(r["m"])}</a></th>' + "".join(f"<td>{cell(x)}</td>" for x in r["p"]) + "</tr>" for r in rows)
+                               + '</tbody></table></div><p class="g-cmp__more muted small">Ориентировъчни цени с ДДС (част и труд). Точната цена казваме след преглед.</p>')
             elif kind == "compare":
                 ps = [next((p for p in products if p["slug"] == sl), None) for sl in v]
                 ps = [p for p in ps if p]
@@ -597,6 +605,28 @@ def main():
               "author": {"@type": "Organization", "name": "GDMobil"}, "publisher": {"@type": "Organization", "name": "GDMobil", "logo": {"@type": "ImageObject", "url": f"{site}/assets/img/icon.webp"}},
               "image": f"{site}/assets/img/og.jpg", "mainEntityOfPage": f"{site}/guides/{g['slug']}/"}
         urls.append(page(f'/guides/{g["slug"]}/', f'{g["title"]} | GDMobil', g["desc"], body, ld))
+
+    posts = content.get("blog") or []
+    post_card = lambda g: f'<a class="g-card" href="/blog/{g["slug"]}/"><span class="eyebrow">{E(g["tag"])} · {g["minutes"]} мин. четене</span><h2>{E(g["title"])}</h2><p class="muted">{E(g["desc"])}</p></a>'
+    if posts:
+        body = f'''<section class="container page seo-pre g-page">{crumbs([("Блог", None)])}<header class="g-head"><span class="eyebrow">Блог</span><h1>Новини и съвети от GDMobil</h1>
+<p class="lead">Новите модели iPhone и Samsung, сравнения и съвети от нашия сервиз в Гоце Делчев.</p></header><div class="g-cards">{"".join(post_card(g) for g in posts)}</div>
+<p class="muted g-more">Още полезни статии – в <a class="link" href="/guides/">Ръководства и съвети</a>.</p></section>'''
+        urls.append(page("/blog/", "Блог – новини за iPhone, Samsung и съвети от сервиза | GDMobil",
+                         "Новите iPhone и Samsung Galaxy един до друг, съвети при избор на телефон и полезно от сервиза на GDMobil в Гоце Делчев.", body,
+                         {"@context": "https://schema.org", "@type": "Blog", "name": "Блог на GDMobil", "url": f"{site}/blog/",
+                          "blogPost": [{"@type": "BlogPosting", "headline": g["title"], "url": f'{site}/blog/{g["slug"]}/', "datePublished": g["date"]} for g in posts]}))
+    for g in posts:
+        more = ([x for x in posts if x is not g and x["tag"] == g["tag"]] + [x for x in posts if x is not g and x["tag"] != g["tag"]])[:3]
+        body = f'''<section class="container page seo-pre g-page">{crumbs([("Блог", "/blog/"), (g["title"], None)])}<article class="g-article"><header class="g-head"><span class="eyebrow">{E(g["tag"])} · {g["minutes"]} мин. четене</span>
+<h1>{E(g["title"])}</h1><p class="lead">{E(g["desc"])}</p></header><div class="g-body">{blocks(g["blocks"])}</div></article>
+<section class="section"><h2>Още от блога</h2><div class="g-cards">{"".join(post_card(x) for x in more)}</div></section></section>'''
+        ld = {"@context": "https://schema.org", "@type": "BlogPosting", "headline": g["title"], "description": g["desc"], "datePublished": g["date"], "dateModified": g["date"],
+              "articleSection": g["tag"], "inLanguage": "bg",
+              "author": {"@type": "Organization", "name": "GDMobil"}, "publisher": {"@type": "Organization", "name": "GDMobil", "logo": {"@type": "ImageObject", "url": f"{site}/assets/img/icon.webp"}},
+              "image": f"{site}/assets/img/og.jpg", "mainEntityOfPage": f"{site}/blog/{g['slug']}/"}
+        title = next((t for t in (f'{g["title"]} | GDMobil', g["title"]) if len(t) <= 70), g["title"])
+        urls.append(page(f'/blog/{g["slug"]}/', title, g["desc"], body, ld))
 
     # ---------- аксесоари за модел ----------
     for k, sl in ACC_PAGES.items():
@@ -757,6 +787,7 @@ def main():
 - [Аксесоари]({site}/c/accessories/): калъфи, протектори, зарядни, кабели, слушалки
 - [Сервиз и цени на ремонти]({site}/service/): ремонт на телефони и таблети, също и по куриер
 - [Въпроси и отговори]({site}/faq/)
+- [Блог]({site}/blog/): новите iPhone и Samsung, сравнения, съвети от сервиза
 - [Ръководства]({site}/guides/)
 - [За нас]({site}/about/)
 - [Контакти]({site}/contact/)

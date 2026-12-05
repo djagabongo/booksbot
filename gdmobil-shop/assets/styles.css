@@ -1627,3 +1627,9 @@ h1.eyebrow { font-family: inherit; line-height: 1.35; }
 
 /* бутонът за чат – кръгла иконка и на компютър, за да не закрива съдържание */
 @media (min-width: 761px) { .chat-fab { width: 56px; padding: 0; justify-content: center; } .chat-fab span { display: none; } }
+
+/* Блог */
+.g-tags { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 20px; }
+.g-rep table { min-width: 560px; }
+.g-rep td { white-space: nowrap; }
+.g-more { margin-top: 22px; }
