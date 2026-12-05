@@ -1143,6 +1143,7 @@
 
   const REPAIR_KEY = (t) => (window.REPAIRS.find((r) => r.title === t) || {}).icon;
 
+  const brandSlug = (b) => (b === "Apple" ? "iphone" : slugify(b)); // /servis/iphone/, /servis/samsung/
   function pageService(anchor, q = new URLSearchParams()) {
     setTitle("Сервиз за телефони и таблети");
     const repBrands = ["Apple", "Samsung", "Xiaomi", "Google", "Huawei", "Motorola", "Honor", "OPPO", "OnePlus", "Nokia", "Realme", "Nothing", "Vivo", "Blackview", "Ulefone", "CAT"].filter((b) => C.logos[b]);
@@ -1321,6 +1322,8 @@
     };
     const plRow = q.get("pl") && PL.find((r) => slugify(r.b + " " + r.m) === q.get("pl"));
     if (plRow) { $("#plQ").value = plRow.m; plBrand = plRow.b; setTitle(`Ремонт на ${plRow.b} ${plRow.m} – цени`); }
+    const plBr = !plRow && q.get("pl") && plBrands.find((b) => brandSlug(b) === q.get("pl"));
+    if (plBr) { plBrand = plBr; setTitle(`Ремонт на ${plBr === "Apple" ? "iPhone" : plBr + " телефони"} – цени`); }
     drawPL();
     $("#plQ").addEventListener("input", drawPL);
     $("#plMore").addEventListener("click", () => { plAll = true; drawPL(); });
@@ -3012,7 +3015,7 @@
     let href = base + "/";
     const acc = parts[0] === "c" && parts[1] === "accessories" && q.get("model") ? accPage(q.get("model"))
       : parts[0] === "c" && q.get("brand") && [...q.keys()].every((k) => k === "brand") ? brandPage(parts[1], q.get("brand")) : "";
-    const rp = parts[0] === "service" && q.get("pl") && (window.REPAIR_PRICES || []).some((r) => slugify(r.b + " " + r.m) === q.get("pl")) ? q.get("pl") : "";
+    const rp = parts[0] === "service" && q.get("pl") && (window.REPAIR_PRICES || []).some((r) => slugify(r.b + " " + r.m) === q.get("pl") || brandSlug(r.b) === q.get("pl")) ? q.get("pl") : "";
     if (acc) href = base + acc;
     else if (rp) href = `${base}/servis/${rp}/`;
     else if (parts[0] === "p" && BY_SLUG.get(parts[1])) href = `${base}/p/${parts[1]}/`;
