@@ -1959,7 +1959,7 @@
   function guideCard(g) {
     return `<a class="g-card" href="#/guides/${g.slug}"><span class="eyebrow">${g.minutes} мин. четене</span><h2>${esc(g.title)}</h2><p class="muted">${esc(g.desc)}</p><span class="link">Прочети ${icon("arrow")}</span></a>`;
   }
-  const BLOG_TAGS = ["iPhone", "Samsung", "Сервиз"];
+  const BLOG_TAGS = [...new Set(CT.blog.map((g) => g.tag).filter(Boolean))];
   function postCard(g) {
     return `<a class="g-card" href="#/blog/${g.slug}"><span class="eyebrow">${esc(g.tag)} · ${g.minutes} мин. четене</span><h2>${esc(g.title)}</h2><p class="muted">${esc(g.desc)}</p><span class="link">Прочети ${icon("arrow")}</span></a>`;
   }
@@ -1970,7 +1970,7 @@
     view.innerHTML = `<section class="container page g-page">
       ${crumbs([["Блог"]])}
       <header class="g-head"><span class="eyebrow">Блог</span><h1>Новини и съвети от GDMobil</h1><p class="lead">Новите модели iPhone и Samsung, сравнения и съвети от нашия сервиз в Гоце Делчев.</p></header>
-      <div class="chips g-tags" role="group" aria-label="Тема">${["", ...BLOG_TAGS].map((t) => `<a class="chip ${t === tag ? "active" : ""}" href="#/blog${t ? "?tag=" + encodeURIComponent(t) : ""}" ${t === tag ? 'aria-current="page"' : ""}>${esc(t || "Всички")}</a>`).join("")}</div>
+      <div class="chips g-tags" role="group" aria-label="Тема" ${BLOG_TAGS.length > 1 ? "" : "hidden"}>${["", ...BLOG_TAGS].map((t) => `<a class="chip ${t === tag ? "active" : ""}" href="#/blog${t ? "?tag=" + encodeURIComponent(t) : ""}" ${t === tag ? 'aria-current="page"' : ""}>${esc(t || "Всички")}</a>`).join("")}</div>
       <div class="g-cards">${list.map(postCard).join("")}</div>
       <p class="muted g-more">Още полезни статии – в <a class="link" href="#/guides">Ръководства и съвети</a>.</p>
     </section>`;
@@ -1981,9 +1981,9 @@
     setTitle(g.title);
     const more = [...CT.blog.filter((x) => x !== g && x.tag === g.tag), ...CT.blog.filter((x) => x !== g && x.tag !== g.tag)].slice(0, 3);
     view.innerHTML = `<section class="container page g-page">
-      ${crumbs([["Блог", "#/blog"], [g.tag, "#/blog?tag=" + encodeURIComponent(g.tag)], [g.title]])}
+      ${crumbs([["Блог", "#/blog"], ...(g.tag ? [[g.tag, "#/blog?tag=" + encodeURIComponent(g.tag)]] : []), [g.title]])}
       <article class="g-article">
-        <header class="g-head"><span class="eyebrow">${esc(g.tag)} · ${fmtDate(g.date)} · ${g.minutes} мин. четене</span><h1>${esc(g.title)}</h1><p class="lead">${esc(g.desc)}</p></header>
+        <header class="g-head"><span class="eyebrow">${[g.tag && esc(g.tag), g.date && fmtDate(g.date), g.minutes + " мин. четене"].filter(Boolean).join(" · ")}</span><h1>${esc(g.title)}</h1><p class="lead">${esc(g.desc)}</p></header>
         <div class="g-body">${blocksHtml(g.blocks)}</div>
       </article>
       ${more.length ? `<section class="section"><div class="section__head"><div><span class="eyebrow">Още</span><h2>Още от блога</h2></div><a class="link" href="#/blog">Всички статии ${icon("arrow")}</a></div><div class="g-cards">${more.map(postCard).join("")}</div></section>` : ""}

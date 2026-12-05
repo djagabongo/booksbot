@@ -56,6 +56,7 @@
     labels: ["Етикети и намаления", "„Ново“, „Хит“ и намаления по марка или модел"],
     home: ["Начална страница", "Витрина, подбрани модели и слайдове"],
     service: ["Ценоразпис на ремонти", "Цени по модел за страницата на сервиза, калкулатора и чата"],
+    blog: ["Блог", "Статии за новите модели и сервиза – писане, редакция, чернови и подредба"],
     store: ["Магазин и доставка", "Контакти, работно време, доставка и социални мрежи"],
     chat: ["Чат асистент", "Указания, готови отговори и въпроси, препратени към служител"],
     analytics: ["Статистика", "Брояч на посещенията (само със съгласие на посетителя)"],
@@ -189,6 +190,7 @@
   $("#tabs").addEventListener("click", (e) => {
     const b = e.target.closest("[data-tab]"); if (!b) return;
     tab = b.dataset.tab; sessionStorage.setItem("gdm_admin_tab", tab);
+    if (tab === "blog") blogEd = null; // от менюто – към списъка със статии
     sideOpen(false); render(); scrollTo(0, 0);
   });
   // брой нови заявки в менюто
@@ -207,7 +209,7 @@
     document.title = PAGES[tab][0] + " | Админ GDMobil";
     const m = $("#main"), fresh = m.cloneNode(false);
     m.replaceWith(fresh); // нов елемент – без натрупани обработчици от предишния раздел
-    ({ chat: renderChat, dash: renderDash, promos: renderPromos, watches: renderWatches, orders: renderOrders, warranty: renderWarranty, products: renderProducts, service: renderService, labels: renderLabels, home: renderHome, store: renderStore, reviews: renderReviews, analytics: renderAnalytics })[tab]();
+    ({ chat: renderChat, dash: renderDash, promos: renderPromos, watches: renderWatches, orders: renderOrders, warranty: renderWarranty, products: renderProducts, service: renderService, blog: renderBlog, labels: renderLabels, home: renderHome, store: renderStore, reviews: renderReviews, analytics: renderAnalytics })[tab]();
   }
 
   /* ===== ПРОДУКТИ ===== */
@@ -1654,5 +1656,257 @@
       <p class="muted small">Отчитат се и действия: добавяне в количката, изпратена заявка, запитване, абонамент, използване на чата.</p></section></div>`;
     $("#main").addEventListener("change", (e) => { if (e.target.name === "prov") { O.analytics = { provider: e.target.value }; change(); renderAnalytics(); } });
     $("#main").addEventListener("input", (e) => { if (e.target.dataset.a) { O.analytics[e.target.dataset.a] = e.target.value.trim(); change(); } });
+  }
+
+  /* ===== БЛОГ ===== */
+  // O.blog – целият списък статии (замества този от assets/content.js). Съдържанието се пише като прост текст
+  // и се превръща в блокове: ["p"|"h2"|"ul"|"tip"|"cta"|"compare"|"products"|"repairs", стойност].
+  const BLOG_DEF = () => JSON.parse(JSON.stringify((window.CONTENT && window.CONTENT.blog) || []));
+  const blogList = () => O.blog || BLOG_DEF();
+  const setBlog = (list) => { O.blog = list; change(); };
+  const TR = { а: "a", б: "b", в: "v", г: "g", д: "d", е: "e", ж: "zh", з: "z", и: "i", й: "y", к: "k", л: "l", м: "m", н: "n", о: "o", п: "p", р: "r", с: "s", т: "t", у: "u", ф: "f", х: "h", ц: "ts", ч: "ch", ш: "sh", щ: "sht", ъ: "a", ь: "y", ю: "yu", я: "ya" };
+  const blogSlug = (t) => String(t).toLowerCase().replace(/[а-я]/g, (c) => TR[c] ?? "").replace(/\+/g, " plus").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80).replace(/-+$/, "");
+  const repRows = () => O.store.repairPrices || window.REPAIR_PRICES || [];
+  const PHONES = PRODUCTS.filter((p) => p.cat !== "accessories");
+  const findProduct = (s) => {
+    s = s.trim(); if (BY_SLUG.has(s)) return BY_SLUG.get(s);
+    const n = norm(s).replace(/\s+/g, " ");
+    return PHONES.find((p) => norm(p.name) === n) || PHONES.find((p) => norm(p.name).replace(/^(apple|samsung|xiaomi|honor|motorola|google|nothing|oneplus|realme|huawei)\s+/, "") === n);
+  };
+  const findModel = (s) => {
+    const n = norm(s.trim());
+    for (const m of MODELS.values()) if (m.key === n || norm(m.name) === n || norm(m.name).replace(norm(m.brand) + " ", "") === n) return m;
+    return null;
+  };
+  const okHref = (h) => /^(#\/|\/(?!\/)|https:\/\/)/.test(h);
+  const DIRS = ["сравни", "ремонти", "аксесоари", "бутон", "продукти"];
+  function textToBlocks(text) {
+    const out = [], warns = [];
+    let para = [], list = null, tip = [];
+    const flush = () => {
+      if (para.length) { out.push(["p", para.join(" ")]); para = []; }
+      if (list) { out.push(["ul", list]); list = null; }
+      if (tip.length) { out.push(["tip", tip.join(" ")]); tip = []; }
+    };
+    String(text || "").split(/\r?\n/).forEach((raw, ln) => {
+      const line = raw.trim();
+      const at = `Ред ${ln + 1}: `;
+      if (!line) return flush();
+      let m;
+      if ((m = line.match(/^##\s*(.+)$/))) { flush(); out.push(["h2", m[1].trim()]); return; }
+      if ((m = line.match(/^[-•*]\s+(.+)$/))) { if (para.length || tip.length) { const l = list; list = null; flush(); list = l; } (list = list || []).push(m[1].trim()); return; }
+      if ((m = line.match(/^>\s?(.*)$/))) { if (para.length || list) flush(); tip.push(m[1].trim()); return; }
+      if ((m = line.match(/^\[([^:\]]+):\s*(.*)\]$/)) && DIRS.includes(norm(m[1].trim()))) {
+        flush();
+        const kind = norm(m[1].trim()), arg = m[2].trim(), parts = arg.split("|").map((x) => x.trim()).filter(Boolean);
+        if (kind === "сравни") {
+          const slugs = [];
+          parts.forEach((x) => { const p = findProduct(x); if (p) slugs.push(p.slug); else warns.push(at + `няма продукт „${x}“ в каталога`); });
+          if (slugs.length >= 2) out.push(["compare", slugs.slice(0, 4)]); else warns.push(at + "сравнението иска поне 2 продукта");
+          if (parts.length > 4) warns.push(at + "сравняват се най-много 4 продукта");
+        } else if (kind === "ремонти") {
+          const all = repRows();
+          parts.forEach((x) => { if (!all.some((r) => r.m === x)) warns.push(at + `моделът „${x}“ го няма в ценоразписа (виж „Ценоразпис на ремонти“)`); });
+          if (parts.length) out.push(["repairs", parts]);
+        } else if (kind === "аксесоари") {
+          const [mn, n] = arg.split(",").map((x) => x.trim());
+          const md = findModel(mn || "");
+          if (md) out.push(["products", { cat: "accessories", model: md.key, limit: Math.min(12, Math.max(1, parseInt(n) || 4)) }]);
+          else warns.push(at + `няма модел „${mn || ""}“ за аксесоари`);
+        } else if (kind === "продукти") {
+          const o = {};
+          arg.split(/[\s,]+/).forEach((kv) => { const [k, v] = kv.split("="); if (k && v != null && v !== "") o[k.trim()] = /^\d+(\.\d+)?$/.test(v) ? Number(v) : v.trim(); });
+          if (o.cat) out.push(["products", o]); else warns.push(at + "„продукти“ иска cat=phones, tablets или accessories");
+        } else if (kind === "бутон") {
+          const [t, h, note] = parts;
+          if (t && h && okHref(h)) out.push(["cta", note ? { text: t, href: h, note } : { text: t, href: h }]);
+          else warns.push(at + "бутонът иска „Текст | адрес“, адресът започва с #/, / или https://");
+        }
+        return;
+      }
+      if (list) { const l = list; list = null; out.push(["ul", l]); }
+      if (tip.length) flush();
+      para.push(line);
+    });
+    flush();
+    (String(text).match(/\]\(([^)]+)\)/g) || []).forEach((x) => { const h = x.slice(2, -1); if (!h.startsWith("#/")) warns.push(`Връзката „${h}“ няма да работи – вътрешните връзки започват с #/ (напр. #/service)`); });
+    return { blocks: out, warns };
+  }
+  function blocksToText(blocks) {
+    const nameOf = (s) => { const p = BY_SLUG.get(s); if (!p) return s; return PHONES.filter((x) => norm(x.name) === norm(p.name)).length > 1 ? s : p.name; };
+    return (blocks || []).map(([t, v]) => {
+      if (t === "p") return v;
+      if (t === "h2") return "## " + v;
+      if (t === "ul") return v.map((x) => "- " + x).join("\n");
+      if (t === "tip") return "> " + v;
+      if (t === "compare") return `[сравни: ${v.map(nameOf).join(" | ")}]`;
+      if (t === "repairs") return `[ремонти: ${v.join(" | ")}]`;
+      if (t === "cta") return `[бутон: ${[v.text, v.href, v.note].filter(Boolean).join(" | ")}]`;
+      if (t === "products") {
+        const keys = Object.keys(v).sort().join();
+        if (v.cat === "accessories" && v.model && (keys === "cat,model" || keys === "cat,limit,model")) return `[аксесоари: ${modelName(v.model) || v.model}, ${v.limit || 4}]`;
+        return `[продукти: ${Object.entries(v).map(([k, x]) => `${k}=${x}`).join(" ")}]`;
+      }
+      return "";
+    }).filter(Boolean).join("\n\n");
+  }
+  const mdA = (t) => esc(t).replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>").replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, '<a class="link" href="$2" target="_blank" rel="noopener">$1</a>');
+  function previewHtml(g) {
+    const body = (g.blocks || []).map(([t, v]) => {
+      if (t === "p") return `<p>${mdA(v)}</p>`;
+      if (t === "h2") return `<h2>${esc(v)}</h2>`;
+      if (t === "ul") return `<ul class="g-list">${v.map((x) => `<li>${mdA(x)}</li>`).join("")}</ul>`;
+      if (t === "tip") return `<div class="g-tip"><p>${mdA(v)}</p></div>`;
+      if (t === "cta") return `<div class="g-cta"><span class="btn btn--primary">${esc(v.text)}</span>${v.note ? `<small class="muted">${mdA(v.note)}</small>` : ""}</div>`;
+      if (t === "compare") return `<div class="adm-blog-ph"><b>Сравнение</b> (характеристики и цени от каталога): ${v.map((s) => esc(BY_SLUG.get(s)?.name || s)).join(" · ")}</div>`;
+      if (t === "products") return `<div class="adm-blog-ph"><b>Продукти</b>: ${v.model ? "аксесоари за " + esc(modelName(v.model) || v.model) : esc(CAT[v.cat] || v.cat)}${v.max ? " до " + esc(v.max) + " €" : ""} – до ${esc(v.limit || 8)} бр.</div>`;
+      if (t === "repairs") {
+        const all = repRows(), cols = window.REPAIR_COLS || [];
+        const rows = v.map((m) => all.find((r) => r.m === m)).filter(Boolean);
+        return `<div class="adm-table-wrap"><table class="adm-table" style="min-width:0"><thead><tr><th>Модел</th>${cols.map((c) => `<th>${esc(c.name)}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr><td><b>${esc(r.b)} ${esc(r.m)}</b></td>${r.p.map((x) => `<td>${/\d/.test(String(x ?? "")) ? esc(x) + " €" : "запитване"}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+      }
+      return "";
+    }).join("");
+    return `<span class="eyebrow">${esc(g.tag || "")} · ${esc(g.minutes || 1)} мин. четене</span><h1 style="font-size:1.7rem;margin:6px 0">${esc(g.title || "Без заглавие")}</h1><p class="lead">${esc(g.desc || "")}</p><div class="g-body">${body}</div>`;
+  }
+  const readMin = (g) => Math.max(1, Math.round((g.blocks || []).map(([, v]) => JSON.stringify(v)).join(" ").split(/\s+/).length / 180));
+  let blogEd = null; // индекс на отворената статия
+  function renderBlog() {
+    freshMain();
+    const list = blogList();
+    if (blogEd != null && list[blogEd]) return renderBlogEditor(blogEd);
+    blogEd = null;
+    $("#main").innerHTML = `<div class="adm-page">
+      <section class="adm-box">
+        <div class="adm-row adm-row--between"><div><h2>Статии в блога (${list.length})</h2>
+          <p class="muted small">Показват се на <a class="link" href="./#/blog" target="_blank" rel="noopener">gdmobil.bg/blog</a> и на началната страница (първите 3). Подредбата тук е подредбата в сайта.</p></div>
+          <button class="btn btn--primary btn--sm" id="blNew">+ Нова статия</button></div>
+        <div class="adm-table-wrap"><table class="adm-table"><thead><tr><th>Заглавие</th><th>Тема</th><th>Дата</th><th></th></tr></thead><tbody>
+          ${list.map((g, i) => `<tr data-i="${i}"><td><b>${esc(g.title || "Без заглавие")}</b>${g.draft ? ' <span class="adm-tag">Чернова</span>' : ""}<small class="muted">/blog/${esc(g.slug)}/</small></td><td>${esc(g.tag || "")}</td><td>${esc(g.date || "")}</td>
+            <td style="white-space:nowrap"><button class="btn btn--ghost btn--sm" data-ble>Редактирай</button> <button class="btn btn--ghost btn--sm" data-blu ${i ? "" : "disabled"} title="Нагоре">↑</button> <button class="btn btn--ghost btn--sm" data-bld ${i < list.length - 1 ? "" : "disabled"} title="Надолу">↓</button> <button class="link-btn" data-blx>Изтрий</button></td></tr>`).join("") || `<tr><td colspan="4" class="muted">Няма статии.</td></tr>`}
+        </tbody></table></div>
+        <div class="adm-row" style="margin-top:12px"><button class="btn btn--ghost btn--sm" id="blReset">Върни статиите по подразбиране</button></div>
+      </section></div>`;
+    $("#blNew").addEventListener("click", () => {
+      const l = blogList(), today = new Date().toISOString().slice(0, 10);
+      setBlog([{ slug: "nova-statiya-" + Date.now().toString(36).slice(-4), tag: l[0]?.tag || "Новини", date: today, minutes: 1, title: "", desc: "", draft: true, blocks: [] }, ...l]);
+      blogEd = 0; renderBlog();
+    });
+    $("#blReset").addEventListener("click", () => { if (!confirm("Да върна ли статиите по подразбиране? Твоите статии и промени ще се изгубят след „Запази“.")) return; delete O.blog; change(); renderBlog(); });
+    $("#main").addEventListener("click", (e) => {
+      const tr = e.target.closest("tr[data-i]"); if (!tr) return;
+      const i = +tr.dataset.i, l = blogList().slice();
+      if (e.target.closest("[data-ble]")) { blogEd = i; return renderBlog(); }
+      if (e.target.closest("[data-blu]") && i) { [l[i - 1], l[i]] = [l[i], l[i - 1]]; setBlog(l); return renderBlog(); }
+      if (e.target.closest("[data-bld]") && i < l.length - 1) { [l[i + 1], l[i]] = [l[i], l[i + 1]]; setBlog(l); return renderBlog(); }
+      if (e.target.closest("[data-blx]")) {
+        const g = l[i]; if (!confirm(`Да изтрия ли „${g.title || g.slug}“?`)) return;
+        l.splice(i, 1); setBlog(l); renderBlog();
+        toast("Статията е изтрита", () => { const x = blogList().slice(); x.splice(i, 0, g); setBlog(x); renderBlog(); });
+      }
+    });
+  }
+  function renderBlogEditor(i) {
+    const list = blogList();
+    const g = list[i];
+    let text = blocksToText(g.blocks);
+    const tags = [...new Set([...list.map((x) => x.tag).filter(Boolean), "iPhone", "Samsung", "Сервиз"])];
+    const names = [...new Set([...PHONES.map((p) => p.name), ...repRows().map((r) => r.m), ...[...MODELS.values()].map((m) => m.name)])];
+    $("#main").innerHTML = `<div class="adm-page">
+      <div class="adm-row adm-row--between"><button class="btn btn--ghost btn--sm" id="blBack">← Всички статии</button>
+        <div class="adm-row"><a class="btn btn--ghost btn--sm" id="blOpen" href="./#/blog/${esc(g.slug)}" target="_blank" rel="noopener">Отвори в сайта ↗</a><span class="muted small">(след „Запази“)</span></div></div>
+      <section class="adm-box">
+        <div class="adm-grid">
+          <label class="field" style="grid-column:1/-1"><span>Заглавие <small class="muted" id="blTitleN"></small></span><input class="input" data-bf="title" value="${esc(g.title)}" placeholder="напр. Galaxy S26 или iPhone 17 – кой да избера" /></label>
+          <label class="field"><span>Адрес на статията</span><div class="adm-row" style="flex-wrap:nowrap"><span class="muted small">/blog/</span><input class="input" data-bf="slug" value="${esc(g.slug)}" pattern="[a-z0-9-]+" /></div></label>
+          <label class="field"><span>Тема</span><input class="input" data-bf="tag" value="${esc(g.tag || "")}" list="blTags" placeholder="iPhone, Samsung, Сервиз…" /></label>
+          <label class="field"><span>Дата</span><input class="input" type="date" data-bf="date" value="${esc(g.date || "")}" /></label>
+          <label class="check" style="align-self:end"><input type="checkbox" data-bf="draft" ${g.draft ? "checked" : ""}> <span>Чернова – не се показва в сайта</span></label>
+          <label class="field" style="grid-column:1/-1"><span>Кратко описание – показва се в списъка и в Google <small class="muted" id="blDescN"></small></span><textarea class="input" rows="2" data-bf="desc">${esc(g.desc || "")}</textarea></label>
+        </div>
+        <datalist id="blTags">${tags.map((t) => `<option value="${esc(t)}">`).join("")}</datalist>
+      </section>
+      <div class="adm-blog-ed">
+        <section class="adm-box">
+          <h2>Съдържание</h2>
+          <div class="adm-row adm-blog-tools">
+            <button class="btn btn--ghost btn--sm" data-ins="\n## Подзаглавие\n">Подзаглавие</button>
+            <button class="btn btn--ghost btn--sm" data-ins="\n- първо\n- второ\n">Списък</button>
+            <button class="btn btn--ghost btn--sm" data-ins="\n> Съвет или важна бележка\n">Съвет</button>
+            <button class="btn btn--ghost btn--sm" data-ins="**удебелен текст**">Удебелен</button>
+            <button class="btn btn--ghost btn--sm" data-ins="[текст на връзката](#/service)">Връзка</button>
+            <button class="btn btn--ghost btn--sm" data-ins="\n[сравни: Apple iPhone 17 | Samsung Galaxy S26]\n">Сравнение</button>
+            <button class="btn btn--ghost btn--sm" data-ins="\n[аксесоари: iPhone 17, 4]\n">Аксесоари за модел</button>
+            <button class="btn btn--ghost btn--sm" data-ins="\n[ремонти: iPhone 13 | Galaxy A54]\n">Цени за ремонт</button>
+            <button class="btn btn--ghost btn--sm" data-ins="\n[бутон: Запази час за ремонт | #/service#book]\n">Бутон</button>
+          </div>
+          <div class="adm-row" style="margin:8px 0"><input class="input input--sm" id="blName" list="blNames" placeholder="Намери телефон или модел…" style="flex:1;min-width:200px"><button class="btn btn--ghost btn--sm" id="blNameIns">Вмъкни името</button></div>
+          <datalist id="blNames">${names.map((n) => `<option value="${esc(n)}">`).join("")}</datalist>
+          <textarea class="input adm-blog-text" id="blText" rows="24" spellcheck="true">${esc(text)}</textarea>
+          <div id="blWarn"></div>
+          <details class="adm-blog-help"><summary>Как се пише</summary><ul class="muted small">
+            <li>Празен ред – нов абзац. <code>## Текст</code> – подзаглавие. <code>- текст</code> – елемент от списък. <code>&gt; текст</code> – оранжево каре със съвет.</li>
+            <li><code>**текст**</code> – удебелен. <code>[текст](#/service)</code> – връзка в сайта (адресите започват с <code>#/</code>, напр. <code>#/c/phones</code>, <code>#/service#book</code>).</li>
+            <li><code>[сравни: Име 1 | Име 2]</code> – таблица с характеристиките и цените от каталога (2–4 продукта, точните имена от каталога).</li>
+            <li><code>[аксесоари: iPhone 17, 4]</code> – продукти за модела. <code>[продукти: cat=phones brand=Apple max=500 sort=price-desc limit=8]</code> – подбор от каталога.</li>
+            <li><code>[ремонти: iPhone 13 | Galaxy A54]</code> – цените от ценоразписа на сервиза (имената като в „Ценоразпис на ремонти“).</li>
+            <li><code>[бутон: Текст | #/service#book | бележка]</code> – голям бутон; бележката не е задължителна.</li>
+            <li>Цените в таблиците се обновяват сами, когато ги смениш в каталога или в ценоразписа.</li></ul></details>
+        </section>
+        <section class="adm-box adm-blog-prev"><h2>Преглед</h2><div id="blPrev"></div></section>
+      </div></div>`;
+    const cur = () => blogList()[i];
+    const upd = (patch) => { const l = blogList().slice(); l[i] = { ...l[i], ...patch }; setBlog(l); };
+    const counters = () => {
+      const c = cur();
+      $("#blTitleN").textContent = `${(c.title || "").length} знака${(c.title || "").length > 60 ? " – по-кратко е по-добре за Google (до 60)" : ""}`;
+      $("#blDescN").textContent = `${(c.desc || "").length}/160 знака`;
+      $("#blDescN").style.color = (c.desc || "").length > 160 ? "var(--ember-ink)" : "";
+    };
+    const slugWarn = () => {
+      const c = cur(), w = [];
+      if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(c.slug || "")) w.push("Адресът може да съдържа само малки латински букви, цифри и тирета.");
+      if (blogList().some((x, j) => j !== i && x.slug === c.slug)) w.push("Друга статия вече ползва този адрес.");
+      if (!(c.title || "").trim()) w.push("Липсва заглавие.");
+      return w;
+    };
+    const refresh = () => {
+      const { blocks, warns } = textToBlocks($("#blText").value);
+      const l = blogList().slice();
+      l[i] = { ...l[i], blocks }; l[i].minutes = readMin(l[i]);
+      O.blog = l;
+      const all = [...slugWarn(), ...warns];
+      $("#blWarn").innerHTML = all.length ? `<div class="adm-blog-warn">${all.map((w) => `<p>⚠ ${esc(w)}</p>`).join("")}</div>` : "";
+      $("#blPrev").innerHTML = previewHtml(l[i]);
+      counters();
+    };
+    refresh();
+    // адресът следва заглавието само при нова статия/чернова – публикуваните пазят адреса си (връзки, Google)
+    let autoSlug = /^nova-statiya-/.test(g.slug) || (!!g.draft && (!g.title || g.slug === blogSlug(g.title)));
+    $("#main").addEventListener("input", (e) => {
+      const t = e.target;
+      if (t.id === "blText") { refresh(); change(); return; }
+      const k = t.dataset.bf; if (!k) return;
+      if (k === "draft") return;
+      const v = k === "slug" ? t.value.toLowerCase().replace(/[^a-z0-9-]/g, "") : t.value;
+      if (k === "slug") { autoSlug = false; if (t.value !== v) t.value = v; }
+      const patch = { [k]: v };
+      if (k === "title" && autoSlug) { patch.slug = blogSlug(v) || cur().slug; $('[data-bf="slug"]').value = patch.slug; }
+      upd(patch);
+      if (patch.slug) $("#blOpen").href = "./#/blog/" + patch.slug;
+      refresh();
+    });
+    $("#main").addEventListener("change", (e) => { if (e.target.dataset.bf === "draft") { upd({ draft: e.target.checked || undefined }); if (!e.target.checked) { const c = cur(); delete c.draft; } refresh(); } });
+    const insert = (s) => {
+      const ta = $("#blText"), a = ta.selectionStart, b = ta.selectionEnd;
+      ta.value = ta.value.slice(0, a) + s + ta.value.slice(b);
+      ta.focus(); ta.selectionStart = ta.selectionEnd = a + s.length;
+      refresh(); change();
+    };
+    $("#main").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-ins]"); if (b) insert(b.dataset.ins);
+    });
+    $("#blNameIns").addEventListener("click", () => { const v = $("#blName").value.trim(); if (v) { insert(v); $("#blName").value = ""; } });
+    $("#blBack").addEventListener("click", () => { blogEd = null; renderBlog(); scrollTo(0, 0); });
   }
 })();

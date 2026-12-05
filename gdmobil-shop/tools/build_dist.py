@@ -607,6 +607,12 @@ def main():
         urls.append(page(f'/guides/{g["slug"]}/', f'{g["title"]} | GDMobil', g["desc"], body, ld))
 
     posts = content.get("blog") or []
+    if isinstance(LIVE, dict) and isinstance(LIVE.get("blog"), list):  # статиите от админ панела
+        posts = [g for g in LIVE["blog"] if isinstance(g, dict) and not g.get("draft") and re.fullmatch(r"[a-z0-9-]{1,90}", str(g.get("slug", ""))) and str(g.get("title", "")).strip() and isinstance(g.get("blocks"), list)]
+        for g in posts:
+            g.setdefault("tag", ""); g.setdefault("desc", ""); g.setdefault("date", "")
+            g["minutes"] = max(1, int(g.get("minutes") or 1))
+            g["blocks"] = [b for b in g["blocks"] if isinstance(b, list) and len(b) == 2 and (b[0] != "cta" or re.match(r"(#/|/(?!/)|https://)", str((b[1] or {}).get("href", ""))))]
     post_card = lambda g: f'<a class="g-card" href="/blog/{g["slug"]}/"><span class="eyebrow">{E(g["tag"])} · {g["minutes"]} мин. четене</span><h2>{E(g["title"])}</h2><p class="muted">{E(g["desc"])}</p></a>'
     if posts:
         body = f'''<section class="container page seo-pre g-page">{crumbs([("Блог", None)])}<header class="g-head"><span class="eyebrow">Блог</span><h1>Новини и съвети от GDMobil</h1>
@@ -799,8 +805,9 @@ def main():
 """)
     open(os.path.join(DIST, "robots.txt"), "w").write(f"User-agent: *\nAllow: /\nDisallow: /admin.html\nDisallow: /api/\n\nSitemap: {site}/sitemap.xml\n")
     # старият адрес на Netlify пренасочва към основния домейн
-    if "netlify.app" not in site:
-        open(os.path.join(DIST, "_redirects"), "w").write(f"https://gdmobil.netlify.app/* {site}/:splat 301!\n")
+    # нови статии от админ панела работят веднага (приложението ги показва) – до следващото публикуване
+    rd = f"https://gdmobil.netlify.app/* {site}/:splat 301!\n" if "netlify.app" not in site else ""
+    open(os.path.join(DIST, "_redirects"), "w").write(rd + "/blog/* /index.html 200\n")
     print(f"dist: {len(urls)} страници (продукти: {len(products)}), sitemap.xml, robots.txt · сайт: {site}")
 
 
