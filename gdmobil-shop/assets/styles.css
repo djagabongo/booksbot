@@ -1621,3 +1621,6 @@ body.lock .toast { display: none; }
   .plist__table tbody tr { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
   .plist__table td button { white-space: normal; line-height: 1.25; min-height: 36px; }
 }
+
+/* началото: заглавието за Google е горният ред – изглежда като надпис, слоганът остава голям */
+h1.eyebrow { font-family: inherit; line-height: 1.35; }

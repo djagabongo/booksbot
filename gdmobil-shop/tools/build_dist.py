@@ -680,7 +680,7 @@ def main():
     hero_html = ""
     if hero and store.get("heroImage"):
         hero_html = f'''<section class="container bento"><a class="tile tile--hero" href="/p/{hero["slug"]}/"><div class="tile__glow"></div>
-<div class="tile__copy"><span class="eyebrow eyebrow--dark">Магазин и сервиз · Гоце Делчев</span><h1 class="display">Новият ти телефон <em>е тук.</em></h1>
+<div class="tile__copy"><h1 class="eyebrow eyebrow--dark">Телефони и сервиз в Гоце Делчев</h1><div class="display">Новият ти телефон <em>е тук.</em></div>
 <p>{E(hero["name"])} – избери памет и цвят. Вземи го от магазина без такса или с доставка до теб.</p>
 <div class="tile__row"><span class="btn btn--ember">Виж модела <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span><span class="tile__price"><small>от</small> {E(eur(min(v["price"] for v in hero["variants"] if v["price"] is not None)))}</span></div></div>
 <img src="{E(store["heroImage"])}" alt="{E(hero["name"])}" class="tile__phone" width="630" height="640" fetchpriority="high"></a></section>'''

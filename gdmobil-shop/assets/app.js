@@ -305,8 +305,8 @@
       <a class="tile tile--hero hero-slide is-on" href="#/p/${hero.slug}" data-slide="0">
         <div class="tile__glow"></div>
         <div class="tile__copy">
-          <span class="eyebrow eyebrow--dark">Магазин и сервиз · Гоце Делчев</span>
-          <h1 class="display">Новият ти телефон <em>е тук.</em></h1>
+          <h1 class="eyebrow eyebrow--dark">Телефони и сервиз в Гоце Делчев</h1>
+          <div class="display">Новият ти телефон <em>е тук.</em></div>
           <p>${esc(hero.name)} – избери памет и цвят. Вземи го от магазина без такса или с доставка до теб.</p>
           <div class="tile__row">
             <span class="btn btn--ember">Виж модела ${icon("arrow")}</span>
