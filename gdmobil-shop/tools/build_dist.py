@@ -226,7 +226,7 @@ def main():
     boot = open(os.path.join(ROOT, "assets", "boot.js"), encoding="utf-8").read()
     rewrite(os.path.join(DIST, "assets", "boot.js"), boot.replace('"assets/app.js"', f'"assets/app.js?v={ver["app.js"]}"').replace('"assets/catalog-acc.js"', f'"assets/catalog-acc.js?v={ver["catalog-acc.js"]}"'))
 
-    def page(path, title, desc, body, ld=None, image=None):
+    def page(path, title, desc, body, ld=None, image=None, noindex=False):
         url = f"{site}{path}"
         head = template
         head = head.replace("<head>", '<head>\n  <base href="/" />', 1)
@@ -241,6 +241,8 @@ def main():
             extra += f'  <meta name="google-site-verification" content="{E(store["googleVerify"])}" />\n'
         if path == "/" and store.get("metaVerify"):
             extra += f'  <meta name="facebook-domain-verification" content="{E(store["metaVerify"])}" />\n'
+        if noindex:
+            extra += '  <meta name="robots" content="noindex, follow" />\n'
         if ld:
             extra += f'  <script type="application/ld+json">{json.dumps(ld, ensure_ascii=False).replace("<", LT_ESC)}</script>\n'
         head = head.replace("</head>", extra + "</head>", 1)
@@ -336,6 +338,23 @@ def main():
                   '<li>Минимум 2 години законова гаранция за новите стоки.</li>'
                   '<li>14 дни право на отказ при покупка онлайн.</li>'
                   '<li>Сервиз и помощ на място в магазина.</li></ul>')
+    rel_groups = {}
+    for p in products:
+        rel_groups.setdefault((p["cat"], p.get("sub") or p.get("brand") or ""), []).append(p)
+    rel_pos = {}
+    for k, v in rel_groups.items():
+        v.sort(key=lambda p: p["name"].lower())
+        for i, p in enumerate(v):
+            rel_pos[p["slug"]] = (k, i)
+    def related(p):
+        k, i = rel_pos[p["slug"]]
+        v = rel_groups[k]
+        if len(v) < 2:
+            return ""
+        near = [v[(i + d) % len(v)] for d in (1, 2, 3, -1, -2, -3)]
+        near = [q for j, q in enumerate(near) if q["slug"] != p["slug"] and q["slug"] not in [x["slug"] for x in near[:j]]]
+        return '<h2>Подобни продукти</h2><ul class="seo-list">' + "".join(
+            f'<li><a href="/p/{q["slug"]}/">{E(q["name"])}</a>' + (f' – {E(("от " if len(q["variants"]) > 1 else "") + eur(lo_price(q)))}' if lo_price(q) is not None else "") + "</li>" for q in near) + "</ul>"
     for p in products:
         priced = [v["price"] for v in p["variants"] if v["price"] is not None]
         lo = min(priced) if priced else None
@@ -350,7 +369,8 @@ def main():
             desc = f'{p["name"]} – {price_txt}. {auto}'
             desc = desc if len(desc) <= 160 else desc[:157].rsplit(" ", 1)[0] + "…"
         if own:
-            desc = f'{p["name"]} – {price_txt}. ' + (own[:150].rsplit(" ", 1)[0] + "…" if len(own) > 155 else own)
+            desc = f'{p["name"]} – {price_txt}. ' + own
+            desc = desc if len(desc) <= 160 else desc[:157].rsplit(" ", 1)[0] + "…"
         rows = []
         for title, sec in (specs.get(p["slug"]) or ([["Характеристики", list(p["specs"].items())]] if p["specs"] else [])):
             rows.append(f'<section class="specbox"><h3>{E(title)}</h3><dl>' + "".join(f"<div><dt>{E(k)}</dt><dd>{E(str(v))}</dd></div>" for k, v in sec) + "</dl></section>")
@@ -370,8 +390,8 @@ def main():
         body = f'''<section class="container page seo-pre">{crumbs([(cat, f"/c/{p['cat']}/"), (p["name"], None)])}
 <div class="pd"><div class="pd__gallery"><div class="pd__main"><div class="pd__stage"><img src="{E(img(p["img"]))}" alt="{E(p["name"])}" width="600" height="600"></div></div></div>
 <div class="pd__info"><div class="pd__brand"><span>{E(" / ".join(x for x in [p["brand"], cat, p.get("sub")] if x))}</span></div><h1>{E(p["name"])}</h1>{f'<div class="pd__desc pd__desc--own"><p>{E(p["desc"])}</p></div>' if p.get("desc") else f'<p class="pd__desc">{E(auto)}</p>' if auto else ""}
-<div class="pd__buy"><div class="pd__price"><span class="price">{E(price_txt)}</span><small class="muted">с ДДС</small></div><p class="stock"><i></i>В наличност</p>
-<a class="btn btn--primary btn--lg btn--block" href="#/p/{p["slug"]}">Избери и поръчай</a></div>{var_list}{compat}{SHOP_FACTS}</div></div>
+<div class="pd__buy"><div class="pd__price"><span class="price">{E(price_txt)}</span><small class="muted">с ДДС</small></div>{'<p class="stock"><i></i>В наличност</p>' if lo is not None else ""}
+<a class="btn btn--primary btn--lg btn--block" href="#/p/{p["slug"]}">{"Избери и поръчай" if lo is not None else "Изпрати запитване"}</a></div>{var_list}{compat}{related(p)}{SHOP_FACTS}</div></div>
 {f'<div class="pd-section"><h2>Технически характеристики</h2><div class="specgrid">{"".join(rows)}</div></div>' if rows else ""}</section>'''
         ld = {"@context": "https://schema.org", "@type": "Product", "name": p["name"], "brand": {"@type": "Brand", "name": p["brand"]},
               "image": img(p["img"]) if img(p["img"]).startswith("https:") else f'{site}/{img(p["img"])}', "sku": str(p["variants"][0]["id"]), "category": cat, "url": f'{site}/p/{p["slug"]}/'}
@@ -384,7 +404,7 @@ def main():
                             "availability": "https://schema.org/InStock", "seller": {"@type": "Organization", "name": "GDMobil"}}
         # заглавие до ~65 знака: с цената, ако се събира; иначе без нея; иначе само името
         title = next((t for t in (f'{p["name"]} – {price_txt} | GDMobil', f'{p["name"]} | GDMobil') if len(t) <= 65), p["name"])
-        urls.append(page(f'/p/{p["slug"]}/', title, desc, body, ld, img(p["img"])))
+        urls.append(page(f'/p/{p["slug"]}/', title, desc, body, ld if lo is not None else {"@context": "https://schema.org", "@type": "WebPage", "name": p["name"], "url": f'{site}/p/{p["slug"]}/'}, img(p["img"])))
 
     by_mb = {}
     for k, sl in sorted(ACC_PAGES.items(), key=lambda kv: model_names[kv[0]].lower()):
@@ -640,13 +660,13 @@ def main():
 <p><a class="btn btn--primary" href="#/contact">Карта и упътване</a></p></section>''', {"@context": "https://schema.org", "@type": "ContactPage", "name": "Контакти – GDMobil", "url": f"{site}/contact/",
         "mainEntity": {"@type": "MobilePhoneStore", "name": "GDMobil", "telephone": store.get("phoneIntl"), "email": store.get("email"), "address": store.get("address"), "url": site + "/"}}))
     page("/track/", "Проследяване на поръчка или ремонт | GDMobil", "Провери статуса на поръчка или ремонт в GDMobil по номер и телефон.",
-        f'''<section class="container page seo-pre"><h1>Проследи поръчка или ремонт</h1><p><a class="btn btn--primary" href="#/track">Към проследяването</a></p></section>''')
+        f'''<section class="container page seo-pre"><h1>Проследи поръчка или ремонт</h1><p><a class="btn btn--primary" href="#/track">Към проследяването</a></p></section>''', noindex=True)
     page("/compare/", "Сравнение на телефони | GDMobil", "Сравни характеристиките на избраните телефони и таблети.",
-        f'''<section class="container page seo-pre"><h1>Сравнение</h1><p><a class="btn btn--primary" href="#/compare">Към сравнението</a></p></section>''')
+        f'''<section class="container page seo-pre"><h1>Сравнение</h1><p><a class="btn btn--primary" href="#/compare">Към сравнението</a></p></section>''', noindex=True)
     page("/inquiries/", "Запитвания за продукти | GDMobil", "Изпрати запитване за наличност или цена на продукт в GDMobil.",
-        f'''<section class="container page seo-pre"><h1>Запитвания за продукти</h1><p><a class="btn btn--primary" href="#/inquiries">Към запитванията</a></p></section>''')
+        f'''<section class="container page seo-pre"><h1>Запитвания за продукти</h1><p><a class="btn btn--primary" href="#/inquiries">Към запитванията</a></p></section>''', noindex=True)
     page("/unsubscribe/", "Отписване | GDMobil", "Отписване от бюлетина и известията за намаление на GDMobil.",
-        f'''<section class="container page seo-pre"><h1>Отписване от бюлетина</h1><p><a class="btn btn--primary" href="#/unsubscribe">Към формата за отписване</a></p></section>''')
+        f'''<section class="container page seo-pre"><h1>Отписване от бюлетина</h1><p><a class="btn btn--primary" href="#/unsubscribe">Към формата за отписване</a></p></section>''', noindex=True)
 
     # ---------- правни страници ----------
     for key, d in legal.items():
@@ -672,6 +692,8 @@ def main():
     ld = {"@context": "https://schema.org", "@type": "MobilePhoneStore", "name": "GDMobil", "url": site + "/", "logo": site + "/assets/img/icon.webp", "image": site + "/assets/img/og.jpg", "telephone": store.get("phoneIntl"), "email": store.get("email"),
           "address": {"@type": "PostalAddress", "streetAddress": "ул. „Солун“ 21", "addressLocality": "Гоце Делчев", "postalCode": store.get("postcode", "2900"), "addressCountry": "BG"},
           "openingHours": ["Mo-Fr 09:30-18:00", "Sa 10:00-14:00"], "sameAs": [v for v in store.get("social", {}).values() if v]}
+    if store.get("maps"):
+        ld["hasMap"] = store["maps"]
     home = page("/", "GDMobil — Телефони, аксесоари и сервиз в Гоце Делчев", "Телефони, таблети и аксесоари с цени в евро. Поръчай онлайн или вземи от GDMobil в Гоце Делчев. Сервиз за телефони и таблети.", body, ld)
     urls.insert(0, home)
 

@@ -2890,6 +2890,15 @@
     return { parts: path.split("/").filter(Boolean), q: new URLSearchParams(qs || ""), anchor };
   }
   const routeKey = () => { const r = parseRoute(); return r.parts.join("/") + "?" + r.q; };
+  // истински адреси във футъра (за Google) се отварят в приложението без презареждане
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest?.('a[href^="/"]');
+    if (!a || a.target || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button) return;
+    const m = a.getAttribute("href").match(/^\/((?:legal\/[a-z]+)|about|faq|guides|withdraw|service|inquiries|track)\/?$/);
+    if (!m) return;
+    e.preventDefault();
+    go("#/" + m[1]);
+  });
   function go(h) { if (location.hash === h) router(); else location.hash = h; }
   let lastPath = null;
   let navCount = 0;
