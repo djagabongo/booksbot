@@ -1767,8 +1767,9 @@
       }
       return "";
     }).join("");
-    return `<span class="eyebrow">${esc(g.tag || "")} · ${esc(g.minutes || 1)} мин. четене</span><h1 style="font-size:1.7rem;margin:6px 0">${esc(g.title || "Без заглавие")}</h1><p class="lead">${esc(g.desc || "")}</p><div class="g-body">${body}</div>`;
+    return `<span class="eyebrow">${esc(g.tag || "")} · ${esc(g.minutes || 1)} мин. четене</span><h1 style="font-size:1.7rem;margin:6px 0">${esc(g.title || "Без заглавие")}</h1><p class="lead">${esc(g.desc || "")}</p>${g.img ? `<figure class="g-cover"><img class="g-cover__img${/^(assets|media)\//.test(g.img) ? "" : " is-prod"}" src="${esc(coverSrc(g.img))}" alt=""></figure>` : ""}<div class="g-body">${body}</div>`;
   }
+  const coverSrc = (h) => (/^(assets|media)\//.test(h) ? h : thumb(h).replace(/-sm\.webp$/, ".webp"));
   const readMin = (g) => Math.max(1, Math.round((g.blocks || []).map(([, v]) => JSON.stringify(v)).join(" ").split(/\s+/).length / 180));
   let blogEd = null; // индекс на отворената статия
   function renderBlog() {
@@ -1782,7 +1783,7 @@
           <p class="muted small">Показват се на <a class="link" href="./#/blog" target="_blank" rel="noopener">gdmobil.bg/blog</a> и на началната страница (първите 3). Подредбата тук е подредбата в сайта.</p></div>
           <button class="btn btn--primary btn--sm" id="blNew">+ Нова статия</button></div>
         <div class="adm-table-wrap"><table class="adm-table"><thead><tr><th>Заглавие</th><th>Тема</th><th>Дата</th><th></th></tr></thead><tbody>
-          ${list.map((g, i) => `<tr data-i="${i}"><td><b>${esc(g.title || "Без заглавие")}</b>${g.draft ? ' <span class="adm-tag">Чернова</span>' : ""}<small class="muted">/blog/${esc(g.slug)}/</small></td><td>${esc(g.tag || "")}</td><td>${esc(g.date || "")}</td>
+          ${list.map((g, i) => `<tr data-i="${i}"><td><div class="adm-row" style="flex-wrap:nowrap">${g.img ? `<img class="adm-blog-thumb" src="${esc(coverSrc(g.img))}" alt="">` : `<span class="adm-blog-thumb adm-blog-thumb--none">без снимка</span>`}<div><b>${esc(g.title || "Без заглавие")}</b>${g.draft ? ' <span class="adm-tag">Чернова</span>' : ""}<small class="muted">/blog/${esc(g.slug)}/</small></div></div></td><td>${esc(g.tag || "")}</td><td style="white-space:nowrap">${esc(g.date || "")}</td>
             <td style="white-space:nowrap"><button class="btn btn--ghost btn--sm" data-ble>Редактирай</button> <button class="btn btn--ghost btn--sm" data-blu ${i ? "" : "disabled"} title="Нагоре">↑</button> <button class="btn btn--ghost btn--sm" data-bld ${i < list.length - 1 ? "" : "disabled"} title="Надолу">↓</button> <button class="link-btn" data-blx>Изтрий</button></td></tr>`).join("") || `<tr><td colspan="4" class="muted">Няма статии.</td></tr>`}
         </tbody></table></div>
         <div class="adm-row" style="margin-top:12px"><button class="btn btn--ghost btn--sm" id="blReset">Върни статиите по подразбиране</button></div>
@@ -1822,6 +1823,12 @@
           <label class="field"><span>Тема</span><input class="input" data-bf="tag" value="${esc(g.tag || "")}" list="blTags" placeholder="iPhone, Samsung, Сервиз…" /></label>
           <label class="field"><span>Дата</span><input class="input" type="date" data-bf="date" value="${esc(g.date || "")}" /></label>
           <label class="check" style="align-self:end"><input type="checkbox" data-bf="draft" ${g.draft ? "checked" : ""}> <span>Чернова – не се показва в сайта</span></label>
+          <div class="field" style="grid-column:1/-1"><span>Снимка (корица) – показва се в списъка, над статията и при споделяне във Facebook/Viber. Най-добре 1200×630.</span>
+            <div class="adm-row adm-blog-coverrow"><div id="blCover"></div>
+              <label class="btn btn--ghost btn--sm">Качи снимка<input type="file" id="blUp" accept="image/*" hidden></label>
+              <input class="input input--sm" id="blProd" list="blProds" placeholder="…или снимка на телефон от каталога" style="flex:1;min-width:220px">
+              <button class="link-btn" id="blRmImg" type="button">Махни снимката</button></div>
+            <datalist id="blProds">${PHONES.filter((p) => p.img).map((p) => `<option value="${esc(p.name)}">`).join("")}</datalist></div>
           <label class="field" style="grid-column:1/-1"><span>Кратко описание – показва се в списъка и в Google <small class="muted" id="blDescN"></small></span><textarea class="input" rows="2" data-bf="desc">${esc(g.desc || "")}</textarea></label>
         </div>
         <datalist id="blTags">${tags.map((t) => `<option value="${esc(t)}">`).join("")}</datalist>
@@ -1880,6 +1887,24 @@
       $("#blPrev").innerHTML = previewHtml(l[i]);
       counters();
     };
+    const drawCover = () => {
+      const c = cur();
+      $("#blCover").innerHTML = c.img ? `<img class="adm-blog-cover${/^(assets|media)\//.test(c.img) ? "" : " is-prod"}" src="${esc(coverSrc(c.img))}" alt="">` : `<span class="adm-blog-cover adm-blog-thumb--none">Няма снимка</span>`;
+      $("#blRmImg").hidden = !c.img;
+    };
+    drawCover();
+    $("#blUp").addEventListener("change", async (e) => {
+      const f = e.target.files[0]; if (!f) return;
+      toast("Качване…");
+      try { const url = await uploadImage(f); upd({ img: url }); drawCover(); refresh(); toast("✓ Снимката е качена – натисни „Запази“"); }
+      catch (err) { toast("Снимката не е качена: " + err.message); }
+      e.target.value = "";
+    });
+    $("#blProd").addEventListener("change", (e) => {
+      const p = findProduct(e.target.value); if (!p || !p.img) return toast("Няма такъв продукт със снимка");
+      upd({ img: p.img }); e.target.value = ""; drawCover(); refresh();
+    });
+    $("#blRmImg").addEventListener("click", () => { const l = blogList().slice(); l[i] = { ...l[i] }; delete l[i].img; setBlog(l); drawCover(); refresh(); });
     refresh();
     // адресът следва заглавието само при нова статия/чернова – публикуваните пазят адреса си (връзки, Google)
     let autoSlug = /^nova-statiya-/.test(g.slug) || (!!g.draft && (!g.title || g.slug === blogSlug(g.title)));

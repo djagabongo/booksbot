@@ -1960,8 +1960,11 @@
     return `<a class="g-card" href="#/guides/${g.slug}"><span class="eyebrow">${g.minutes} мин. четене</span><h2>${esc(g.title)}</h2><p class="muted">${esc(g.desc)}</p><span class="link">Прочети ${icon("arrow")}</span></a>`;
   }
   const BLOG_TAGS = [...new Set(CT.blog.map((g) => g.tag).filter(Boolean))];
+  // корица: качена снимка/файл (cover) или снимка на продукт от каталога (contain върху светъл фон)
+  const coverCls = (h) => (/^(assets\/|media\/)/.test(h) ? "" : " is-prod");
+  const coverImg = (g, cls, lazy = true) => g.img ? `<img class="${cls}${coverCls(g.img)}" src="${esc(full(g.img))}" alt="" width="1200" height="630" ${lazy ? 'loading="lazy"' : 'fetchpriority="high"'}>` : "";
   function postCard(g) {
-    return `<a class="g-card" href="#/blog/${g.slug}"><span class="eyebrow">${esc(g.tag)} · ${g.minutes} мин. четене</span><h2>${esc(g.title)}</h2><p class="muted">${esc(g.desc)}</p><span class="link">Прочети ${icon("arrow")}</span></a>`;
+    return `<a class="g-card${g.img ? " g-card--img" : ""}" href="#/blog/${g.slug}">${coverImg(g, "g-card__img")}<span class="eyebrow">${esc(g.tag)} · ${g.minutes} мин. четене</span><h2>${esc(g.title)}</h2><p class="muted">${esc(g.desc)}</p><span class="link">Прочети ${icon("arrow")}</span></a>`;
   }
   function pageBlog(tag) {
     tag = BLOG_TAGS.includes(tag) ? tag : "";
@@ -1984,6 +1987,7 @@
       ${crumbs([["Блог", "#/blog"], ...(g.tag ? [[g.tag, "#/blog?tag=" + encodeURIComponent(g.tag)]] : []), [g.title]])}
       <article class="g-article">
         <header class="g-head"><span class="eyebrow">${[g.tag && esc(g.tag), g.date && fmtDate(g.date), g.minutes + " мин. четене"].filter(Boolean).join(" · ")}</span><h1>${esc(g.title)}</h1><p class="lead">${esc(g.desc)}</p></header>
+        ${g.img ? `<figure class="g-cover">${coverImg(g, "g-cover__img", false)}</figure>` : ""}
         <div class="g-body">${blocksHtml(g.blocks)}</div>
       </article>
       ${more.length ? `<section class="section"><div class="section__head"><div><span class="eyebrow">Още</span><h2>Още от блога</h2></div><a class="link" href="#/blog">Всички статии ${icon("arrow")}</a></div><div class="g-cards">${more.map(postCard).join("")}</div></section>` : ""}

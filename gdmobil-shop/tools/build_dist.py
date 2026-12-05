@@ -611,9 +611,12 @@ def main():
         posts = [g for g in LIVE["blog"] if isinstance(g, dict) and not g.get("draft") and re.fullmatch(r"[a-z0-9-]{1,90}", str(g.get("slug", ""))) and str(g.get("title", "")).strip() and isinstance(g.get("blocks"), list)]
         for g in posts:
             g.setdefault("tag", ""); g.setdefault("desc", ""); g.setdefault("date", "")
+            if not re.fullmatch(r"((assets|media)/[\w/.-]+\.(webp|jpe?g|png|svg)|[a-f0-9]{20}|cs\d+)", str(g.get("img") or "")): g["img"] = ""
             g["minutes"] = max(1, int(g.get("minutes") or 1))
             g["blocks"] = [b for b in g["blocks"] if isinstance(b, list) and len(b) == 2 and (b[0] != "cta" or re.match(r"(#/|/(?!/)|https://)", str((b[1] or {}).get("href", ""))))]
-    post_card = lambda g: f'<a class="g-card" href="/blog/{g["slug"]}/"><span class="eyebrow">{E(g["tag"])} · {g["minutes"]} мин. четене</span><h2>{E(g["title"])}</h2><p class="muted">{E(g["desc"])}</p></a>'
+    cover_cls = lambda h: "" if re.match(r"(assets|media)/", h or "") else " is-prod"
+    cover = lambda g, cls, lazy=True: f'<img class="{cls}{cover_cls(g["img"])}" src="{E((lambda u: u if u.startswith("https:") else "/" + u)(img(g["img"])))}" alt="" width="1200" height="630"{" loading=\"lazy\"" if lazy else ""}>' if g.get("img") else ""
+    post_card = lambda g: f'<a class="g-card{" g-card--img" if g.get("img") else ""}" href="/blog/{g["slug"]}/">{cover(g, "g-card__img")}<span class="eyebrow">{E(g["tag"])} · {g["minutes"]} мин. четене</span><h2>{E(g["title"])}</h2><p class="muted">{E(g["desc"])}</p></a>'
     if posts:
         body = f'''<section class="container page seo-pre g-page">{crumbs([("Блог", None)])}<header class="g-head"><span class="eyebrow">Блог</span><h1>Новини и съвети от GDMobil</h1>
 <p class="lead">Новите модели iPhone и Samsung, сравнения и съвети от нашия сервиз в Гоце Делчев.</p></header><div class="g-cards">{"".join(post_card(g) for g in posts)}</div>
@@ -625,14 +628,14 @@ def main():
     for g in posts:
         more = ([x for x in posts if x is not g and x["tag"] == g["tag"]] + [x for x in posts if x is not g and x["tag"] != g["tag"]])[:3]
         body = f'''<section class="container page seo-pre g-page">{crumbs([("Блог", "/blog/"), (g["title"], None)])}<article class="g-article"><header class="g-head"><span class="eyebrow">{E(g["tag"])} · {g["minutes"]} мин. четене</span>
-<h1>{E(g["title"])}</h1><p class="lead">{E(g["desc"])}</p></header><div class="g-body">{blocks(g["blocks"])}</div></article>
+<h1>{E(g["title"])}</h1><p class="lead">{E(g["desc"])}</p></header>{f'<figure class="g-cover">{cover(g, "g-cover__img", False)}</figure>' if g.get("img") else ""}<div class="g-body">{blocks(g["blocks"])}</div></article>
 <section class="section"><h2>Още от блога</h2><div class="g-cards">{"".join(post_card(x) for x in more)}</div></section></section>'''
         ld = {"@context": "https://schema.org", "@type": "BlogPosting", "headline": g["title"], "description": g["desc"], "datePublished": g["date"], "dateModified": g["date"],
               "articleSection": g["tag"], "inLanguage": "bg",
               "author": {"@type": "Organization", "name": "GDMobil"}, "publisher": {"@type": "Organization", "name": "GDMobil", "logo": {"@type": "ImageObject", "url": f"{site}/assets/img/icon.webp"}},
-              "image": f"{site}/assets/img/og.jpg", "mainEntityOfPage": f"{site}/blog/{g['slug']}/"}
+              "image": (lambda u: u if u.startswith("https:") else f"{site}/{u}")(img(g["img"]) if g.get("img") else "assets/img/og.jpg"), "mainEntityOfPage": f"{site}/blog/{g['slug']}/"}
         title = next((t for t in (f'{g["title"]} | GDMobil', g["title"]) if len(t) <= 70), g["title"])
-        urls.append(page(f'/blog/{g["slug"]}/', title, g["desc"], body, ld))
+        urls.append(page(f'/blog/{g["slug"]}/', title, g["desc"], body, ld, img(g["img"]) if g.get("img") else None))
 
     # ---------- аксесоари за модел ----------
     for k, sl in ACC_PAGES.items():

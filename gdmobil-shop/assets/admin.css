@@ -510,3 +510,9 @@ tr[hidden] { display: none; }
 .adm-blog-help summary { cursor: pointer; font-weight: 600; }
 .adm-blog-help ul { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 6px; }
 .adm-blog-prev .adm-table td, .adm-blog-prev .adm-table th { white-space: nowrap; }
+
+.adm-blog-thumb { width: 96px; aspect-ratio: 1200 / 630; object-fit: cover; border-radius: 10px; border: 1px solid var(--line); flex: none; }
+.adm-blog-cover { width: 240px; aspect-ratio: 1200 / 630; object-fit: cover; border-radius: 14px; border: 1px solid var(--line); display: block; }
+.adm-blog-cover.is-prod, .adm-blog-thumb.is-prod { object-fit: contain; background: #f7f2ed; padding: 6px; }
+.adm-blog-thumb--none { display: grid; place-items: center; font-size: .72rem; color: var(--muted); background: var(--bg); }
+.adm-blog-coverrow { align-items: center; }
