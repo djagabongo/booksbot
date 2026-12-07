@@ -16,7 +16,7 @@ export const STATUSES = {
   inquiry: { new: "Получено", answered: "Отговорено", closed: "Затворено" },
   withdrawal: { new: "Получен", accepted: "Приет", returned: "Стоката е върната", refunded: "Сумата е възстановена", closed: "Затворен" },
 };
-const TYPE_LABEL = { order: "🛒 Нова поръчка", repair: "🔧 Запитване за ремонт", inquiry: "✉️ Ново запитване", newsletter: "📰 Нов абонат", withdrawal: "↩️ ОТКАЗ ОТ ДОГОВОР", review: "⭐ Нов отзив (чака одобрение)" };
+const TYPE_LABEL = { order: "🛒 Нова поръчка", repair: "🔧 Запитване за ремонт", inquiry: "✉️ Ново запитване", newsletter: "📰 Нов абонат", withdrawal: "↩️ ОТКАЗ ОТ ДОГОВОР" };
 
 const json = (data, status = 200, headers = {}) =>
   new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...headers } });
@@ -152,17 +152,6 @@ export default async (req, context) => {
     if (req.method === "GET" && url.searchParams.has("list")) {
       const index = (await store.get("index", { type: "json" })) || [];
       return json({ orders: index.slice(0, 1000), statuses: STATUSES });
-    }
-    if (req.method === "GET" && url.searchParams.has("reviews")) {
-      const { blobs } = await store.list({ prefix: "review/" });
-      const list = await Promise.all(blobs.map(async (b) => ({ key: b.key, ...(await store.get(b.key, { type: "json" })) })));
-      return json({ reviews: list.sort((a, b) => String(b.at).localeCompare(String(a.at))) });
-    }
-    if (req.method === "POST" && url.searchParams.get("review_del")) {
-      const key = url.searchParams.get("review_del");
-      if (!key.startsWith("review/")) return json({ error: "bad_request" }, 400);
-      await store.delete(key);
-      return json({ ok: true });
     }
     if (req.method === "GET" && url.searchParams.has("watches")) {
       const { blobs } = await store.list({ prefix: "watch/" });
@@ -310,7 +299,7 @@ export default async (req, context) => {
   if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405);
   if (limited("new:" + ip, 12)) return json({ error: "rate_limited" }, 429);
   const b = await req.json().catch(() => null);
-  if (!b || !["order", "repair", "inquiry", "newsletter", "review", "watch", "withdrawal", "unsubscribe", "cart"].includes(b.type)) return json({ error: "bad_request" }, 400);
+  if (!b || !["order", "repair", "inquiry", "newsletter", "watch", "withdrawal", "unsubscribe", "cart"].includes(b.type)) return json({ error: "bad_request" }, 400);
 
   if (b.type === "cart") { // напомняне за незавършена поръчка – само със съгласие; празен имейл = изтриване
     const cid = String(b.cid || "");
@@ -342,14 +331,6 @@ export default async (req, context) => {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !b.consent || !/^[\w-]+$/.test(slug)) return json({ error: "bad_request" }, 400);
     const h = createHash("sha256").update(email).digest("hex").slice(0, 16);
     await store.setJSON(`watch/${slug}/${h}`, { email, slug, id, name: clean(b.name, 200), variant: clean(b.variant, 120), price: Number(b.price) || null, at: new Date().toISOString() });
-    return json({ ok: true });
-  }
-
-  if (b.type === "review") {
-    const r = { name: clean(b.name, 60), rating: Math.max(1, Math.min(5, parseInt(b.rating) || 5)), text: clean(b.text, 1200), at: new Date().toISOString() };
-    if (!r.name || r.text.length < 10 || !b.consent) return json({ error: "bad_request" }, 400);
-    await store.setJSON(`review/${Date.now()}-${randomInt(1000, 10000)}`, r);
-    await notifyTelegram(`${TYPE_LABEL.review}\n${"★".repeat(r.rating)} ${r.name}\n${r.text}`);
     return json({ ok: true });
   }
 

@@ -1458,27 +1458,6 @@ ${showPL ? plSection() : ""}
     return `<div class="mq ${cls}" style="--mq-dur:${Math.max(20, items.length * 4)}s"><div class="mq__track">${one}<div class="mq__dup" aria-hidden="true">${one.replace(/<a /g, '<a tabindex="-1" ')}</div></div></div>`;
   }
 
-  function reviewsBlock() {
-    const R = window.REVIEWS || {};
-    const items = (R.items || []).filter((r) => r && r.text).slice(0, 6);
-    const stars = (n) => `<span class="stars" aria-label="${n} от 5">${"★".repeat(Math.round(n))}${"☆".repeat(5 - Math.round(n))}</span>`;
-    const rating = Number(R.rating) || 0;
-    return `<section class="container section" id="reviews">
-      <div class="section__head"><div><span class="eyebrow">Отзиви</span><h2>Какво казват клиентите</h2></div>
-        <div class="rev-summary">${rating ? `<b>${rating.toFixed(1).replace(".", ",")}</b>${stars(rating)}<small>${R.count ? `${esc(R.count)} отзива в Google` : "в Google"}</small>` : ""}
-          ${R.googleUrl ? `<a class="btn btn--ghost btn--sm" href="${esc(R.googleUrl)}" target="_blank" rel="noopener">Виж всички в Google</a>` : ""}
-          ${items.length ? `<button class="btn btn--primary btn--sm" data-review>${icon("star")} Остави отзив</button>` : ""}</div></div>
-      ${items.length ? `<div class="reviews">${items.map((r) => `<figure class="review">
-        ${stars(Number(r.rating) || 5)}<blockquote>${esc(r.text)}</blockquote>
-        <figcaption><span class="review__ava">${esc((r.name || "?").trim().charAt(0).toUpperCase())}</span><span><b>${esc(r.name || "Клиент")}</b><small>${esc(r.date || "")}${R.googleUrl ? " · Google" : ""}</small></span></figcaption>
-      </figure>`).join("")}</div>` : `<div class="rev-empty">
-        <div class="rev-empty__stars">★★★★★</div>
-        <div><b>Пазарувал/а си при нас или си ремонтирал/а телефон?</b>
-        <p class="muted">Разкажи как е минало – отзивът ти помага на други клиенти и на нас да ставаме по-добри.</p></div>
-        <button class="btn btn--primary" data-review>Напиши първия отзив</button></div>`}
-    </section>`;
-  }
-
   function openWatch(p, v) {
     openModal(`<button class="icon-btn modal__close" data-close aria-label="Затвори">${icon("close")}</button>
       <form class="review-form" id="watchForm">
@@ -1507,37 +1486,6 @@ ${showPL ? plSection() : ""}
         <div class="success"><div class="success__check">${icon("check")}</div><h2>Готово!</h2>
         <p class="muted">Ще ти пишем на <b>${esc(f.email.value.trim())}</b>, когато ${esc(p.name)} поевтинее.</p>
         <button class="btn btn--primary" data-close>Затвори</button></div>`;
-    });
-  }
-
-  function openReview() {
-    const R = window.REVIEWS || {};
-    openModal(`<button class="icon-btn modal__close" data-close aria-label="Затвори">${icon("close")}</button>
-      <form class="review-form" id="revForm">
-        <h2>Твоят отзив за GDMobil</h2>
-        <div class="rate" role="radiogroup" aria-label="Оценка">${[5, 4, 3, 2, 1].map((n) => `<input type="radio" name="rating" id="rt${n}" value="${n}" ${n === 5 ? "checked" : ""}><label for="rt${n}" title="${n} от 5">★</label>`).join("")}</div>
-        <label class="field"><span>Име *</span><input class="input" name="name" required maxlength="60" placeholder="напр. Мария К." autocomplete="given-name"></label>
-        <label class="field"><span>Отзив *</span><textarea class="input" name="text" rows="4" required minlength="10" maxlength="1200" placeholder="Какво купи или ремонтира и как беше обслужването?"></textarea></label>
-        <label class="check check--consent"><input type="checkbox" name="consent" required><span>Съгласен/на съм отзивът и името ми да бъдат публикувани в сайта след преглед от магазина.</span></label>
-        <button class="btn btn--primary btn--block" type="submit">Изпрати отзива</button>
-        <p class="muted small rev-msg" aria-live="polite"></p>
-      </form>`);
-    $("#revForm").addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const f = e.target, btn = f.querySelector("[type=submit]");
-      btn.disabled = true; btn.textContent = "Изпращане…";
-      track("Отзив");
-      let ok = false;
-      try {
-        const r = await fetch("/api/orders", { method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ type: "review", name: f.name.value.trim(), rating: +f.rating.value, text: f.text.value.trim(), consent: f.consent.checked }) });
-        ok = r.ok;
-      } catch {}
-      if (!ok) { btn.disabled = false; btn.textContent = "Изпрати отзива"; f.querySelector(".rev-msg").textContent = "Не успяхме да изпратим отзива. Опитай отново след малко."; return; }
-      $("#modalBox").innerHTML = `<button class="icon-btn modal__close" data-close aria-label="Затвори">${icon("close")}</button>
-        <div class="success"><div class="success__check">${icon("check")}</div><h2>Благодарим за отзива!</h2>
-        <p class="muted">Ще се появи в сайта след кратък преглед.</p>
-        ${R.writeUrl ? `<p>Ще ни помогнеш много, ако го споделиш и в Google:</p><a class="btn btn--primary" href="${esc(R.writeUrl)}" target="_blank" rel="noopener">Оцени ни в Google</a>` : `<button class="btn btn--primary" data-close>Затвори</button>`}</div>`;
     });
   }
 
@@ -3187,7 +3135,6 @@ ${showPL ? plSection() : ""}
         $("#map").innerHTML = `<iframe title="Карта – GDMobil, ${esc(S.address)}" loading="lazy" referrerpolicy="no-referrer-when-downgrade" src="https://maps.google.com/maps?q=${encodeURIComponent("GDMobil, " + S.address)}&z=16&output=embed"></iframe>`;
         return;
       }
-      if (e.target.closest("[data-review]")) return openReview();
       if (e.target.closest("[data-consent]")) return openConsent(true);
       if (e.target.closest("#cartShip")) { closeDrawers(); return openShipCalc({ w: shipWeight(cartLines()), cod: subtotal(), title: "Твоята количка" }); }
       const t = e.target.closest("[data-add],[data-qv],[data-fav],[data-cmp],[data-inc],[data-dec],[data-rm],[data-close],[data-reset],[data-unf],[data-expand],#checkoutBtn");

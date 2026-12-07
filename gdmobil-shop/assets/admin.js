@@ -64,7 +64,7 @@
   let sel = null; // избран продукт
   const blank = () => ({
     store: {}, labels: { new: [...(L0.new || [])], hot: [...(L0.hot || [])], sale: { ...(L0.sale || {}) }, newAdd: [], newRemove: [] },
-    prices: {}, stock: {}, hidden: [], deleted: [], reviews: { items: [] }, analytics: { provider: "" }, edits: {}, vedits: {}, vadd: {}, vdel: [], padd: {},
+    prices: {}, stock: {}, hidden: [], deleted: [], reviews: {}, analytics: { provider: "" }, edits: {}, vedits: {}, vadd: {}, vdel: [], padd: {},
   });
   function normalize(o) {
     const b = blank();
@@ -74,7 +74,7 @@
       store: { ...(o.store || {}) },
       labels: { ...b.labels, ...(o.labels || {}), sale: { ...((o.labels && o.labels.sale) || b.labels.sale) } },
       prices: { ...(o.prices || {}) }, stock: { ...(o.stock || {}) }, hidden: [...(o.hidden || [])], deleted: [...(o.deleted || [])],
-      reviews: { items: [], ...(o.reviews || {}) }, analytics: { provider: "", ...(o.analytics || {}) },
+      reviews: { ...(o.reviews || {}) }, analytics: { provider: "", ...(o.analytics || {}) },
       edits: { ...(o.edits || {}) }, vedits: { ...(o.vedits || {}) }, vadd: { ...(o.vadd || {}) }, vdel: [...(o.vdel || [])], padd: { ...(o.padd || {}) },
     };
   }
@@ -209,7 +209,7 @@
     document.title = PAGES[tab][0] + " | Админ GDMobil";
     const m = $("#main"), fresh = m.cloneNode(false);
     m.replaceWith(fresh); // нов елемент – без натрупани обработчици от предишния раздел
-    ({ chat: renderChat, dash: renderDash, promos: renderPromos, watches: renderWatches, orders: renderOrders, warranty: renderWarranty, products: renderProducts, service: renderService, blog: renderBlog, labels: renderLabels, home: renderHome, store: renderStore, reviews: renderReviews, analytics: renderAnalytics })[tab]();
+    ({ chat: renderChat, dash: renderDash, promos: renderPromos, watches: renderWatches, orders: renderOrders, warranty: renderWarranty, products: renderProducts, service: renderService, blog: renderBlog, labels: renderLabels, home: renderHome, store: renderStore, analytics: renderAnalytics })[tab]();
   }
 
   /* ===== ПРОДУКТИ ===== */
@@ -909,6 +909,10 @@
         ${["facebook", "instagram", "messenger", "tiktok"].map((k) => `<label class="field"><span>${k[0].toUpperCase() + k.slice(1)}</span><input class="input" data-soc="${k}" type="url" value="${esc(social[k] || "")}" placeholder="https://…" /></label>`).join("")}</div></section>
       <section class="adm-box"><h2>AI асистент в чата</h2>
         <label class="check"><input type="checkbox" id="aiChat" ${st("aiChat") !== false ? "checked" : ""}><span>Включен (използва Claude, ако в Netlify е добавен ключ ANTHROPIC_API_KEY)</span></label></section>
+      <section class="adm-box"><h2>Отзиви в Google</h2>
+        <label class="field"><span>Връзка „Остави отзив“ (Google Business Profile → „Поискай отзиви“)</span><input class="input" id="revUrl" type="url" value="${esc(O.reviews.writeUrl || "")}" placeholder="https://g.page/r/CebpscEiju0iEBM/review" /></label>
+        <p class="muted small">Празно = https://g.page/r/CebpscEiju0iEBM/review. Връзката е в долната част на сайта („Оцени ни в Google“) и в писмото след ремонт.</p>
+        <label class="check"><input type="checkbox" id="revFollow" ${O.reviews.followup === false ? "" : "checked"}><span><b>Писмо след ремонт</b> – 7 дни след статус „Завършен“ клиентът (ако е оставил имейл) получава еднократно „Всичко наред ли е?“ с бутон за отзив в Google.</span></label></section>
     </div>`;
     $("#main").addEventListener("input", (e) => {
       const t = e.target;
@@ -917,6 +921,8 @@
       if (t.dataset.soc) { O.store.social = { ...(O.store.social || {}), [t.dataset.soc]: t.value.trim() }; change(); }
     });
     $("#aiChat").addEventListener("change", (e) => { O.store.aiChat = e.target.checked; change(); });
+    $("#revUrl").addEventListener("input", (e) => { const v = e.target.value.trim(); if (v) O.reviews.writeUrl = v; else delete O.reviews.writeUrl; change(); });
+    $("#revFollow").addEventListener("change", (e) => { O.reviews.followup = e.target.checked; change(); });
     $("#shipMode").addEventListener("change", (e) => { O.store.shipMode = e.target.value; change(); });
     $("#codFeeShown").addEventListener("change", (e) => { O.store.codFeeShown = e.target.checked; change(); });
   }
@@ -973,69 +979,6 @@
   }
 
   /* ===== ОТЗИВИ ===== */
-  function renderReviews() {
-    freshMain();
-    const R = O.reviews;
-    $("#main").innerHTML = `<div class="adm-page">
-      <section class="adm-box"><h2>Google профил</h2><div class="adm-grid">
-        <label class="field"><span>Връзка към профила в Google Maps</span><input class="input" data-r="googleUrl" type="url" value="${esc(R.googleUrl || "")}" placeholder="https://maps.app.goo.gl/…" /></label>
-        <label class="field"><span>Връзка „Остави отзив“</span><input class="input" data-r="writeUrl" type="url" value="${esc(R.writeUrl || "")}" placeholder="https://g.page/r/CebpscEiju0iEBM/review" /></label>
-        <label class="field"><span>Среден рейтинг</span><input class="input" data-r="rating" type="number" min="1" max="5" step="0.1" value="${esc(R.rating || "")}" placeholder="4.9" /></label>
-        <label class="field"><span>Брой отзиви</span><input class="input" data-r="count" type="number" min="0" value="${esc(R.count || "")}" /></label></div>
-        <p class="muted small">Връзката за отзив се взима от Google Business Profile → „Поискай отзиви“. Рейтингът и броят се обновяват ръчно.</p>
-        <label class="check"><input type="checkbox" id="revFollow" ${R.followup === false ? "" : "checked"}><span><b>Писмо след ремонт</b> – 7 дни след статус „Завършен“ клиентът (ако е оставил имейл) получава еднократно „Всичко наред ли е?“ с бутона за отзив по-горе.</span></label></section>
-      <section class="adm-box" id="pendingBox"><h2>Нови отзиви от клиенти</h2><p class="muted">Зареждане…</p></section>
-      <section class="adm-box"><h2>Отзиви на началната страница (${(R.items || []).length})</h2>
-        <p class="muted">Копирай истински отзиви от Google (с името, както е там). Показват се до 6.</p>
-        <div class="adm-reviews">${(R.items || []).map((r, i) => `<div class="adm-rev" data-i="${i}">
-          <div class="adm-grid"><label class="field"><span>Име</span><input class="input" data-ri="name" value="${esc(r.name || "")}" /></label>
-          <label class="field"><span>Оценка</span><select class="select" data-ri="rating">${[5, 4, 3, 2, 1].map((n) => `<option ${Number(r.rating || 5) === n ? "selected" : ""}>${n}</option>`).join("")}</select></label>
-          <label class="field"><span>Дата / период</span><input class="input" data-ri="date" value="${esc(r.date || "")}" placeholder="преди 2 месеца" /></label></div>
-          <label class="field"><span>Текст</span><textarea class="input" rows="3" data-ri="text">${esc(r.text || "")}</textarea></label>
-          <div class="adm-row"><button class="btn btn--ghost btn--sm" data-rup ${i ? "" : "disabled"}>↑</button><button class="btn btn--ghost btn--sm" data-rdel>Изтрий</button></div></div>`).join("")}</div>
-        <button class="btn btn--primary btn--sm" id="addRev">+ Добави отзив</button></section>
-    </div>`;
-    $("#main").addEventListener("input", (e) => {
-      const t = e.target;
-      if (t.dataset.r) { R[t.dataset.r] = t.type === "number" ? (t.value === "" ? "" : Number(t.value)) : t.value.trim(); change(); }
-      if (t.dataset.ri) { const i = +t.closest("[data-i]").dataset.i; R.items[i][t.dataset.ri] = t.dataset.ri === "rating" ? Number(t.value) : t.value; change(); }
-    });
-    $("#revFollow").addEventListener("change", (e) => { R.followup = e.target.checked; change(); });
-    $("#main").addEventListener("change", (e) => { if (e.target.dataset.ri === "rating") { R.items[+e.target.closest("[data-i]").dataset.i].rating = Number(e.target.value); change(); } });
-    $("#main").addEventListener("click", (e) => {
-      const box = e.target.closest("[data-i]"); const i = box ? +box.dataset.i : -1;
-      if (e.target.closest("[data-rdel]")) { R.items.splice(i, 1); change(); renderReviews(); }
-      if (e.target.closest("[data-rup]")) { [R.items[i - 1], R.items[i]] = [R.items[i], R.items[i - 1]]; change(); renderReviews(); }
-    });
-    $("#addRev").addEventListener("click", () => { R.items = R.items || []; R.items.push({ name: "", rating: 5, date: "", text: "" }); change(); renderReviews(); });
-    loadPending();
-  }
-  async function loadPending() {
-    const box = $("#pendingBox");
-    const r = await fetch("/api/orders?reviews=1", { cache: "no-store", headers: { "x-admin-password": pw() } }).then((x) => x.json()).catch(() => null);
-    if (!box.isConnected) return;
-    const list = r?.reviews || [];
-    box.innerHTML = `<h2>Нови отзиви от клиенти (${list.length})</h2>
-      ${list.length ? `<p class="muted">Изпратени от сайта. „Публикувай“ ги добавя към отзивите по-долу – после натисни „Запази“.</p>
-      <div class="adm-reviews">${list.map((x) => `<div class="adm-rev" data-key="${esc(x.key)}">
-        <p><b>${esc(x.name)}</b> · ${"★".repeat(x.rating)}${"☆".repeat(5 - x.rating)} · <span class="muted small">${new Date(x.at).toLocaleString("bg-BG")}</span></p>
-        <p>${esc(x.text)}</p>
-        <div class="adm-row"><button class="btn btn--primary btn--sm" data-pub>Публикувай</button><button class="btn btn--ghost btn--sm" data-pdel>Изтрий</button></div></div>`).join("")}</div>`
-      : `<p class="muted">Няма нови отзиви. Клиентите оставят отзив от бутона „Остави отзив“ на началната страница.</p>`}`;
-    box.addEventListener("click", async (e) => {
-      const el = e.target.closest("[data-key]"); if (!el) return;
-      const x = list.find((y) => y.key === el.dataset.key);
-      if (e.target.closest("[data-pub]")) {
-        O.reviews.items = O.reviews.items || [];
-        O.reviews.items.unshift({ name: x.name, rating: x.rating, date: new Date(x.at).toLocaleDateString("bg-BG", { month: "long", year: "numeric" }), text: x.text });
-        change();
-      } else if (!e.target.closest("[data-pdel]")) return;
-      await fetch("/api/orders?review_del=" + encodeURIComponent(x.key), { method: "POST", headers: { "x-admin-password": pw() } });
-      toast(e.target.closest("[data-pub]") ? "Добавен – натисни „Запази“" : "Изтрит");
-      renderReviews();
-    });
-  }
-
   /* ===== ПОРЪЧКИ, РЕМОНТИ, ЗАПИТВАНИЯ ===== */
   const TYPE = { order: "Поръчка", repair: "Ремонт", inquiry: "Запитване" };
   let OL = null, oFilter = "open", oType = "", oSel = null;
