@@ -44,6 +44,29 @@ export const itemsTable = (items = [], total = null) => items.length ? `<table r
   .map((i) => `<tr><td style="padding:8px 0;border-bottom:1px solid #eee">${esc(i.name)}${i.variant ? `<br><span style="color:#777;font-size:12.5px">${esc(i.variant)}</span>` : ""}</td><td style="padding:8px 0;border-bottom:1px solid #eee;text-align:right;white-space:nowrap">${i.qty} × ${eur(i.price)}</td></tr>`)
   .join("")}${total != null ? `<tr><td style="padding:10px 0;font-weight:bold">Общо</td><td style="padding:10px 0;text-align:right;font-weight:bold;font-size:16px">${eur(total)}</td></tr>` : ""}</table>` : "";
 
+/** Тестово писмо от админа: връща и причината от Brevo, ако бъде отказано (без ключа). */
+export async function mailTest(S) {
+  if (!mailEnabled()) return { ok: false, error: "Липсват BREVO_API_KEY или MAIL_FROM" };
+  const to = process.env.MAIL_OWNER || process.env.MAIL_FROM;
+  try {
+    const r = await fetch(API, {
+      method: "POST",
+      headers: { "api-key": process.env.BREVO_API_KEY, "content-type": "application/json", accept: "application/json" },
+      body: JSON.stringify({
+        sender: { name: "GDMobil", email: process.env.MAIL_FROM }, to: [{ email: to }],
+        subject: "Тест: имейлите от сайта работят",
+        htmlContent: layout(S, { title: "Имейлите работят ✓", intro: "Това е тестово писмо от админ панела на сайта. Оттук ще тръгват потвържденията на поръчки, заявки и записани часове към клиентите." }),
+      }),
+      signal: AbortSignal.timeout(8000),
+    });
+    if (r.ok) return { ok: true, to };
+    const d = await r.json().catch(() => ({}));
+    return { ok: false, status: r.status, error: String(d.message || d.code || r.statusText).slice(0, 300) };
+  } catch (e) {
+    return { ok: false, error: String(e).slice(0, 200) };
+  }
+}
+
 /** Изпраща писмо. Връща true/false; никога не хвърля грешка. */
 export async function sendMail({ to, subject, html, replyTo }) {
   if (!mailEnabled() || !to) return false;

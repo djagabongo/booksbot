@@ -8,7 +8,7 @@ import { adminAuth } from "../lib/auth.mjs";
 import { createHash, randomInt, timingSafeEqual } from "node:crypto";
 import { runDaily } from "./daily.mjs";
 import { low30For } from "../lib/prices.mjs";
-import { sendMail, mailEnabled, layout, rows, itemsTable, storeInfo, siteUrl, eur, when } from "../lib/mail.mjs";
+import { sendMail, mailTest, mailEnabled, layout, rows, itemsTable, storeInfo, siteUrl, eur, when } from "../lib/mail.mjs";
 
 export const STATUSES = {
   order: { new: "Приета", confirmed: "Потвърдена", shipped: "Изпратена", ready: "Готова за вземане", done: "Завършена", cancelled: "Отказана" },
@@ -177,6 +177,7 @@ export default async (req, context) => {
     }
     if (req.method === "POST" && url.searchParams.has("rundaily")) return json(await runDaily());
     if (req.method === "POST" && url.searchParams.has("tgtest")) return json({ ok: await notifyTelegram("✅ GDMobil: Telegram известията работят. Тук ще идват новите поръчки, запитвания и записани часове.") });
+    if (req.method === "POST" && url.searchParams.has("mailtest")) return json(await mailTest(await storeInfo()));
     if (req.method === "GET" && url.searchParams.has("mailcheck")) return json({ mail: mailEnabled(), telegram: !!(process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHAT_ID) });
     if (req.method === "GET" && url.searchParams.has("promouses")) {
       const { blobs } = await store.list({ prefix: "promo-uses/" });

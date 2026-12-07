@@ -1224,6 +1224,13 @@
     const r = await fetch("/api/orders?mailcheck=1", { headers: { "x-admin-password": pw() } }).then((x) => x.json()).catch(() => null);
     if (!el.isConnected || !r) return;
     if (!el.dataset.tg) { el.dataset.tg = 1; el.addEventListener("click", async (e) => {
+      const m = e.target.closest("[data-mailtest]");
+      if (m) {
+        m.disabled = true; m.textContent = "Изпращане…";
+        const x = await fetch("/api/orders?mailtest=1", { method: "POST", headers: { "x-admin-password": pw() } }).then((y) => y.json()).catch(() => null);
+        m.textContent = x?.ok ? `✓ Изпратено до ${x.to} – виж пощата` : `Неуспешно: ${x?.error || "няма връзка"}`; m.disabled = false;
+        return;
+      }
       const b = e.target.closest("[data-tgtest]"); if (!b) return;
       b.disabled = true; b.textContent = "Изпращане…";
       const x = await fetch("/api/orders?tgtest=1", { method: "POST", headers: { "x-admin-password": pw() } }).then((y) => y.json()).catch(() => null);
@@ -1231,6 +1238,7 @@
     }); }
     el.innerHTML = `<span class="adm-badge ${r.mail ? "adm-badge--ready" : "adm-badge--new"}">${r.mail ? "✓ Автоматични имейли: включени" : "Автоматични имейли: изключени"}</span>
       <span class="adm-badge ${r.telegram ? "adm-badge--ready" : ""}">${r.telegram ? "✓ Telegram: включен" : "Telegram: изключен"}</span>
+      ${r.mail ? `<button class="btn btn--ghost btn--sm" data-mailtest>Изпрати тестов имейл</button>` : ""}
       ${r.telegram ? `<button class="btn btn--ghost btn--sm" data-tgtest>Изпрати тестово съобщение</button>` : ""}
       ${r.mail && withRun ? `<button class="btn btn--ghost btn--sm" id="runDaily">Провери и изпрати сега</button><span class="muted small">Автоматично всеки ден в 17:05.</span>` : ""}
       ${r.mail ? "" : `<span class="muted small">Добави BREVO_API_KEY и MAIL_FROM в Netlify (виж README).</span>`}`;
