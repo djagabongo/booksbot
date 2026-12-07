@@ -1,107 +1,92 @@
 <!doctype html>
 <!--
-  GDMobil – шаблон за бюлетин в Brevo
-  Как се ползва: Brevo → Campaigns → Create an email campaign → Design → „Code your own“ → постави целия файл.
-  Сменяш само текстовете в [квадратни скоби], адресите на продуктите и снимките (вземи ги от сайта:
-  десен бутон върху снимката на продукта → „Копирай адреса на изображението“).
-  {{ mirror }} и {{ unsubscribe }} са задължителни връзки на Brevo – не ги трий.
-  Цените пиши само ако са актуални към деня на изпращане.
+  GDMobil – шаблон за бюлетин в Brevo (ръчно изпращане; автоматичният бюлетин от Telegram бота ползва същия дизайн).
+  Brevo → Campaigns → Create an email campaign → Design → „Code your own“ → постави целия файл.
+  Сменяш текстовете в [квадратни скоби], адресите на продуктите и снимките (PNG или JPG – старият Outlook не показва WebP).
+  {{ mirror }} и {{ unsubscribe }} са задължителни връзки на Brevo – не ги трий. Цените пиши само ако са актуални към деня на изпращане.
 -->
-<html lang="bg">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>[Тема на писмото]</title>
+<html lang="bg"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="x-apple-disable-message-reformatting"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><title>[Тема на писмото]</title>
+<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;700&family=Unbounded:wght@600;700&display=swap" rel="stylesheet">
 <style>
-  @media (max-width: 600px) {
-    .col { display: block !important; width: 100% !important; padding: 0 0 14px !important; }
-    .pad { padding-left: 18px !important; padding-right: 18px !important; }
-    .h1 { font-size: 24px !important; }
-  }
-</style>
-</head>
-<body style="margin:0;padding:0;background:#f3f1ec;font-family:Arial,Helvetica,sans-serif;color:#141414">
-<!-- кратък текст, който се вижда до темата в пощата -->
-<div style="display:none;max-height:0;overflow:hidden">[Кратко изречение за преглед – напр. „Новите модели и намаленията за месеца“]</div>
+body{margin:0;padding:0;-webkit-text-size-adjust:100%}a{color:#ff5a1f}img{border:0;display:block}
+@media (max-width:620px){.px{padding-left:22px!important;padding-right:22px!important}.h1{font-size:26px!important;line-height:1.18!important}.stack{display:block!important;width:100%!important;box-sizing:border-box}.stack-pad{padding:0 0 12px!important}.hide-m{display:none!important}}
+@media (prefers-color-scheme:dark){.bg{background:#0b0b0c!important}.card{background:#161618!important}.tx{color:#f1efeb!important}.mu{color:#a29e97!important}.soft{background:#1f1f22!important}.ln{border-color:#2c2c30!important}.lg-dark{display:none!important}}
+</style></head>
+<body class="bg" style="margin:0;padding:0;background:#efece6">
+<div style="display:none;max-height:0;overflow:hidden;mso-hide:all">[Кратко изречение за преглед]&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="bg" style="background:#efece6"><tr><td align="center" style="padding:18px 12px 34px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:620px">
+  <tr><td class="mu" style="padding:0 8px 12px;font-family:'Onest','Helvetica Neue',Helvetica,Arial,sans-serif;font-size:12px;color:#76726b;text-align:right">Не се вижда добре? <a href="{{ mirror }}" style="color:#76726b">Отвори в браузъра</a></td></tr>
 
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3f1ec;padding:20px 10px">
-<tr><td align="center">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px">
+  <!-- корица -->
+  <tr><td bgcolor="#111113" class="px" style="background:#111113;background-image:radial-gradient(110% 120% at 100% 0%,rgba(255,90,31,.65) 0%,rgba(255,90,31,0) 50%),radial-gradient(80% 90% at 0% 100%,rgba(255,138,61,.22) 0%,rgba(255,138,61,0) 60%);border-radius:30px 30px 0 0;padding:28px 40px 44px">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+      <td valign="middle"><a href="https://gdmobil.bg/" style="text-decoration:none"><img src="https://gdmobil.bg/assets/img/email/logo-light.png" width="140" height="33" alt="GDMobil" style="display:block;width:140px;height:auto;border:0;color:#ffffff;font:700 20px 'Onest','Helvetica Neue',Helvetica,Arial,sans-serif"></a></td>
+      <td valign="middle" align="right"><span style="display:inline-block;padding:7px 13px;border-radius:999px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.07);font-family:'Onest','Helvetica Neue',Helvetica,Arial,sans-serif;font-size:11.5px;letter-spacing:.1em;text-transform:uppercase;color:#ffb48f;font-weight:700">[Месец 2027]</span></td>
+    </tr></table>
+    <h1 class="h1" style="margin:44px 0 18px;font-family:'Unbounded','Helvetica Neue',Helvetica,Arial,sans-serif;font-size:38px;line-height:1.08;letter-spacing:-.025em;font-weight:700;color:#ffffff">[Заглавие – до 60 знака]</h1>
+    <p style="margin:0 0 14px;font-family:'Onest','Helvetica Neue',Helvetica,Arial,sans-serif;font-size:16px;line-height:1.65;color:#d9d4cc">[2–3 изречения: какво ново има, коя е промоцията и до кога важи.]</p>
+    <div style="padding-top:10px"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="#ff5a1f" style="border-radius:999px;background:#ff5a1f;background-image:linear-gradient(135deg,#ff3d1f 0%,#ff5a1f 45%,#ff8a3d 100%);box-shadow:0 10px 24px -10px rgba(255,90,31,.7)">
+<a href="https://gdmobil.bg/c/phones/" style="display:inline-block;padding:15px 30px;font-family:'Onest','Helvetica Neue',Helvetica,Arial,sans-serif;font-size:15px;font-weight:700;color:#ffffff;text-decoration:none;border-radius:999px">[Текст на бутона]&nbsp;&nbsp;→</a></td></tr></table></div>
+  </td></tr>
+  <tr><td style="height:5px;line-height:5px;font-size:0;background:#ff5a1f;background-image:linear-gradient(90deg,#ff3d1f,#ff5a1f,#ff8a3d,#ffc27a)">&nbsp;</td></tr>
 
-  <tr><td style="padding:0 6px 10px;font-size:12px;color:#777;text-align:right">Не се вижда добре? <a href="{{ mirror }}" style="color:#777">Отвори в браузъра</a></td></tr>
+  <!-- продукти -->
+  <tr><td class="card px" bgcolor="#ffffff" style="background:#ffffff;padding:38px 40px 26px">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 20px"><tr>
+      <td valign="bottom"><p class="mu" style="margin:0 0 6px;font-family:'Onest','Helvetica Neue',Helvetica,Arial,sans-serif;font-size:11.5px;letter-spacing:.12em;text-transform:uppercase;color:#ff5a1f;font-weight:700">Подбрано от магазина</p>
+        <h2 class="tx" style="margin:0;font-family:'Unbounded','Helvetica Neue',Helvetica,Arial,sans-serif;font-size:23px;line-height:1.2;letter-spacing:-.015em;font-weight:700;color:#111113">[Заглавие на подборката]</h2></td>
+      <td valign="bottom" align="right" class="hide-m"><span class="mu" style="font-family:'Unbounded','Helvetica Neue',Helvetica,Arial,sans-serif;font-size:34px;font-weight:700;color:#e9e5de">03</span></td>
+    </tr></table>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="ln" style="border:1px solid #e9e5de;border-radius:24px;margin:0 0 14px"><tr>
+    <td class="stack stack-pad" width="48%" valign="middle" style="padding:14px"><a href="https://gdmobil.bg/p/[адрес-на-продукта]/" style="text-decoration:none;display:block"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" valign="middle" class="soft" height="230" style="height:230px;background:#f6f4f0;background-image:radial-gradient(circle at 50% 35%,#ffffff 0%,#f6f4f0 70%);border-radius:20px;padding:14px"><img src="https://gdmobil.bg/assets/img/products/[снимка].png" alt="[Име на модел 1]" height="202" style="display:block;height:202px;width:auto;max-width:100%;margin:0 auto;border:0"></td></tr></table></a></td>
+    <td class="stack" width="52%" valign="middle" style="padding:18px 22px 18px 8px"><span style="display:inline-block;padding:5px 10px;border-radius:999px;background:#111113;font-family:'Onest','Helvetica Neue',Helvetica,Arial,sans-serif;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#ffffff">Избрано</span>
+      <p class="tx" style="margin:12px 0 10px;font-family:'Unbounded','Helvetica Neue',Helvetica,Arial,sans-serif;font-size:20px;line-height:1.25;font-weight:700;color:#111113">[Име на модел 1]</p>
+      <p style="margin:0 0 18px;line-height:1.2"><span style="font-family:'Unbounded','Helvetica Neue',Helvetica,Arial,sans-serif;font-size:26px;font-weight:700;color:#111113" class="tx">[цена] €</span></p>
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="#111113" style="border-radius:999px;background:#111113;box-shadow:0 10px 24px -10px rgba(255,90,31,.7)">
+<a href="https://gdmobil.bg/p/[адрес-на-продукта]/" style="display:inline-block;padding:15px 30px;font-family:'Onest','Helvetica Neue',Helvetica,Arial,sans-serif;font-size:15px;font-weight:700;color:#ffffff;text-decoration:none;border-radius:999px">Виж модела&nbsp;&nbsp;→</a></td></tr></table></td></tr></table><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td class="stack stack-pad" width="50%" valign="top" style="padding:0 7px 0 0px">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="ln" style="border:1px solid #e9e5de;border-radius:24px"><tr><td style="padding:12px"><a href="https://gdmobil.bg/p/[адрес-на-продукта]/" style="text-decoration:none;display:block"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" valign="middle" class="soft" height="170" style="height:170px;background:#f6f4f0;background-image:radial-gradient(circle at 50% 35%,#ffffff 0%,#f6f4f0 70%);border-radius:20px;padding:14px"><img src="https://gdmobil.bg/assets/img/products/[снимка].png" alt="[Име на модел 2]" height="142" style="display:block;height:142px;width:auto;max-width:100%;margin:0 auto;border:0"></td></tr></table></a></td></tr>
+    <tr><td style="padding:4px 18px 20px"><span style="display:inline-block;padding:5px 10px;border-radius:999px;background:#111113;font-family:'Onest','Helvetica Neue',Helvetica,Arial,sans-serif;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#ffffff">Избрано</span>
+      <p class="tx" style="margin:10px 0 8px;font-family:'Onest','Helvetica Neue',Helvetica,Arial,sans-serif;font-size:15.5px;line-height:1.3;font-weight:700;color:#111113"><a href="https://gdmobil.bg/p/[адрес-на-продукта]/" style="color:#111113;text-decoration:none" class="tx">[Име на модел 2]</a></p>
+      <p style="margin:0 0 12px;line-height:1.2"><span style="font-family:'Unbounded','Helvetica Neue',Helvetica,Arial,sans-serif;font-size:19px;font-weight:700;color:#111113" class="tx">[цена] €</span></p>
+      <a href="https://gdmobil.bg/p/[адрес-на-продукта]/" style="font-family:'Onest','Helvetica Neue',Helvetica,Arial,sans-serif;font-size:13.5px;font-weight:700;color:#ff5a1f;text-decoration:none">Виж модела →</a></td></tr></table></td><td class="stack stack-pad" width="50%" valign="top" style="padding:0 0px 0 7px">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="ln" style="border:1px solid #e9e5de;border-radius:24px"><tr><td style="padding:12px"><a href="https://gdmobil.bg/p/[адрес-на-продукта]/" style="text-decoration:none;display:block"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" valign="middle" class="soft" height="170" style="height:170px;background:#f6f4f0;background-image:radial-gradient(circle at 50% 35%,#ffffff 0%,#f6f4f0 70%);border-radius:20px;padding:14px"><img src="https://gdmobil.bg/assets/img/products/[снимка].png" alt="[Име на модел 3]" height="142" style="display:block;height:142px;width:auto;max-width:100%;margin:0 auto;border:0"></td></tr></table></a></td></tr>
+    <tr><td style="padding:4px 18px 20px"><span style="display:inline-block;padding:5px 10px;border-radius:999px;background:#111113;font-family:'Onest','Helvetica Neue',Helvetica,Arial,sans-serif;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#ffffff">Избрано</span>
+      <p class="tx" style="margin:10px 0 8px;font-family:'Onest','Helvetica Neue',Helvetica,Arial,sans-serif;font-size:15.5px;line-height:1.3;font-weight:700;color:#111113"><a href="https://gdmobil.bg/p/[адрес-на-продукта]/" style="color:#111113;text-decoration:none" class="tx">[Име на модел 3]</a></p>
+      <p style="margin:0 0 12px;line-height:1.2"><span style="font-family:'Unbounded','Helvetica Neue',Helvetica,Arial,sans-serif;font-size:19px;font-weight:700;color:#111113" class="tx">[цена] €</span></p>
+      <a href="https://gdmobil.bg/p/[адрес-на-продукта]/" style="font-family:'Onest','Helvetica Neue',Helvetica,Arial,sans-serif;font-size:13.5px;font-weight:700;color:#ff5a1f;text-decoration:none">Виж модела →</a></td></tr></table></td></tr></table>
+    <p class="mu" style="margin:16px 0 0;font-family:'Onest','Helvetica Neue',Helvetica,Arial,sans-serif;font-size:12px;line-height:1.5;color:#76726b">Цените са към датата на писмото и може да се променят – актуалната цена и наличността са в сайта.</p>
+  </td></tr>
 
-  <tr><td style="background:#ffffff;border-radius:20px;overflow:hidden">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+  <!-- сервиз -->
+  <tr><td class="card px" bgcolor="#ffffff" style="background:#ffffff;padding:10px 40px 14px">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#111113" style="background:#111113;background-image:radial-gradient(90% 140% at 100% 100%,rgba(255,90,31,.45) 0%,rgba(255,90,31,0) 60%);border-radius:24px"><tr><td style="padding:28px 28px 30px">
+      <p style="margin:0 0 8px;font-family:'Onest','Helvetica Neue',Helvetica,Arial,sans-serif;font-size:11.5px;letter-spacing:.12em;text-transform:uppercase;color:#ffb48f;font-weight:700">Сервиз GDMobil</p>
+      <p style="margin:0 0 10px;font-family:'Unbounded','Helvetica Neue',Helvetica,Arial,sans-serif;font-size:21px;line-height:1.25;font-weight:700;color:#ffffff">Счупен екран или слаба батерия?</p>
+      <p style="margin:0 0 18px;font-family:'Onest','Helvetica Neue',Helvetica,Arial,sans-serif;font-size:14.5px;line-height:1.6;color:#cfcac2">Казваме цената преди ремонта и ремонтираме само след твоето потвърждение. Ремонт на място в Гоце Делчев или по куриер от цяла България.</p>
+      <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 20px"><tr><td style="padding:0 6px 6px 0"><span style="display:inline-block;padding:6px 12px;border-radius:999px;border:1px solid rgba(255,255,255,.18);font-family:'Onest','Helvetica Neue',Helvetica,Arial,sans-serif;font-size:12.5px;color:#f1efeb;white-space:nowrap">Дисплей</span></td><td style="padding:0 6px 6px 0"><span style="display:inline-block;padding:6px 12px;border-radius:999px;border:1px solid rgba(255,255,255,.18);font-family:'Onest','Helvetica Neue',Helvetica,Arial,sans-serif;font-size:12.5px;color:#f1efeb;white-space:nowrap">Батерия</span></td><td style="padding:0 6px 6px 0"><span style="display:inline-block;padding:6px 12px;border-radius:999px;border:1px solid rgba(255,255,255,.18);font-family:'Onest','Helvetica Neue',Helvetica,Arial,sans-serif;font-size:12.5px;color:#f1efeb;white-space:nowrap">Букса</span></td><td style="padding:0 6px 6px 0"><span style="display:inline-block;padding:6px 12px;border-radius:999px;border:1px solid rgba(255,255,255,.18);font-family:'Onest','Helvetica Neue',Helvetica,Arial,sans-serif;font-size:12.5px;color:#f1efeb;white-space:nowrap">Заден капак</span></td></tr></table>
+      <a href="https://gdmobil.bg/service/" style="font-family:'Onest','Helvetica Neue',Helvetica,Arial,sans-serif;font-size:14.5px;font-weight:700;color:#ffffff;text-decoration:none;border-bottom:2px solid #ff5a1f;padding-bottom:2px">Цени по модел и записване на час →</a>
+    </td></tr></table>
+  </td></tr>
 
-    <!-- горна лента -->
-    <tr><td class="pad" style="background:#0f0f10;padding:18px 28px">
-      <a href="https://gdmobil.bg/" style="color:#ffffff;font-size:22px;font-weight:bold;text-decoration:none">GD<span style="color:#ff5a1f">Mobil</span></a>
-      <span style="color:#9a9a9a;font-size:12px;padding-left:8px">магазин и сервиз · Гоце Делчев</span>
-    </td></tr>
-
-    <!-- основно съобщение -->
-    <tr><td class="pad" style="padding:30px 28px 10px">
-      <p style="margin:0 0 8px;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#ff5a1f;font-weight:bold">[Надзаглавие – напр. „Новини за декември“]</p>
-      <h1 class="h1" style="margin:0 0 12px;font-size:28px;line-height:1.2">[Заглавие – напр. „Подаръци за празниците“]</h1>
-      <p style="margin:0 0 18px;font-size:15px;line-height:1.6;color:#3a3a3a">[2–3 изречения: какво ново има, коя е промоцията и до кога важи.]</p>
-      <a href="https://gdmobil.bg/c/phones/" style="display:inline-block;background:#ff5a1f;color:#ffffff;text-decoration:none;font-weight:bold;padding:13px 24px;border-radius:999px">[Текст на бутона – напр. „Виж телефоните“]</a>
-    </td></tr>
-
-    <!-- три продукта: смени адреса, снимката, името и цената -->
-    <tr><td class="pad" style="padding:26px 28px 6px">
-      <h2 style="margin:0 0 14px;font-size:18px">[Заглавие на подборката – напр. „Избрано за теб“]</h2>
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
-        <td class="col" width="33%" valign="top" style="padding:0 6px 0 0">
-          <a href="https://gdmobil.bg/p/[адрес-на-продукта]/" style="text-decoration:none;color:#141414">
-            <div style="background:#f3f1ec;border-radius:14px;padding:12px;text-align:center"><img src="https://gdmobil.bg/assets/img/products/[снимка].webp" alt="[Име на модела]" width="150" style="width:100%;max-width:150px;height:auto;border:0"></div>
-            <p style="margin:10px 0 2px;font-size:14px;font-weight:bold;line-height:1.3">[Име на модела]</p>
-            <p style="margin:0;font-size:14px;color:#ff5a1f;font-weight:bold">[цена] €</p>
-          </a>
-        </td>
-        <td class="col" width="33%" valign="top" style="padding:0 3px">
-          <a href="https://gdmobil.bg/p/[адрес-на-продукта]/" style="text-decoration:none;color:#141414">
-            <div style="background:#f3f1ec;border-radius:14px;padding:12px;text-align:center"><img src="https://gdmobil.bg/assets/img/products/[снимка].webp" alt="[Име на модела]" width="150" style="width:100%;max-width:150px;height:auto;border:0"></div>
-            <p style="margin:10px 0 2px;font-size:14px;font-weight:bold;line-height:1.3">[Име на модела]</p>
-            <p style="margin:0;font-size:14px;color:#ff5a1f;font-weight:bold">[цена] €</p>
-          </a>
-        </td>
-        <td class="col" width="33%" valign="top" style="padding:0 0 0 6px">
-          <a href="https://gdmobil.bg/p/[адрес-на-продукта]/" style="text-decoration:none;color:#141414">
-            <div style="background:#f3f1ec;border-radius:14px;padding:12px;text-align:center"><img src="https://gdmobil.bg/assets/img/products/[снимка].webp" alt="[Име на модела]" width="150" style="width:100%;max-width:150px;height:auto;border:0"></div>
-            <p style="margin:10px 0 2px;font-size:14px;font-weight:bold;line-height:1.3">[Име на модела]</p>
-            <p style="margin:0;font-size:14px;color:#ff5a1f;font-weight:bold">[цена] €</p>
-          </a>
-        </td>
-      </tr></table>
-    </td></tr>
-
-    <!-- сервиз -->
-    <tr><td class="pad" style="padding:22px 28px 8px">
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#fff1ea;border-radius:16px"><tr><td style="padding:18px 20px">
-        <p style="margin:0 0 6px;font-size:16px;font-weight:bold">Сервиз на място</p>
-        <p style="margin:0 0 10px;font-size:14px;line-height:1.55;color:#3a3a3a">Дисплей, батерия, букса за зареждане и още. Казваме цената преди ремонта и ремонтираме само след твоето потвърждение.</p>
-        <a href="https://gdmobil.bg/service/" style="color:#ff5a1f;font-weight:bold;font-size:14px;text-decoration:none">Цени и записване на час →</a>
-      </td></tr></table>
-    </td></tr>
-
-    <!-- контакти -->
-    <tr><td class="pad" style="padding:20px 28px 26px;font-size:14px;line-height:1.6;color:#3a3a3a">
-      Магазинът е на <b>ул. „Солун“ 21, Гоце Делчев</b> · <a href="tel:0893933338" style="color:#141414">0893 933 338</a><br>
-      Пон.–пет. 09:30–18:00 · събота 10:00–14:00 · Поръчки онлайн на <a href="https://gdmobil.bg/" style="color:#141414">gdmobil.bg</a>
-    </td></tr>
-
-  </table>
+  <!-- магазинът -->
+  <tr><td class="card px" bgcolor="#ffffff" style="background:#ffffff;padding:14px 40px 36px;border-radius:0 0 30px 30px">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="soft" style="background:#f6f4f0;border-radius:24px"><tr>
+      <td class="stack" valign="top" style="padding:24px 26px">
+        <p class="mu" style="margin:0 0 6px;font-family:'Onest','Helvetica Neue',Helvetica,Arial,sans-serif;font-size:11.5px;letter-spacing:.12em;text-transform:uppercase;color:#76726b;font-weight:700">Ела в магазина</p>
+        <p class="tx" style="margin:0 0 6px;font-family:'Unbounded','Helvetica Neue',Helvetica,Arial,sans-serif;font-size:17px;font-weight:700;color:#111113">ул. „Солун“ 21, Гоце Делчев</p>
+        <p class="mu" style="margin:0;font-family:'Onest','Helvetica Neue',Helvetica,Arial,sans-serif;font-size:13.5px;line-height:1.6;color:#76726b">Пон. – Пет. 09:30 – 18:00 · Събота 10:00 – 14:00<br><a href="tel:0893933338" style="color:#111113;font-weight:700;text-decoration:none" class="tx">0893 933 338</a></p>
+      </td>
+      <td class="stack" valign="middle" align="right" style="padding:0 26px 24px 0"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="#111113" style="border-radius:999px;background:#111113;box-shadow:0 10px 24px -10px rgba(255,90,31,.7)">
+<a href="https://www.google.com/maps/search/?api=1&amp;query=GDMobil%20%D1%83%D0%BB.%20%E2%80%9E%D0%A1%D0%BE%D0%BB%D1%83%D0%BD%E2%80%9C%2021%2C%20%D0%93%D0%BE%D1%86%D0%B5%20%D0%94%D0%B5%D0%BB%D1%87%D0%B5%D0%B2" style="display:inline-block;padding:15px 30px;font-family:'Onest','Helvetica Neue',Helvetica,Arial,sans-serif;font-size:15px;font-weight:700;color:#ffffff;text-decoration:none;border-radius:999px">Упътване&nbsp;&nbsp;→</a></td></tr></table></td>
+    </tr></table>
   </td></tr>
 
   <!-- долна част (задължителна) -->
-  <tr><td style="padding:16px 10px;font-size:12px;line-height:1.6;color:#777;text-align:center">
+  <tr><td align="center" class="mu" style="padding:26px 16px 0;font-family:'Onest','Helvetica Neue',Helvetica,Arial,sans-serif;font-size:12px;line-height:1.7;color:#76726b">
+    <img src="https://gdmobil.bg/assets/img/email/logo-dark.png" width="96" alt="GDMobil" class="lg-dark" style="display:block;width:96px;height:auto;margin:0 auto 12px;border:0">
     Получаваш това писмо, защото си се абонирал/а за бюлетина на GDMobil.<br>
-    ИН-ТЕЛ ЕООД · ул. „Солун“ 21, 2900 Гоце Делчев · <a href="mailto:office@gdmobil.bg" style="color:#777">office@gdmobil.bg</a><br>
-    <a href="{{ unsubscribe }}" style="color:#777">Отписване от бюлетина</a>
+    ИН-ТЕЛ ЕООД · ул. „Солун“ 21, Гоце Делчев · <a href="mailto:office@gdmobil.bg" style="color:#76726b">office@gdmobil.bg</a><br>
+    <a href="{{ unsubscribe }}" style="color:#76726b;font-weight:700">Отписване от бюлетина</a> · <a href="https://gdmobil.bg/" style="color:#76726b">gdmobil.bg</a>
   </td></tr>
-
-</table>
-</td></tr>
-</table>
-</body>
-</html>
+</table></td></tr></table></body></html>

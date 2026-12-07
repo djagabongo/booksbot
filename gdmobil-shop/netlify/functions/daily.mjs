@@ -34,7 +34,7 @@ export async function runDaily() {
       const ok = await sendMail({
         to: x.email, replyTo: S.email, subject: "Поръчката ти в GDMobil не е завършена",
         html: layout(S, {
-          title: "Забрави ли нещо?", intro: "Започна поръчка в GDMobil, но не я изпрати. Продуктите са по-долу – цените и наличността се потвърждават от магазина при поръчка. Ако имаш въпрос, обади се или отговори на това писмо.",
+          title: "Забрави ли нещо?", kicker: "Твоята количка", intro: "Започна поръчка в GDMobil, но не я изпрати. Продуктите са по-долу – цените и наличността се потвърждават от магазина при поръчка. Ако имаш въпрос, обади се или отговори на това писмо.",
           body: itemsTable(x.items, total) + `<p style="font-size:13.5px;margin:0 0 6px">${x.items.filter((i) => i.slug).slice(0, 5).map((i) => `<a href="${site}/p/${i.slug}/" style="color:#ff5a1f">${String(i.name).replace(/[&<>"]/g, "")}</a>`).join(" · ")}</p>`,
           button: { text: "Към количката", url: `${site}/#cart` },
           footer: `Получаваш това писмо еднократно, защото го поиска при поръчката. Имейлът ти е изтрит от този списък. <a href="${site}/unsubscribe/?email=${encodeURIComponent(x.email)}" style="color:#777">Отписване от всички известия</a>`,
@@ -56,7 +56,7 @@ export async function runDaily() {
       to: { email: o.customer.email, name: o.customer.name }, replyTo: S.email,
       subject: `Напомняне: утре в ${o.appointment.slice(11)} ч. в сервиза на GDMobil`,
       html: layout(S, {
-        title: "Очакваме те утре", intro: `Напомняме за часа ти в сервиза. Ако не можеш да дойдеш, обади се на ${S.phone}, за да го преместим.`,
+        title: "Очакваме те утре", kicker: `Сервиз · утре в ${o.appointment.slice(11)} ч.`, intro: `Напомняме за часа ти в сервиза. Ако не можеш да дойдеш, обади се на ${S.phone}, за да го преместим.`,
         body: rows([["Час", when(o.appointment)], ["Устройство", o.device], ["Адрес", S.address], ["Номер", o.ref]]),
         button: { text: "Упътване", url: "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent("GDMobil " + S.address) },
       }),
@@ -87,8 +87,11 @@ export async function runDaily() {
       const ok = await sendMail({
         to: w.email, replyTo: S.email, subject: `Намаление: ${w.name} – вече ${eur(price)}`,
         html: layout(S, {
-          title: "Цената падна!", intro: `Продуктът, който следиш, вече е по-евтин.`,
-          body: rows([["Продукт", w.name], w.variant && ["Вариант", w.variant], ["Беше", eur(w.price)], ["Сега", eur(price)]]),
+          title: "Цената падна!", kicker: "Известие за цена", intro: `Продуктът, който следиш, вече е по-евтин.`,
+          body: `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#111113" style="background:#111113;background-image:radial-gradient(90% 140% at 100% 0%,rgba(255,90,31,.5) 0%,rgba(255,90,31,0) 60%);border-radius:20px;margin:0 0 16px"><tr>
+<td style="padding:22px 24px;font-family:'Onest',Helvetica,Arial,sans-serif"><div style="font-size:11.5px;letter-spacing:.1em;text-transform:uppercase;color:#ffb48f;font-weight:700">Сега</div><div style="font-family:'Unbounded',Helvetica,Arial,sans-serif;font-size:32px;font-weight:700;color:#ffffff;line-height:1.15">${eur(price)}</div><div style="font-size:14px;color:#a29e97;text-decoration:line-through">${eur(w.price)}</div></td>
+<td align="right" valign="middle" style="padding:22px 24px"><span style="display:inline-block;padding:8px 14px;border-radius:999px;background:#ff5a1f;background-image:linear-gradient(135deg,#ff3d1f,#ff8a3d);font-family:'Onest',Helvetica,Arial,sans-serif;font-size:15px;font-weight:700;color:#ffffff">−${Math.round((1 - price / w.price) * 100)}%</span></td></tr></table>`
+            + rows([["Продукт", w.name], w.variant && ["Вариант", w.variant]]),
           button: { text: "Виж продукта", url: `${site}/p/${w.slug}/${w.id ? "?v=" + w.id : ""}` },
           footer: `Получаваш това писмо, защото поиска известие при намаление. Имейлът ти вече е изтрит от списъка. <a href="${site}/unsubscribe/?email=${encodeURIComponent(w.email)}" style="color:#777">Отписване от всички известия</a>`,
         }),
@@ -152,7 +155,7 @@ export async function repairFollowups(store, S, now = Date.now()) {
       to: { email, name: o.customer.name }, replyTo: S.email,
       subject: "Как е устройството след ремонта?",
       html: layout(S, {
-        title: `${first ? first + ", в" : "В"}сичко наред ли е?`,
+        title: `${first ? first + ", в" : "В"}сичко наред ли е?`, kicker: `След ремонта · ${o.ref}`,
         intro: `Преди около седмица завършихме ремонта${o.device ? " на " + String(o.device).replace(/[&<>"]/g, "") : ""} (заявка ${o.ref}). Надяваме се всичко да работи както трябва. Ако забележиш проблем, отговори на това писмо или се обади на ${S.phone} – ще го прегледаме.`
           + (review ? " Ако си доволен, ще се радваме на кратък отзив в Google – помага на други хора да ни намерят." : ""),
         button: review ? { text: "Остави отзив в Google", url: review } : null,

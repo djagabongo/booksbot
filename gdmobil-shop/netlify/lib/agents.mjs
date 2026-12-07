@@ -9,7 +9,7 @@ import { getStore } from "@netlify/blobs";
 import { randomBytes } from "node:crypto";
 import { tg, tgChat, tgFile } from "./telegram.mjs";
 import { pickOf, renderNewsletter, newsKeyboard } from "./newsletter.mjs";
-import { newsListId } from "./mail.mjs";
+import { newsListId, storeInfo } from "./mail.mjs";
 import {
   sofiaDay, eur, pendingReport, appointmentsReport, staleRepairs, loadBase, loadOverrides, findProducts, gkey, productOf,
   variantState, variantLabel, watchingReport,
@@ -513,7 +513,7 @@ ${draft.intro}
 
 ${list ? "Прегледай файла или си изпрати тестово писмо, после „Изпрати на абонатите“." : "⚠️ Липсва BREVO_LIST_ID в Netlify – без него бюлетинът не може да тръгне към абонатите (тестовото писмо работи)."}`;
   await sendLong(summary);
-  const html = renderNewsletter(draft, site).replace(/\{\{\s*mirror\s*\}\}/g, site + "/").replace(/\{\{\s*unsubscribe\s*\}\}/g, site + "/unsubscribe/");
+  const html = renderNewsletter(draft, site, await storeInfo()).replace(/\{\{\s*mirror\s*\}\}/g, site + "/").replace(/\{\{\s*unsubscribe\s*\}\}/g, site + "/unsubscribe/");
   const ok = await tgFile(new TextEncoder().encode(html), `byuletin-${id}.html`, "Отвори файла, за да видиш писмото.", newsKeyboard(id), tgChat(), "text/html");
   if (!ok) await sendLong("Избери:", newsKeyboard(id));
 }

@@ -1,6 +1,6 @@
 // GDMobil – месечен бюлетин: AI агентът пише текста и избира 3 продукта, кодът взима цените и снимките от каталога,
 // собственикът преглежда в Telegram (тестово писмо до себе си) и одобрява. Изпраща се като кампания в Brevo към списъка BREVO_LIST_ID.
-import { newsListId, sendMail, mailEnabled } from "./mail.mjs";
+import { newsListId, sendMail, mailEnabled, storeInfo, emailHead, emailButton, C, FONT, DISPLAY } from "./mail.mjs";
 import { gkey, productOf, variantState } from "./shopbot.mjs";
 
 const API = (process.env.BREVO_API_URL || "https://api.brevo.com/v3/smtp/email").replace(/\/smtp\/email$/, "");
@@ -30,52 +30,93 @@ export function pickOf(base, o, key, site) {
   };
 }
 
-/** HTML на писмото (по шаблона email/bulletin.html). {{ mirror }} и {{ unsubscribe }} ги попълва Brevo. */
-export function renderNewsletter(d, site) {
-  const btn = (text, url) => `<a href="${esc(url)}" style="display:inline-block;background:#ff5a1f;color:#ffffff;text-decoration:none;font-weight:bold;padding:13px 24px;border-radius:999px">${esc(text)}</a>`;
-  const col = (p, i, n) => `<td class="col" width="${Math.floor(100 / n)}%" valign="top" style="padding:0 ${i === n - 1 ? 0 : 6}px 0 ${i === 0 ? 0 : 6}px">
-          <a href="${esc(p.url)}" style="text-decoration:none;color:#141414">
-            <div style="background:#f3f1ec;border-radius:14px;padding:12px;text-align:center">${p.img ? `<img src="${esc(p.img)}" alt="${esc(p.name)}" width="150" style="width:100%;max-width:150px;height:auto;border:0">` : ""}</div>
-            <p style="margin:10px 0 2px;font-size:14px;font-weight:bold;line-height:1.3">${esc(p.name)}</p>
-            <p style="margin:0;font-size:14px;color:#ff5a1f;font-weight:bold">${p.from ? "от " : ""}${esc(money(p.price))}${p.old ? ` <span style="color:#999;font-weight:normal;text-decoration:line-through">${esc(money(p.old))}</span>` : ""}</p>
-          </a>
-        </td>`;
-  const para = (t) => String(t || "").split(/\n{2,}/).map((x) => x.trim()).filter(Boolean)
-    .map((x) => `<p style="margin:0 0 14px;font-size:15px;line-height:1.6;color:#3a3a3a">${esc(x).replace(/\n/g, "<br>")}</p>`).join("");
+/** HTML на писмото. {{ mirror }} и {{ unsubscribe }} ги попълва Brevo. S – данните на магазина (адрес, телефон, работно време). */
+export function renderNewsletter(d, site, S = {}) {
+  const addr = S.address || "ул. „Солун“ 21, Гоце Делчев", phone = S.phone || "0893 933 338", email = S.email || "office@gdmobil.bg";
+  const hours = (S.hours || [["Пон. – Пет.", "09:30 – 18:00"], ["Събота", "10:00 – 14:00"]]).filter(([, h]) => !/почив/i.test(h)).map(([a, h]) => `${a} ${h}`).join(" · ");
+  const maps = "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent("GDMobil " + addr);
   const picks = d.picks || [];
-  return `<!doctype html>
-<html lang="bg"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(d.subject)}</title>
-<style>@media (max-width:600px){.col{display:block!important;width:100%!important;padding:0 0 16px!important}.pad{padding-left:18px!important;padding-right:18px!important}.h1{font-size:24px!important}}</style></head>
-<body style="margin:0;background:#f3f1ec;font-family:Arial,Helvetica,sans-serif;color:#141414">
-<div style="display:none;max-height:0;overflow:hidden">${esc(d.preheader)}</div>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3f1ec;padding:20px 10px"><tr><td align="center">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px">
-  <tr><td style="padding:0 6px 10px;font-size:12px;color:#777;text-align:right">Не се вижда добре? <a href="{{ mirror }}" style="color:#777">Отвори в браузъра</a></td></tr>
-  <tr><td style="background:#ffffff;border-radius:20px;overflow:hidden"><table role="presentation" width="100%" cellpadding="0" cellspacing="0">
-    <tr><td class="pad" style="background:#0f0f10;padding:18px 28px"><a href="${site}/" style="color:#ffffff;font-size:22px;font-weight:bold;text-decoration:none">GD<span style="color:#ff5a1f">Mobil</span></a><span style="color:#9a9a9a;font-size:12px;padding-left:8px">магазин и сервиз · Гоце Делчев</span></td></tr>
-    <tr><td class="pad" style="padding:30px 28px 10px">
-      ${d.eyebrow ? `<p style="margin:0 0 8px;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#ff5a1f;font-weight:bold">${esc(d.eyebrow)}</p>` : ""}
-      <h1 class="h1" style="margin:0 0 12px;font-size:28px;line-height:1.2">${esc(d.title)}</h1>
-      ${para(d.intro)}
-      ${d.button?.text ? btn(d.button.text, d.button.url) : ""}
-    </td></tr>
-    ${picks.length ? `<tr><td class="pad" style="padding:26px 28px 6px"><h2 style="margin:0 0 14px;font-size:18px">${esc(d.picks_title || "Избрано за теб")}</h2>
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>${picks.map((p, i) => col(p, i, picks.length)).join("")}</tr></table>
-      <p style="margin:10px 0 0;font-size:12px;color:#777">Цените са към датата на писмото и може да се променят. Актуалната цена е в сайта.</p></td></tr>` : ""}
-    <tr><td class="pad" style="padding:22px 28px 8px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#fff1ea;border-radius:16px"><tr><td style="padding:18px 20px">
-      <p style="margin:0 0 6px;font-size:16px;font-weight:bold">Сервиз на място</p>
-      <p style="margin:0 0 10px;font-size:14px;line-height:1.55;color:#3a3a3a">${esc(d.service || "Дисплей, батерия, букса за зареждане и още. Казваме цената преди ремонта и ремонтираме само след твоето потвърждение.")}</p>
-      <a href="${site}/service/" style="color:#ff5a1f;font-weight:bold;font-size:14px;text-decoration:none">Цени и записване на час →</a>
-    </td></tr></table></td></tr>
-    <tr><td class="pad" style="padding:20px 28px 26px;font-size:14px;line-height:1.6;color:#3a3a3a">
-      Магазинът е на <b>ул. „Солун“ 21, Гоце Делчев</b> · <a href="tel:0893933338" style="color:#141414">0893 933 338</a><br>
-      Поръчки онлайн на <a href="${site}/" style="color:#141414">gdmobil.bg</a>
-    </td></tr>
-  </table></td></tr>
-  <tr><td style="padding:16px 10px;font-size:12px;line-height:1.6;color:#777;text-align:center">
+  const priceH = (p, size) => `<span style="font-family:${DISPLAY};font-size:${size}px;font-weight:700;color:${C.ink}" class="tx">${p.from ? `<span style="font-family:${FONT};font-size:${Math.round(size * .55)}px;font-weight:500;color:${C.mute}" class="mu">от </span>` : ""}${esc(money(p.price))}</span>${p.old ? `<br><span class="mu" style="font-family:${FONT};font-size:13px;color:${C.mute};text-decoration:line-through">${esc(money(p.old))}</span>` : ""}`;
+  const badge = (p) => {
+    const t = p.old ? `−${Math.round((1 - p.price / p.old) * 100)}%` : "Избрано";
+    return `<span style="display:inline-block;padding:5px 10px;border-radius:999px;background:${p.old ? C.ember : C.ink};${p.old ? `background-image:linear-gradient(135deg,#ff3d1f,${C.ember2});` : ""}font-family:${FONT};font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#ffffff">${t}</span>`;
+  };
+  const imgBox = (p, h) => `<a href="${esc(p.url)}" style="text-decoration:none;display:block"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" valign="middle" class="soft" height="${h}" style="height:${h}px;background:${C.soft};background-image:radial-gradient(circle at 50% 35%,#ffffff 0%,${C.soft} 70%);border-radius:20px;padding:14px">${p.img ? `<img src="${esc(p.img)}" alt="${esc(p.name)}" height="${h - 28}" style="display:block;height:${h - 28}px;width:auto;max-width:100%;margin:0 auto;border:0">` : `<span style="font-family:${DISPLAY};font-size:30px;color:#d6d1c8">GD</span>`}</td></tr></table></a>`;
+  // първият продукт – голяма карта, другите два – един до друг
+  const [f, ...rest] = picks;
+  const featured = f ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="ln" style="border:1px solid ${C.line};border-radius:24px;margin:0 0 14px"><tr>
+    <td class="stack stack-pad" width="48%" valign="middle" style="padding:14px">${imgBox(f, 230)}</td>
+    <td class="stack" width="52%" valign="middle" style="padding:18px 22px 18px 8px">${badge(f)}
+      <p class="tx" style="margin:12px 0 10px;font-family:${DISPLAY};font-size:20px;line-height:1.25;font-weight:700;color:${C.ink}">${esc(f.name)}</p>
+      <p style="margin:0 0 18px;line-height:1.2">${priceH(f, 26)}</p>
+      ${emailButton("Виж модела", f.url, { dark: true })}</td></tr></table>` : "";
+  const small = rest.length ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>${rest.map((p, i) => `<td class="stack stack-pad" width="50%" valign="top" style="padding:0 ${i ? 0 : 7}px 0 ${i ? 7 : 0}px">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="ln" style="border:1px solid ${C.line};border-radius:24px"><tr><td style="padding:12px">${imgBox(p, 170)}</td></tr>
+    <tr><td style="padding:4px 18px 20px">${badge(p)}
+      <p class="tx" style="margin:10px 0 8px;font-family:${FONT};font-size:15.5px;line-height:1.3;font-weight:700;color:${C.ink}"><a href="${esc(p.url)}" style="color:${C.ink};text-decoration:none" class="tx">${esc(p.name)}</a></p>
+      <p style="margin:0 0 12px;line-height:1.2">${priceH(p, 19)}</p>
+      <a href="${esc(p.url)}" style="font-family:${FONT};font-size:13.5px;font-weight:700;color:${C.ember};text-decoration:none">Виж модела →</a></td></tr></table></td>`).join("")}</tr></table>` : "";
+  const para = (t) => String(t || "").split(/\n{2,}/).map((x) => x.trim()).filter(Boolean)
+    .map((x) => `<p style="margin:0 0 14px;font-family:${FONT};font-size:16px;line-height:1.65;color:#d9d4cc">${esc(x).replace(/\n/g, "<br>")}</p>`).join("");
+  return `${emailHead(d.subject)}
+<body class="bg" style="margin:0;padding:0;background:${C.paper}">
+<div style="display:none;max-height:0;overflow:hidden;mso-hide:all">${esc(d.preheader)}${"&#847;&zwnj;&nbsp;".repeat(60)}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="bg" style="background:${C.paper}"><tr><td align="center" style="padding:18px 12px 34px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:620px">
+  <tr><td class="mu" style="padding:0 8px 12px;font-family:${FONT};font-size:12px;color:${C.mute};text-align:right">Не се вижда добре? <a href="{{ mirror }}" style="color:${C.mute}">Отвори в браузъра</a></td></tr>
+
+  <!-- корица -->
+  <tr><td bgcolor="${C.ink}" class="px" style="background:${C.ink};background-image:radial-gradient(110% 120% at 100% 0%,rgba(255,90,31,.65) 0%,rgba(255,90,31,0) 50%),radial-gradient(80% 90% at 0% 100%,rgba(255,138,61,.22) 0%,rgba(255,138,61,0) 60%);border-radius:30px 30px 0 0;padding:28px 40px 44px">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+      <td valign="middle"><a href="${site}/" style="text-decoration:none"><img src="${site}/assets/img/email/logo-light.png" width="140" height="33" alt="GDMobil" style="display:block;width:140px;height:auto;border:0;color:#ffffff;font:700 20px ${FONT}"></a></td>
+      ${d.eyebrow ? `<td valign="middle" align="right"><span style="display:inline-block;padding:7px 13px;border-radius:999px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.07);font-family:${FONT};font-size:11.5px;letter-spacing:.1em;text-transform:uppercase;color:#ffb48f;font-weight:700">${esc(d.eyebrow)}</span></td>` : ""}
+    </tr></table>
+    <h1 class="h1" style="margin:44px 0 18px;font-family:${DISPLAY};font-size:38px;line-height:1.08;letter-spacing:-.025em;font-weight:700;color:#ffffff">${esc(d.title)}</h1>
+    ${para(d.intro)}
+    ${d.button?.text ? `<div style="padding-top:10px">${emailButton(d.button.text, d.button.url)}</div>` : ""}
+  </td></tr>
+  <tr><td style="height:5px;line-height:5px;font-size:0;background:${C.ember};background-image:linear-gradient(90deg,#ff3d1f,${C.ember},${C.ember2},#ffc27a)">&nbsp;</td></tr>
+
+  ${picks.length ? `<!-- продукти -->
+  <tr><td class="card px" bgcolor="#ffffff" style="background:#ffffff;padding:38px 40px 26px">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 20px"><tr>
+      <td valign="bottom"><p class="mu" style="margin:0 0 6px;font-family:${FONT};font-size:11.5px;letter-spacing:.12em;text-transform:uppercase;color:${C.ember};font-weight:700">Подбрано от магазина</p>
+        <h2 class="tx" style="margin:0;font-family:${DISPLAY};font-size:23px;line-height:1.2;letter-spacing:-.015em;font-weight:700;color:${C.ink}">${esc(d.picks_title || "Избрано за теб")}</h2></td>
+      <td valign="bottom" align="right" class="hide-m"><span class="mu" style="font-family:${DISPLAY};font-size:34px;font-weight:700;color:${C.line}">0${picks.length}</span></td>
+    </tr></table>
+    ${featured}${small}
+    <p class="mu" style="margin:16px 0 0;font-family:${FONT};font-size:12px;line-height:1.5;color:${C.mute}">Цените са към датата на писмото и може да се променят – актуалната цена и наличността са в сайта.</p>
+  </td></tr>` : ""}
+
+  <!-- сервиз -->
+  <tr><td class="card px" bgcolor="#ffffff" style="background:#ffffff;padding:10px 40px 14px">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${C.ink}" style="background:${C.ink};background-image:radial-gradient(90% 140% at 100% 100%,rgba(255,90,31,.45) 0%,rgba(255,90,31,0) 60%);border-radius:24px"><tr><td style="padding:28px 28px 30px">
+      <p style="margin:0 0 8px;font-family:${FONT};font-size:11.5px;letter-spacing:.12em;text-transform:uppercase;color:#ffb48f;font-weight:700">Сервиз GDMobil</p>
+      <p style="margin:0 0 10px;font-family:${DISPLAY};font-size:21px;line-height:1.25;font-weight:700;color:#ffffff">Счупен екран или слаба батерия?</p>
+      <p style="margin:0 0 18px;font-family:${FONT};font-size:14.5px;line-height:1.6;color:#cfcac2">${esc(d.service || "Казваме цената преди ремонта и ремонтираме само след твоето потвърждение. Ремонт на място в Гоце Делчев или по куриер от цяла България.")}</p>
+      <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 20px"><tr>${["Дисплей", "Батерия", "Букса", "Заден капак"].map((x) => `<td style="padding:0 6px 6px 0"><span style="display:inline-block;padding:6px 12px;border-radius:999px;border:1px solid rgba(255,255,255,.18);font-family:${FONT};font-size:12.5px;color:#f1efeb;white-space:nowrap">${x}</span></td>`).join("")}</tr></table>
+      <a href="${site}/service/" style="font-family:${FONT};font-size:14.5px;font-weight:700;color:#ffffff;text-decoration:none;border-bottom:2px solid ${C.ember};padding-bottom:2px">Цени по модел и записване на час →</a>
+    </td></tr></table>
+  </td></tr>
+
+  <!-- магазинът -->
+  <tr><td class="card px" bgcolor="#ffffff" style="background:#ffffff;padding:14px 40px 36px;border-radius:0 0 30px 30px">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="soft" style="background:${C.soft};border-radius:24px"><tr>
+      <td class="stack" valign="top" style="padding:24px 26px">
+        <p class="mu" style="margin:0 0 6px;font-family:${FONT};font-size:11.5px;letter-spacing:.12em;text-transform:uppercase;color:${C.mute};font-weight:700">Ела в магазина</p>
+        <p class="tx" style="margin:0 0 6px;font-family:${DISPLAY};font-size:17px;font-weight:700;color:${C.ink}">${esc(addr)}</p>
+        <p class="mu" style="margin:0;font-family:${FONT};font-size:13.5px;line-height:1.6;color:${C.mute}">${esc(hours)}<br><a href="tel:${esc(phone.replace(/\s/g, ""))}" style="color:${C.ink};font-weight:700;text-decoration:none" class="tx">${esc(phone)}</a></p>
+      </td>
+      <td class="stack" valign="middle" align="right" style="padding:0 26px 24px 0">${emailButton("Упътване", maps, { dark: true })}</td>
+    </tr></table>
+  </td></tr>
+
+  <!-- долна част (задължителна) -->
+  <tr><td align="center" class="mu" style="padding:26px 16px 0;font-family:${FONT};font-size:12px;line-height:1.7;color:${C.mute}">
+    <img src="${site}/assets/img/email/logo-dark.png" width="96" alt="GDMobil" class="lg-dark" style="display:block;width:96px;height:auto;margin:0 auto 12px;border:0">
     Получаваш това писмо, защото си се абонирал/а за бюлетина на GDMobil.<br>
-    ИН-ТЕЛ ЕООД · ул. „Солун“ 21, 2900 Гоце Делчев · <a href="mailto:office@gdmobil.bg" style="color:#777">office@gdmobil.bg</a><br>
-    <a href="{{ unsubscribe }}" style="color:#777">Отписване от бюлетина</a>
+    ИН-ТЕЛ ЕООД · ${esc(addr)} · <a href="mailto:${esc(email)}" style="color:${C.mute}">${esc(email)}</a><br>
+    <a href="{{ unsubscribe }}" style="color:${C.mute};font-weight:700">Отписване от бюлетина</a> · <a href="${site}/" style="color:${C.mute}">gdmobil.bg</a>
   </td></tr>
 </table></td></tr></table></body></html>`;
 }
@@ -83,7 +124,7 @@ export function renderNewsletter(d, site) {
 /** Тестово писмо до собственика (връзките на Brevo се заменят с адреси на сайта). */
 export async function newsletterTest(d, site) {
   if (!mailEnabled()) return false;
-  const html = renderNewsletter(d, site).replace(/\{\{\s*mirror\s*\}\}/g, site + "/").replace(/\{\{\s*unsubscribe\s*\}\}/g, site + "/unsubscribe/");
+  const html = renderNewsletter(d, site, await storeInfo()).replace(/\{\{\s*mirror\s*\}\}/g, site + "/").replace(/\{\{\s*unsubscribe\s*\}\}/g, site + "/unsubscribe/");
   return sendMail({ to: process.env.MAIL_OWNER || process.env.MAIL_FROM, subject: "[Тест] " + d.subject, html });
 }
 
@@ -99,7 +140,7 @@ export async function newsletterSend(d, site) {
       body: JSON.stringify({
         name: `GDMobil бюлетин ${new Date().toISOString().slice(0, 10)} (${d.id})`, subject: d.subject, previewText: d.preheader || undefined,
         sender: { name: "GDMobil", email: process.env.MAIL_FROM }, replyTo: process.env.MAIL_FROM,
-        htmlContent: renderNewsletter(d, site), recipients: { listIds: [list] }, inlineImageActivation: false,
+        htmlContent: renderNewsletter(d, site, await storeInfo()), recipients: { listIds: [list] }, inlineImageActivation: false,
       }),
     });
     const j = await r.json().catch(() => ({}));

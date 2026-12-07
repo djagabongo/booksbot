@@ -87,6 +87,18 @@ async function findPromo(store, code) {
 }
 
 // ---------- имейли до клиента и магазина ----------
+/** Етапите на заявката за лентата с напредъка в писмата (null – без лента). */
+function stepsOf(o) {
+  if (o.status === "cancelled") return null;
+  const pickup = o.status === "ready" || (o.status !== "shipped" && /вземане|магазин/i.test(o.delivery || ""));
+  const M = {
+    order: [["Приета", "Потвърдена", pickup ? "Готова за вземане" : "Изпратена", "Завършена"], { new: 0, confirmed: 1, shipped: 2, ready: 2, done: 3 }],
+    repair: [["Приета", "Диагностика", "Оферта", "В ремонт", "Готов", "Завършен"], { new: 0, diagnostics: 1, quote: 2, repairing: 3, ready: 4, done: 5 }],
+    withdrawal: [["Получен", "Приет", "Стоката е върната", "Сумата е възстановена"], { new: 0, accepted: 1, returned: 2, refunded: 3, closed: 3 }],
+  }[o.type];
+  return M && M[1][o.status] != null ? { labels: M[0], at: M[1][o.status] } : null;
+}
+const KICKER = { order: "Поръчка", repair: "Ремонт", inquiry: "Запитване", withdrawal: "Отказ от договор" };
 async function mailNew(o) {
   if (!mailEnabled()) return;
   const S = await storeInfo(), site = siteUrl(S);
@@ -106,6 +118,7 @@ async function mailNew(o) {
         intro: o.type === "withdrawal" ? `Отказът е получен на ${when(o.createdAt)}. Това писмо е потвърждението на траен носител. Ще се свържем с теб за връщането на стоката; възстановяваме дължимите суми до 14 дни от получаването на отказа, като можем да изчакаме да получим стоката обратно или доказателство, че е изпратена.` : o.type === "order" ? "Получихме заявката ти. Ще ти се обадим, за да потвърдим наличността, сумата и срока." :
           o.appointment ? "Очакваме те в сервиза. Ако не можеш да дойдеш, обади ни се, за да преместим часа." : "Получихме съобщението ти и ще отговорим възможно най-скоро.",
         body: details + itemsTable(o.items, o.total), button: { text: "Проследи статуса", url: track },
+        kicker: `${o.appointment ? "Час в сервиза" : KICKER[o.type] || "Заявка"} · ${o.ref}`, steps: o.appointment ? null : stepsOf(o),
         footer: "Отговори на това писмо, ако имаш въпрос.",
       }),
     }));
@@ -114,7 +127,7 @@ async function mailNew(o) {
     to: process.env.MAIL_OWNER || process.env.MAIL_FROM, replyTo: o.customer.email || undefined,
     subject: `${o.type === "withdrawal" ? "↩️ ОТКАЗ ОТ ДОГОВОР" : o.appointment ? "📅 Час за сервиз" : o.type === "order" ? "🛒 Нова поръчка" : o.type === "repair" ? "🔧 Ремонт" : "✉️ Запитване"} ${o.ref} – ${o.customer.name}${o.total != null ? " – " + eur(o.total) : ""}`,
     html: layout(S, { title: `${o.title || o.ref}`, body: `<pre style="white-space:pre-wrap;font:14px/1.5 Arial,sans-serif;margin:0">${String(o.text).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]))}</pre>`,
-      button: { text: "Отвори в админ панела", url: `${site}/admin.html` } }),
+      button: { text: "Отвори в админ панела", url: `${site}/admin.html` }, kicker: `За магазина · ${o.ref}` }),
   }));
   await Promise.all(jobs);
 }
@@ -126,7 +139,7 @@ async function mailStatus(o, note) {
     to: { email: o.customer.email, name: o.customer.name }, replyTo: S.email,
     subject: `${o.ref}: ${label}`,
     html: layout(S, {
-      title: `Статус: ${label}`, intro: `Има ново по твоята ${KIND[o.type] || "заявка"} <b>${o.ref}</b>.`,
+      title: label, kicker: `${KICKER[o.type] || "Заявка"} · ${o.ref}`, steps: stepsOf(o), intro: `Има ново по твоята ${KIND[o.type] || "заявка"} <b>${o.ref}</b>.`,
       body: rows([["Статус", label], note && ["Съобщение", note], o.tracking && ["Товарителница", o.tracking], o.appointment && ["Час", when(o.appointment)]]) + itemsTable(o.items, o.total),
       button: { text: "Виж подробности", url: `${site}/#/track?ref=${encodeURIComponent(o.ref)}&phone=${digits(o.customer.phone).slice(-4)}` },
     }),
@@ -141,7 +154,7 @@ export async function mailDocument(inv) {
   return sendMail({
     to: { email: inv.email, name: inv.buyer?.name || "" }, replyTo: S.email,
     subject: `${what} към поръчка ${inv.ref}`,
-    html: layout(S, { title: what, intro: `Прикачена е ${inv.kind === "invoice" ? "фактурата" : "проформа фактурата"} към поръчка <b>${inv.ref}</b> на стойност <b>${eur(inv.total)}</b>.`, body: inv.kind === "proforma" ? "<p>Проформата не е данъчен документ. Фактурата се издава след плащане или доставка.</p>" : "" }),
+    html: layout(S, { title: what, kicker: `Поръчка · ${inv.ref}`, intro: `Прикачена е ${inv.kind === "invoice" ? "фактурата" : "проформа фактурата"} към поръчка <b>${inv.ref}</b> на стойност <b>${eur(inv.total)}</b>.`, body: inv.kind === "proforma" ? "<p>Проформата не е данъчен документ. Фактурата се издава след плащане или доставка.</p>" : "" }),
     attachment: [{ name: pdfName(inv), content: await invoicePdfBase64(inv) }],
   });
 }
