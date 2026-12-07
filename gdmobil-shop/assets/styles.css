@@ -1933,3 +1933,16 @@ a.why__item b { font-size: 1.02rem; }
 @media (max-width: 560px) { .specs-det > summary { padding: 16px 18px; } .specs-det > summary small { display: none; } }
 @media (max-width: 760px) { body.search-full .header { backdrop-filter: none; -webkit-backdrop-filter: none; background: var(--bg); } }
 #searchInput::-webkit-search-cancel-button { -webkit-appearance: none; display: none; }
+
+/* --- витрина с редуване (v91) --- */
+.hero-rot { position: relative; display: grid; }
+.hero-rot > .hero1 { grid-area: 1 / 1; transition: opacity .6s ease, visibility .6s; }
+.hero-rot > .hero1:not(.is-on) { opacity: 0; visibility: hidden; }
+.hero-rot > .hero1:hover { transform: none; }
+.hero-rot__dots { position: absolute; left: 44px; bottom: 22px; z-index: 2; display: flex; gap: 6px; }
+.hero-rot__dots button { width: 9px; height: 9px; padding: 0; border: 0; border-radius: 999px; background: rgba(255,255,255,.35); cursor: pointer; transition: width .3s, background .3s; }
+.hero-rot__dots button[aria-selected="true"] { width: 28px; background: var(--ember); }
+.hero-rot__dots button::after { content: ""; position: absolute; inset: -12px -4px; }
+.hero-rot__dots button { position: relative; }
+@media (max-width: 760px) { .hero-rot__dots { left: 50%; transform: translateX(-50%); bottom: 14px; } }
+@media (prefers-reduced-motion: reduce) { .hero-rot > .hero1 { transition: none; } }

@@ -296,6 +296,24 @@
   function pageHome(scrollTo) {
     setTitle("");
     const hero = BY_SLUG.get(S.heroSlug);
+    // витрина: основният модел + моделите от слайдовете с вид "product" (редуват се); слайдовете с вид "custom" са малки карти отдолу
+    const heroes = [hero && { p: hero, img: S.heroImage }, ...(S.heroSlides || []).slice(1).filter((x) => x && x.active !== false && x.type === "product")
+      .map((x) => BY_SLUG.get(x.slug) && { p: BY_SLUG.get(x.slug), img: x.image || "" })].filter((x, i, a) => x && a.findIndex((y) => y && y.p === x.p) === i).slice(0, 4);
+    const heroSlide = ({ p, img }, i) => `<div class="tile tile--hero hero1${i ? "" : " is-on"}" ${i ? 'aria-hidden="true" inert' : ""} data-hslide="${i}">
+        <div class="tile__glow"></div>
+        <div class="tile__copy">
+          ${i ? `<p class="eyebrow eyebrow--dark">Ново в GDMobil</p>` : `<h1 class="eyebrow eyebrow--dark">Телефони и сервиз в Гоце Делчев</h1>`}
+          <a class="display hero1__title" href="#/p/${p.slug}">${esc(p.name.replace(p.brand + " ", ""))}</a>
+          <p>Ела да го пипнеш, преди да решиш. Резервирай онлайн – пазим го за теб в магазина.</p>
+          <span class="tile__price hero1__price"><small>от</small> ${eur(p.min)}</span>
+          <div class="tile__row hero1__btns">
+            <a class="btn btn--ember" href="#/p/${p.slug}">Разгледай ${icon("arrow")}</a>
+            <button type="button" class="btn btn--glass" data-reserve="${p.slug}">${icon("pin")} Резервирай и пробвай</button>
+          </div>
+        </div>
+        <a href="#/p/${p.slug}" class="hero1__media" tabindex="-1" aria-hidden="true">${img ? `<img src="${esc(img)}" alt="" class="tile__phone" width="630" height="640" ${i ? 'loading="lazy"' : 'fetchpriority="high"'}>`
+          : `<span class="tile__phone tile__phone--plinth"><img src="${esc(full(p.img))}" alt="" ${i ? 'loading="lazy"' : 'fetchpriority="high"'}></span>`}</a>
+      </div>`;
     const second = BY_SLUG.get(S.featured[1]);
     const counts = Object.fromEntries(window.CATEGORIES.map((c) => [c.key, PRODUCTS.filter((p) => p.cat === c.key).length]));
     const brandCounts = {};
@@ -313,21 +331,8 @@
     const myName = MODEL_NAMES[myKey] || "";
     view.innerHTML = `
     <section class="container home-top">
-      ${hero ? `<div class="tile tile--hero hero1">
-        <div class="tile__glow"></div>
-        <div class="tile__copy">
-          <h1 class="eyebrow eyebrow--dark">Телефони и сервиз в Гоце Делчев</h1>
-          <a class="display hero1__title" href="#/p/${hero.slug}">${esc(hero.name.replace(hero.brand + " ", ""))}</a>
-          <p>Ела да го пипнеш, преди да решиш. Резервирай онлайн – пазим го за теб в магазина.</p>
-          <span class="tile__price hero1__price"><small>от</small> ${eur(hero.min)}</span>
-          <div class="tile__row hero1__btns">
-            <a class="btn btn--ember" href="#/p/${hero.slug}">Разгледай ${icon("arrow")}</a>
-            <button type="button" class="btn btn--glass" data-reserve="${hero.slug}">${icon("pin")} Резервирай и пробвай</button>
-          </div>
-        </div>
-        <a href="#/p/${hero.slug}" class="hero1__media" tabindex="-1" aria-hidden="true">${S.heroImage ? `<img src="${esc(S.heroImage)}" alt="" class="tile__phone" width="630" height="640" fetchpriority="high">`
-          : `<span class="tile__phone tile__phone--plinth"><img src="${esc(full(hero.img))}" alt="" fetchpriority="high"></span>`}</a>
-      </div>` : ""}
+      ${heroes.length ? `<div class="hero-rot" id="heroRot">${heroes.map(heroSlide).join("")}
+        ${heroes.length > 1 ? `<div class="hero-rot__dots" role="tablist" aria-label="Витрина">${heroes.map((x, i) => `<button type="button" role="tab" aria-selected="${i === 0}" aria-label="${esc(x.p.name)}" data-hdot="${i}"></button>`).join("")}</div>` : ""}</div>` : ""}
       <div class="home-quick">
         <a class="qcard qcard--me" href="#/moyat-telefon">
           <span class="qcard__ic">${icon("phone")}</span>
@@ -401,6 +406,7 @@
     const newHero = view.querySelector(".tile--hero .tile__phone");
     if (preHero && newHero && preHero.getAttribute("src") === newHero.getAttribute("src")) newHero.replaceWith(preHero);
     drawTop("Всички");
+    initHeroRot();
 
     const drawAcc = (i) => {
       const [, kind, val] = accTabs[i];
@@ -1440,9 +1446,9 @@ ${estimateSection()}
     const count = 1 + list.length;
     return html + (count > 1 ? `<div class="hero-dots" role="tablist" aria-label="Слайдове">${Array.from({ length: count }, (_, k) => `<button role="tab" aria-label="Слайд ${k + 1}" aria-selected="${k === 0}" data-go="${k}"></button>`).join("")}</div>` : "");
   }
-  let heroTimer = null;
+  let oldHeroTimer = null;
   function initHeroSlider() {
-    clearInterval(heroTimer);
+    clearInterval(oldHeroTimer);
     const root = $("#heroSlider"); if (!root) return;
     const slides = $$(".hero-slide", root), dots = $$(".hero-dots button", root);
     if (slides.length < 2) return;
@@ -1453,7 +1459,7 @@ ${estimateSection()}
       dots.forEach((d, k) => d.setAttribute("aria-selected", k === cur));
     };
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (!still) heroTimer = setInterval(() => { if (!paused && !document.hidden && root.isConnected) show(cur + 1); else if (!root.isConnected) clearInterval(heroTimer); }, 6000);
+    if (!still) oldHeroTimer = setInterval(() => { if (!paused && !document.hidden && root.isConnected) show(cur + 1); else if (!root.isConnected) clearInterval(oldHeroTimer); }, 6000);
     root.addEventListener("mouseenter", () => (paused = true));
     root.addEventListener("mouseleave", () => (paused = false));
     root.addEventListener("focusin", () => (paused = true));
@@ -1488,8 +1494,32 @@ ${estimateSection()}
   }
 
   // Предложенията от админ панела (освен първото, което е голямата витрина) – като малки карти, без въртене
+  // Редуване на витрината: на 7 с, спира при посочване/докосване/фокус и след ръчен избор; без въртене при „намалено движение“
+  let heroTimer = 0;
+  function initHeroRot() {
+    clearInterval(heroTimer);
+    const rot = $("#heroRot"); if (!rot) return;
+    const slides = $$("[data-hslide]", rot), dots = $$("[data-hdot]", rot);
+    if (slides.length < 2) return;
+    let cur = 0, paused = false, stopped = RM.matches;
+    const show = (n) => {
+      cur = (n + slides.length) % slides.length;
+      slides.forEach((s, i) => { const on = i === cur; s.classList.toggle("is-on", on); s.toggleAttribute("inert", !on); s.setAttribute("aria-hidden", String(!on)); });
+      dots.forEach((d, i) => d.setAttribute("aria-selected", String(i === cur)));
+    };
+    heroTimer = setInterval(() => { if (!paused && !stopped && !document.hidden && rot.isConnected) show(cur + 1); else if (!rot.isConnected) clearInterval(heroTimer); }, 7000);
+    rot.addEventListener("pointerenter", () => (paused = true));
+    rot.addEventListener("pointerleave", () => (paused = false));
+    rot.addEventListener("focusin", () => (paused = true));
+    rot.addEventListener("focusout", () => (paused = false));
+    rot.addEventListener("click", (e) => { const d = e.target.closest("[data-hdot]"); if (d) { stopped = true; show(+d.dataset.hdot); } });
+    let x0 = null;
+    rot.addEventListener("touchstart", (e) => { x0 = e.touches[0].clientX; paused = true; }, { passive: true });
+    rot.addEventListener("touchend", (e) => { if (x0 == null) return; const dx = e.changedTouches[0].clientX - x0; x0 = null; if (Math.abs(dx) > 50) { stopped = true; show(cur + (dx < 0 ? 1 : -1)); } else paused = false; }, { passive: true });
+  }
+
   function promoCards() {
-    const list = (S.heroSlides || []).slice(1).filter((x) => x && x.active !== false).map((x) => {
+    const list = (S.heroSlides || []).slice(1).filter((x) => x && x.active !== false && x.type !== "product").map((x) => {
       if (x.type === "product") {
         const p = BY_SLUG.get(x.slug); if (!p) return "";
         return `<a class="promo" href="#/p/${p.slug}"><span class="promo__img"><img src="${esc(full(p.img))}" alt="" loading="lazy"></span>
