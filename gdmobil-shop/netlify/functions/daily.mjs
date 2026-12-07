@@ -9,6 +9,7 @@
 import { getStore } from "@netlify/blobs";
 import { sendMail, mailEnabled, layout, rows, itemsTable, storeInfo, siteUrl, eur, when } from "../lib/mail.mjs";
 import { snapshotPrices } from "../lib/prices.mjs";
+import { notify } from "../lib/telegram.mjs";
 
 const sofiaDay = (d) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Sofia" }).format(d); // YYYY-MM-DD
 
@@ -125,18 +126,7 @@ export async function staleNotice(store, site, now = new Date()) {
   return names.size;
 }
 
-async function notifyTelegram(text) {
-  const token = process.env.TELEGRAM_BOT_TOKEN, chat = process.env.TELEGRAM_CHAT_ID;
-  if (!token || !chat) return false;
-  try {
-    const r = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-      method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ chat_id: chat, text: text.slice(0, 3900), disable_web_page_preview: true }),
-      signal: AbortSignal.timeout(5000),
-    });
-    return r.ok;
-  } catch { return false; }
-}
+const notifyTelegram = (text) => notify(text);
 
 // Ремонти със статус „Завършен“ отпреди 7–14 дни, с имейл, без изпратено писмо и без отписване.
 export async function repairFollowups(store, S, now = Date.now()) {

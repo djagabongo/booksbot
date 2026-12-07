@@ -3,6 +3,7 @@
 // от променливата на средата ADMIN_PASSWORD (Netlify → Site configuration → Environment variables).
 import { getStore } from "@netlify/blobs";
 import { adminAuth } from "../lib/auth.mjs";
+import { applyEntry } from "../lib/shopbot.mjs";
 import { createHash, timingSafeEqual } from "node:crypto";
 
 const KEY = "overrides";
@@ -54,10 +55,17 @@ export default async (req, context) => {
     try { data = JSON.parse(text); } catch { return json({ error: "bad_json" }, 400); }
     if (!data || typeof data !== "object" || Array.isArray(data)) return json({ error: "bad_json" }, 400);
 
+    // промени от Telegram бота след зареждането на админ панела не се губят при „Запази“
+    const base = req.headers.get("x-base") || "";
+    let applied = [];
+    if (/^\d{4}-\d{2}-\d{2}T/.test(base)) {
+      try { applied = ((await store.get("botlog", { type: "json" })) || []).filter((e) => e.at > base); } catch {}
+      applied.forEach((e) => applyEntry(data, e));
+    }
     data._savedAt = new Date().toISOString();
     await store.setJSON(KEY, data);
     await store.setJSON(`history/${data._savedAt}`, data); // история на промените
-    return json({ ok: true, savedAt: data._savedAt }, 200, { "cache-control": "no-store" });
+    return json({ ok: true, savedAt: data._savedAt, applied }, 200, { "cache-control": "no-store" });
   }
 
   return json({ error: "method_not_allowed" }, 405, { allow: "GET, POST" });

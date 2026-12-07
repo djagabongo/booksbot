@@ -94,10 +94,10 @@
 
   /* ---------- API ---------- */
   const pw = () => sessionStorage.getItem(PW_KEY) || "";
-  async function api(method, body, query = "") {
+  async function api(method, body, query = "", extra = {}) {
     const r = await fetch("/api/settings" + query, {
       method, cache: "no-store",
-      headers: { "content-type": "application/json", ...(pw() ? { "x-admin-password": pw() } : {}) },
+      headers: { "content-type": "application/json", ...(pw() ? { "x-admin-password": pw() } : {}), ...extra },
       body: body ? JSON.stringify(body) : undefined,
     });
     let data = null;
@@ -148,10 +148,17 @@
     const b = $("#saveBtn"); b.disabled = true; b.textContent = "Запис…";
     const clean = JSON.parse(JSON.stringify(O));
     delete clean._savedAt;
-    const r = await api("POST", clean);
+    const r = await api("POST", clean, "", O._savedAt ? { "x-base": O._savedAt } : {});
     b.textContent = "Запази";
     if (r.ok) {
       dirty = false; O._savedAt = r.data.savedAt;
+      // промени от Telegram бота, направени докато панелът е бил отворен (сървърът вече ги е запазил)
+      (r.data.applied || []).forEach((e) => {
+        if (e.op === "price") O.prices[e.id] = Number(e.value);
+        if (e.op === "stock") Number(e.value) === 0 ? (O.stock[e.id] = 0) : delete O.stock[e.id];
+        if (e.op === "checked") O.checked[e.id] = e.value;
+      });
+      if (r.data.applied?.length) { toast(`✓ Запазено. Добавени са и ${r.data.applied.length} промени от Telegram.`); render(); }
       // магазинът в този браузър веднага ползва новите настройки (без промо кодовете и указанията за чата)
       try { const pub = JSON.parse(JSON.stringify(O)); delete pub.promos; delete pub.chat; localStorage.setItem("gdm2_overrides", JSON.stringify({ t: Date.now(), admin: true, o: pub })); } catch {}
       $("#status").textContent = "Запазено " + new Date(r.data.savedAt).toLocaleTimeString("bg-BG") + " · видимо в сайта до минута";
@@ -1212,6 +1219,15 @@
         m.textContent = x?.ok ? `✓ Изпратено до ${x.to} – виж пощата` : `Неуспешно: ${x?.error || "няма връзка"}`; m.disabled = false;
         return;
       }
+      const su = e.target.closest("[data-tgsetup],[data-tgmorning]");
+      if (su) {
+        su.disabled = true; const was = su.textContent; su.textContent = "Свързване…";
+        const q = su.dataset.tgsetup != null ? "/api/telegram?setup=1" : "/api/orders?tgmorning=1";
+        const x = await fetch(q, { method: "POST", headers: { "x-admin-password": pw() } }).then((y) => y.json()).catch(() => null);
+        su.textContent = x?.ok ? (su.dataset.tgsetup != null ? `✓ Свързан${x.bot ? " (@" + x.bot + ")" : ""} – напиши /help в Telegram` : "✓ Изпратен – виж Telegram") : `Неуспешно${x?.error ? ": " + x.error : ""}`;
+        su.disabled = false; if (!x?.ok) setTimeout(() => (su.textContent = was), 4000);
+        return;
+      }
       const b = e.target.closest("[data-tgtest]"); if (!b) return;
       b.disabled = true; b.textContent = "Изпращане…";
       const x = await fetch("/api/orders?tgtest=1", { method: "POST", headers: { "x-admin-password": pw() } }).then((y) => y.json()).catch(() => null);
@@ -1220,7 +1236,7 @@
     el.innerHTML = `<span class="adm-badge ${r.mail ? "adm-badge--ready" : "adm-badge--new"}">${r.mail ? "✓ Автоматични имейли: включени" : "Автоматични имейли: изключени"}</span>
       <span class="adm-badge ${r.telegram ? "adm-badge--ready" : ""}">${r.telegram ? "✓ Telegram: включен" : "Telegram: изключен"}</span>
       <button class="btn btn--ghost btn--sm" data-mailtest>Изпрати тестов имейл</button>
-      ${r.telegram ? `<button class="btn btn--ghost btn--sm" data-tgtest>Изпрати тестово съобщение</button>` : ""}
+      ${r.telegram ? `<button class="btn btn--ghost btn--sm" data-tgtest>Изпрати тестово съобщение</button><button class="btn btn--ghost btn--sm" data-tgsetup>Свържи командите на бота</button><button class="btn btn--ghost btn--sm" data-tgmorning>Изпрати сутрешния отчет сега</button>` : ""}
       ${r.mail && withRun ? `<button class="btn btn--ghost btn--sm" id="runDaily">Провери и изпрати сега</button><span class="muted small">Автоматично всеки ден в 17:05.</span>` : ""}
       ${r.mail ? "" : `<span class="muted small">Добави BREVO_API_KEY и MAIL_FROM в Netlify (виж README).</span>`}`;
   }

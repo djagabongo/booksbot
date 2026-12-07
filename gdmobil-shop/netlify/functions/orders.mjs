@@ -7,7 +7,9 @@ import { getStore } from "@netlify/blobs";
 import { adminAuth } from "../lib/auth.mjs";
 import { createHash, randomInt, timingSafeEqual } from "node:crypto";
 import { runDaily } from "./daily.mjs";
+import { morningReport } from "./morning.mjs";
 import { low30For } from "../lib/prices.mjs";
+import { notify, statusKeyboard } from "../lib/telegram.mjs";
 import { sendMail, mailTest, mailEnabled, brevoContact, newsListId, layout, rows, itemsTable, storeInfo, siteUrl, eur, when } from "../lib/mail.mjs";
 
 export const STATUSES = {
@@ -45,18 +47,7 @@ function newRef(type) {
   return `${p}-${String(d.getFullYear()).slice(2)}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}-${randomInt(1000, 10000)}`;
 }
 
-async function notifyTelegram(text) {
-  const token = process.env.TELEGRAM_BOT_TOKEN, chat = process.env.TELEGRAM_CHAT_ID;
-  if (!token || !chat) return false;
-  try {
-    const r = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-      method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ chat_id: chat, text: text.slice(0, 3900), disable_web_page_preview: true }),
-      signal: AbortSignal.timeout(5000),
-    });
-    return r.ok;
-  } catch { return false; }
-}
+const notifyTelegram = (text, keyboard) => notify(text, keyboard);
 
 const publicView = (o) => ({
   ref: o.ref, type: o.type, status: o.status, statusLabel: STATUSES[o.type]?.[o.status] || o.status, createdAt: o.createdAt,
@@ -140,6 +131,31 @@ async function mailStatus(o, note) {
   });
 }
 
+/** Смяна на статус / товарителница / бележка. Връща { order, mailed } или null. Ползва се и от Telegram бота. */
+export async function updateOrder(store, ref, body = {}) {
+  const o = await store.get("o/" + ref, { type: "json" });
+  if (!o) return null;
+  const before = { status: o.status, tracking: o.tracking };
+  if (body.status && STATUSES[o.type]?.[body.status] && body.status !== o.status) {
+    o.status = body.status;
+    o.history.push({ status: body.status, at: new Date().toISOString(), note: clean(body.note, 300) });
+  } else if (body.note) {
+    o.history.push({ status: o.status, at: new Date().toISOString(), note: clean(body.note, 300) });
+  }
+  if (o.appointment && ["cancelled", "done"].includes(o.status)) await store.delete("slot/" + o.appointment); // освобождава часа
+  if (typeof body.tracking === "string") o.tracking = clean(body.tracking, 120);
+  if (typeof body.internalNote === "string") o.internalNote = clean(body.internalNote, 2000);
+  await store.setJSON("o/" + ref, o);
+  const index = (await store.get("index", { type: "json" })) || [];
+  const i = index.findIndex((x) => x.ref === ref);
+  if (i > -1) index[i] = summary(o);
+  await store.setJSON("index", index);
+  const changed = before.status !== o.status || before.tracking !== o.tracking || !!clean(body.note, 300);
+  const mailed = changed && body.notify !== false ? await mailStatus(o, clean(body.note, 300)) : false;
+  return { order: o, mailed };
+}
+export const statusLabels = (type) => STATUSES[type] || {};
+
 export default async (req, context) => {
   const store = getStore({ name: "gdmobil-orders", consistency: "strong" });
   const url = new URL(req.url);
@@ -165,6 +181,7 @@ export default async (req, context) => {
       return json({ ok: true, deleted: keys.length });
     }
     if (req.method === "POST" && url.searchParams.has("rundaily")) return json(await runDaily());
+    if (req.method === "POST" && url.searchParams.has("tgmorning")) return json(await morningReport(siteUrl(await storeInfo()), { force: true }));
     if (req.method === "POST" && url.searchParams.has("tgtest")) return json({ ok: await notifyTelegram("✅ GDMobil: Telegram известията работят. Тук ще идват новите поръчки, запитвания и записани часове.") });
     if (req.method === "GET" && url.searchParams.has("newsletter")) {
       const { blobs } = await store.list({ prefix: "newsletter/" });
@@ -248,28 +265,9 @@ export default async (req, context) => {
       return o ? json(o) : json({ error: "not_found" }, 404);
     }
     if (req.method === "POST" && url.searchParams.get("update")) {
-      const ref = url.searchParams.get("update");
-      const o = await store.get("o/" + ref, { type: "json" });
-      if (!o) return json({ error: "not_found" }, 404);
       const body = await req.json().catch(() => ({}));
-      const before = { status: o.status, tracking: o.tracking };
-      if (body.status && STATUSES[o.type]?.[body.status] && body.status !== o.status) {
-        o.status = body.status;
-        o.history.push({ status: body.status, at: new Date().toISOString(), note: clean(body.note, 300) });
-      } else if (body.note) {
-        o.history.push({ status: o.status, at: new Date().toISOString(), note: clean(body.note, 300) });
-      }
-      if (o.appointment && ["cancelled", "done"].includes(o.status)) await store.delete("slot/" + o.appointment); // освобождава часа
-      if (typeof body.tracking === "string") o.tracking = clean(body.tracking, 120);
-      if (typeof body.internalNote === "string") o.internalNote = clean(body.internalNote, 2000);
-      await store.setJSON("o/" + ref, o);
-      const index = (await store.get("index", { type: "json" })) || [];
-      const i = index.findIndex((x) => x.ref === ref);
-      if (i > -1) index[i] = summary(o);
-      await store.setJSON("index", index);
-      const changed = before.status !== o.status || before.tracking !== o.tracking || !!clean(body.note, 300);
-      const mailed = changed && body.notify !== false ? await mailStatus(o, clean(body.note, 300)) : false;
-      return json({ ok: true, order: o, mailed });
+      const r = await updateOrder(store, url.searchParams.get("update"), body);
+      return r ? json({ ok: true, order: r.order, mailed: r.mailed }) : json({ error: "not_found" }, 404);
     }
     return json({ error: "bad_request" }, 400);
   }
@@ -387,7 +385,7 @@ export default async (req, context) => {
   index.unshift(summary(o));
   await store.setJSON("index", index.slice(0, 5000));
   const [notified] = await Promise.all([
-    notifyTelegram(`${appointment ? "📅 Записан час за сервиз" : TYPE_LABEL[o.type]} ${ref}\n\n${o.text}`),
+    notifyTelegram(`${appointment ? "📅 Записан час за сервиз" : TYPE_LABEL[o.type]} ${ref}\n\n${o.text}`, statusKeyboard(o, STATUSES[o.type] || {})),
     mailNew(o),
   ]);
   return json({ ok: true, ref, notified });
