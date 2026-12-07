@@ -176,6 +176,7 @@ export default async (req, context) => {
       return json({ ok: true, deleted: keys.length });
     }
     if (req.method === "POST" && url.searchParams.has("rundaily")) return json(await runDaily());
+    if (req.method === "POST" && url.searchParams.has("tgtest")) return json({ ok: await notifyTelegram("✅ GDMobil: Telegram известията работят. Тук ще идват новите поръчки, запитвания и записани часове.") });
     if (req.method === "GET" && url.searchParams.has("mailcheck")) return json({ mail: mailEnabled(), telegram: !!(process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHAT_ID) });
     if (req.method === "GET" && url.searchParams.has("promouses")) {
       const { blobs } = await store.list({ prefix: "promo-uses/" });
