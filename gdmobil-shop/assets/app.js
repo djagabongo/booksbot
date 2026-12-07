@@ -1148,6 +1148,24 @@
     setTitle("Сервиз за телефони и таблети");
     const repBrands = ["Apple", "Samsung", "Xiaomi", "Google", "Huawei", "Motorola", "Honor", "OPPO", "OnePlus", "Nokia", "Realme", "Nothing", "Vivo", "Blackview", "Ulefone", "CAT"].filter((b) => C.logos[b]);
     const phoneBrands = [...new Set(PRODUCTS.filter((p) => p.cat === "phones" || p.cat === "tablets").map((p) => p.brand))].sort((a, b) => a.localeCompare(b));
+    // ценоразпис по модел – само на страниците /servis/<модел|марка>/ (идват от Google), не в общия „Сервиз“
+    const PL = window.REPAIR_PRICES || [], COLS = window.REPAIR_COLS || [];
+    const plBrands = [...new Set(PL.map((r) => r.b))];
+    const plRow = q.get("pl") && PL.find((r) => slugify(r.b + " " + r.m) === q.get("pl"));
+    const plBr = !plRow && q.get("pl") && plBrands.find((b) => brandSlug(b) === q.get("pl"));
+    const showPL = !!(plRow || plBr);
+    const plSection = () => `      <div class="section" id="pricelist">
+        <div class="section__head"><div><span class="eyebrow">Ценоразпис</span><h2>Цени по модел</h2><p class="muted">Ориентировъчни диапазони с част и труд – по-ниската цена е с качествена съвместима част, по-високата – с оригинална. Точната цена казваме след преглед. Натисни цена, за да поискаш точна оферта. Няма го твоят модел? Пиши ни – ремонтираме и много други.</p></div></div>
+        <div class="plist">
+          <div class="plist__tools">
+            <label class="plist__search"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input class="input" id="plQ" type="search" placeholder="Търси модел, напр. iPhone 13 или A55" aria-label="Търси модел"></label>
+            <div class="plist__brands" id="plB" role="group" aria-label="Марка"></div>
+          </div>
+          <div class="plist__wrap"><table class="plist__table"><thead><tr><th>Модел</th>${window.REPAIR_COLS.map((c) => `<th>${esc(c.name)}</th>`).join("")}</tr></thead><tbody id="plBody"></tbody></table></div>
+          <button type="button" class="btn btn--ghost btn--block" id="plMore" hidden></button>
+          <p class="muted small" id="plNote"></p>
+        </div>
+      </div>`;
     const html = `<section class="container page">
       ${crumbs([["Сервиз"]])}
       <div class="svc-hero">
@@ -1182,18 +1200,7 @@
           <span class="repair__foot"><span class="repair__price${/\d/.test(r.price) ? "" : " repair__price--txt"}">${esc(r.price)}</span><span class="repair__pick">Избери ${icon("arrow")}</span></span></button>`).join("")}</div>
       </div>
 
-      <div class="section" id="pricelist">
-        <div class="section__head"><div><span class="eyebrow">Ценоразпис</span><h2>Цени по модел</h2><p class="muted">Ориентировъчни диапазони с част и труд – по-ниската цена е с качествена съвместима част, по-високата – с оригинална. Точната цена казваме след преглед. Натисни цена, за да поискаш точна оферта. Няма го твоят модел? Пиши ни – ремонтираме и много други.</p></div></div>
-        <div class="plist">
-          <div class="plist__tools">
-            <label class="plist__search"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input class="input" id="plQ" type="search" placeholder="Търси модел, напр. iPhone 13 или A55" aria-label="Търси модел"></label>
-            <div class="plist__brands" id="plB" role="group" aria-label="Марка"></div>
-          </div>
-          <div class="plist__wrap"><table class="plist__table"><thead><tr><th>Модел</th>${window.REPAIR_COLS.map((c) => `<th>${esc(c.name)}</th>`).join("")}</tr></thead><tbody id="plBody"></tbody></table></div>
-          <button type="button" class="btn btn--ghost btn--block" id="plMore" hidden></button>
-          <p class="muted small" id="plNote"></p>
-        </div>
-      </div>
+${showPL ? plSection() : ""}
 
       <div class="section" id="calc">
         <div class="calc">
@@ -1299,9 +1306,6 @@
       if (b) fillForm(b.dataset.repair);
     });
 
-    // ценоразпис по модел
-    const PL = window.REPAIR_PRICES || [], COLS = window.REPAIR_COLS || [];
-    const plBrands = [...new Set(PL.map((r) => r.b))];
     let plBrand = "", plAll = false;
     // клетка от ценоразписа: число, "A – B" (диапазон), "от A" или "" (= по запитване)
     const money = (v) => {
@@ -1309,7 +1313,7 @@
       if (!t || !/^(от )?\d+(?:[.,]\d+)?( – \d+(?:[.,]\d+)?)?$/.test(t)) return "";
       return t + " €";
     };
-    $("#plB").innerHTML = ["", ...plBrands].map((b) => `<button type="button" class="chip ${b === plBrand ? "active" : ""}" data-plb="${esc(b)}">${esc(b || "Всички")}</button>`).join("");
+    if (showPL) $("#plB").innerHTML = ["", ...plBrands].map((b) => `<button type="button" class="chip ${b === plBrand ? "active" : ""}" data-plb="${esc(b)}">${esc(b || "Всички")}</button>`).join("");
     const drawPL = () => {
       const toks = norm($("#plQ").value).split(/\s+/).filter(Boolean);
       const rows = PL.filter((r) => (!plBrand || r.b === plBrand) && toks.every((t) => norm(r.b + " " + r.m).includes(t)));
@@ -1321,15 +1325,13 @@
       $("#plNote").textContent = `${rows.length} модела · цените са ориентировъчни, в евро с ДДС, с включена част и труд. Точната цена и срокът се потвърждават след преглед.`;
       $$("#plB [data-plb]").forEach((b) => b.classList.toggle("active", b.dataset.plb === plBrand));
     };
-    const plRow = q.get("pl") && PL.find((r) => slugify(r.b + " " + r.m) === q.get("pl"));
     if (plRow) { $("#plQ").value = plRow.m; plBrand = plRow.b; setTitle(`Ремонт на ${plRow.b} ${plRow.m} – цени`); }
-    const plBr = !plRow && q.get("pl") && plBrands.find((b) => brandSlug(b) === q.get("pl"));
     if (plBr) { plBrand = plBr; setTitle(`Ремонт на ${plBr === "Apple" ? "iPhone" : plBr + " телефони"} – цени`); }
-    drawPL();
-    $("#plQ").addEventListener("input", drawPL);
-    $("#plMore").addEventListener("click", () => { plAll = true; drawPL(); });
-    $("#plB").addEventListener("click", (e) => { const b = e.target.closest("[data-plb]"); if (b) { plBrand = b.dataset.plb; drawPL(); } });
-    $("#plBody").addEventListener("click", (e) => { const b = e.target.closest("[data-plm]"); if (b) fillForm(b.dataset.plr, b.dataset.plm.trim()); });
+    if (showPL) drawPL();
+    if (showPL) $("#plQ").addEventListener("input", drawPL);
+    if (showPL) $("#plMore").addEventListener("click", () => { plAll = true; drawPL(); });
+    if (showPL) $("#plB").addEventListener("click", (e) => { const b = e.target.closest("[data-plb]"); if (b) { plBrand = b.dataset.plb; drawPL(); } });
+    if (showPL) $("#plBody").addEventListener("click", (e) => { const b = e.target.closest("[data-plm]"); if (b) fillForm(b.dataset.plr, b.dataset.plm.trim()); });
     // точна цена по модел за калкулатора
     const plFind = (txt, repairTitle) => {
       const t = norm(txt).replace(/\s+/g, " ").trim(); if (t.length < 3) return null;

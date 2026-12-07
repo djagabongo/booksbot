@@ -506,7 +506,6 @@ def main():
     _rpl = (LIVE.get("store") or {}).get("repairPrices") if isinstance(LIVE, dict) else None
     if isinstance(_rpl, list) and _rpl:
         rprices = [r for r in _rpl if isinstance(r, dict) and r.get("m") and isinstance(r.get("p"), list)]
-    plist = "".join(f'<tr><th><a href="/servis/{slugify(r["b"] + " " + r["m"])}/">{E(r["b"])} {E(r["m"])}</a></th>' + "".join(f'<td>{E(str(v) + " €") if v not in ("", None) else "запитване"}</td>' for v in r["p"]) + "</tr>" for r in rprices)
     courier = "".join(f'<li><b>{E(x["title"])}</b> – {E(x["text"])}</li>' for x in csteps)
     tips = "".join(f'<li><b>{E(x["t"])}</b> – {E(x["d"])}</li>' for x in rtips)
     faqh = "".join(f'<h3>{E(x["q"])}</h3><p>{E(x["a"])}</p>' for x in sfaq)
@@ -521,8 +520,6 @@ def main():
 <ul class="seo-list">{rep}</ul>
 <h2>Как протича ремонтът</h2><ol class="seo-list">{steps}</ol>
 <h2>Ремонт по марка</h2><p>{" · ".join(f'<a href="/servis/{"iphone" if x == "Apple" else slugify(x)}/">Ремонт на {"iPhone" if x == "Apple" else E(x) + " телефони"}</a>' for x in dict.fromkeys(r["b"] for r in rprices))}</p>
-<h2>Цени по модел</h2><p>Ориентировъчни диапазони в евро с ДДС, с включена част и труд: по-ниската цена е с качествена съвместима част, по-високата – с оригинална. Точната цена се потвърждава след преглед.</p>
-<table class="seo-table"><thead><tr><th>Модел</th>{"".join(f"<th>{E(c['name'])}</th>" for c in rcols)}</tr></thead><tbody>{plist}</tbody></table>
 <h2>Ремонт по куриер от цяла България</h2><ol class="seo-list">{courier}</ol>
 <h2>Съвети преди ремонт</h2><ul class="seo-list">{tips}</ul>
 <h2>Често задавани въпроси за ремонта</h2>{faqh}
