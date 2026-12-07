@@ -1966,6 +1966,9 @@
   // корица: качена снимка/файл (cover) или снимка на продукт от каталога (contain върху светъл фон)
   const coverCls = (h) => (/^(assets\/|media\/)/.test(h) ? "" : " is-prod");
   const coverImg = (g, cls, lazy = true) => g.img ? `<img class="${cls}${coverCls(g.img)}" src="${esc(full(g.img))}" alt="" width="1200" height="630" ${lazy ? 'loading="lazy"' : 'fetchpriority="high"'}>` : "";
+  // подпис на снимката: автор, лиценз (с връзка към текста му) и източник
+  const licUrl = (l) => { const m = String(l || "").match(/^CC (BY(?:-SA)?) (\d\.\d)$/i); return m ? `https://creativecommons.org/licenses/${m[1].toLowerCase()}/${m[2]}/` : /^CC0/i.test(l) ? "https://creativecommons.org/publicdomain/zero/1.0/" : ""; };
+  const creditHtml = (c) => c && c.by ? `<figcaption class="g-credit">Снимка: <a href="${esc(c.src)}" target="_blank" rel="noopener nofollow">${esc(c.by)}</a>${c.lic ? `, ${licUrl(c.lic) ? `<a href="${licUrl(c.lic)}" target="_blank" rel="noopener nofollow">${esc(c.lic)}</a>` : esc(c.lic)}` : ""}</figcaption>` : "";
   function postCard(g) {
     return `<a class="g-card${g.img ? " g-card--img" : ""}" href="#/blog/${g.slug}">${coverImg(g, "g-card__img")}<span class="eyebrow">${esc(g.tag)} · ${g.minutes} мин. четене</span><h2>${esc(g.title)}</h2><p class="muted">${esc(g.desc)}</p><span class="link">Прочети ${icon("arrow")}</span></a>`;
   }
@@ -1990,7 +1993,7 @@
       ${crumbs([["Блог", "#/blog"], ...(g.tag ? [[g.tag, "#/blog?tag=" + encodeURIComponent(g.tag)]] : []), [g.title]])}
       <article class="g-article">
         <header class="g-head"><span class="eyebrow">${[g.tag && esc(g.tag), g.date && fmtDate(g.date), g.minutes + " мин. четене"].filter(Boolean).join(" · ")}</span><h1>${esc(g.title)}</h1><p class="lead">${esc(g.desc)}</p></header>
-        ${g.img ? `<figure class="g-cover">${coverImg(g, "g-cover__img", false)}</figure>` : ""}
+        ${g.img ? `<figure class="g-cover">${coverImg(g, "g-cover__img", false)}${creditHtml(g.credit)}</figure>` : ""}
         <div class="g-body">${blocksHtml(g.blocks)}</div>
       </article>
       ${more.length ? `<section class="section"><div class="section__head"><div><span class="eyebrow">Още</span><h2>Още от блога</h2></div><a class="link" href="#/blog">Всички статии ${icon("arrow")}</a></div><div class="g-cards">${more.map(postCard).join("")}</div></section>` : ""}

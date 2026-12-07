@@ -1640,3 +1640,6 @@ h1.eyebrow { font-family: inherit; line-height: 1.35; }
 .g-card__img.is-prod, .g-cover__img.is-prod { object-fit: contain; padding: 14px; background: #f7f2ed; }
 .g-cover { margin: 0 0 26px; max-width: 900px; border-radius: var(--r); overflow: hidden; border: 1px solid var(--line); background: var(--surface-2); }
 .g-cover__img { display: block; width: 100%; height: auto; aspect-ratio: 1200 / 630; object-fit: cover; }
+
+.g-credit { font-size: .74rem; color: var(--muted); padding: 6px 12px; background: var(--surface); border-top: 1px solid var(--line); }
+.g-credit a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }

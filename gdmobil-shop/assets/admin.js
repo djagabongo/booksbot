@@ -1896,13 +1896,13 @@
     $("#blUp").addEventListener("change", async (e) => {
       const f = e.target.files[0]; if (!f) return;
       toast("Качване…");
-      try { const url = await uploadImage(f); upd({ img: url }); drawCover(); refresh(); toast("✓ Снимката е качена – натисни „Запази“"); }
+      try { const url = await uploadImage(f); upd({ img: url, credit: null }); drawCover(); refresh(); toast("✓ Снимката е качена – натисни „Запази“"); }
       catch (err) { toast("Снимката не е качена: " + err.message); }
       e.target.value = "";
     });
     $("#blProd").addEventListener("change", (e) => {
       const p = findProduct(e.target.value); if (!p || !p.img) return toast("Няма такъв продукт със снимка");
-      upd({ img: p.img }); e.target.value = ""; drawCover(); refresh();
+      upd({ img: p.img, credit: null }); e.target.value = ""; drawCover(); refresh();
     });
     $("#blRmImg").addEventListener("click", () => { const l = blogList().slice(); l[i] = { ...l[i] }; delete l[i].img; setBlog(l); drawCover(); refresh(); });
     refresh();

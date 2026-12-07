@@ -99,6 +99,7 @@
         .map((g) => ({ slug: g.slug, tag: String(g.tag || "").slice(0, 40), date: /^\d{4}-\d{2}-\d{2}$/.test(g.date) ? g.date : "", minutes: Math.max(1, Number(g.minutes) || 1),
           title: g.title.slice(0, 200), desc: String(g.desc || "").slice(0, 400),
           img: typeof g.img === "string" && /^((assets|media)\/[\w\/.-]+\.(webp|jpe?g|png|svg)|[a-f0-9]{20}|cs\d+)$/.test(g.img) ? g.img : "",
+          credit: g.credit && typeof g.credit.by === "string" && /^https:\/\/[^\s"<>]+$/.test(g.credit.src || "") ? { by: g.credit.by.slice(0, 80), lic: String(g.credit.lic || "").slice(0, 40), src: g.credit.src } : null,
           blocks: g.blocks.filter((b) => Array.isArray(b) && KINDS.includes(b[0]) && (b[0] !== "cta" || (b[1] && okHref(b[1].href)))) }));
     }
     // 5) отзиви и статистика

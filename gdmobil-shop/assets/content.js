@@ -178,6 +178,7 @@ window.CONTENT = {
     {
       slug: "iphone-18-pro-kakvo-novo", tag: "iPhone", date: "2026-12-05", minutes: 4,
       img: "assets/img/blog/iphone-18-pro-kakvo-novo.webp",
+      credit: { by: "Ahmad Ali Karim", lic: "CC0", src: "https://commons.wikimedia.org/wiki/File:IPhone_17_launch_at_Apple_TRX_Malaysia_66.jpg" },
       title: "iPhone 18 Pro и 18 Pro Max: какво ново спрямо iPhone 17 Pro",
       desc: "По-нов процесор A20 Pro, iOS 27 и по-голяма батерия – сравнение на iPhone 18 Pro и 18 Pro Max с iPhone 17 Pro и кога си струва смяната.",
       blocks: [
@@ -203,6 +204,7 @@ window.CONTENT = {
     {
       slug: "iphone-duo-ili-galaxy-z-fold-8", tag: "iPhone", date: "2026-12-05", minutes: 4,
       img: "assets/img/blog/iphone-duo-ili-galaxy-z-fold-8.webp",
+      credit: { by: "茅野ふたば", lic: "CC BY-SA 4.0", src: "https://commons.wikimedia.org/wiki/File:IPhone_Duo_fold.jpg" },
       title: "iPhone Duo или Galaxy Z Fold 8: сгъваемите флагмани",
       desc: "Първият сгъваем iPhone срещу Samsung Galaxy Z Fold 8 – екрани, процесори, батерии и защита от вода, и съвети как да пазиш сгъваем телефон.",
       blocks: [
@@ -237,6 +239,7 @@ window.CONTENT = {
     {
       slug: "iphone-17-air-ili-17e", tag: "iPhone", date: "2026-12-05", minutes: 4,
       img: "assets/img/blog/iphone-17-air-ili-17e.webp",
+      credit: { by: "Ahmad Ali Karim", lic: "CC0", src: "https://commons.wikimedia.org/wiki/File:IPhone_17_launch_at_Apple_TRX_Malaysia_19.jpg" },
       title: "iPhone 17, iPhone Air или iPhone 17e – коя версия да избера",
       desc: "Сравнение на iPhone 17, iPhone Air и iPhone 17e – екран, процесор, батерия, тегло и SIM, и за кого е подходящ всеки модел.",
       blocks: [
@@ -255,6 +258,7 @@ window.CONTENT = {
     {
       slug: "galaxy-s26-s26-plus-ili-ultra", tag: "Samsung", date: "2026-12-05", minutes: 4,
       img: "assets/img/blog/galaxy-s26-s26-plus-ili-ultra.webp",
+      credit: { by: "Rawpixel.com", lic: "CC0", src: "https://commons.wikimedia.org/wiki/File:Smartphone_use_at_railway_station.jpg" },
       title: "Galaxy S26, S26+ или S26 Ultra – разликите",
       desc: "Сравнение на трите модела Samsung Galaxy S26 – размер и резолюция на екрана, процесор, камера 200 MP при Ultra, батерия и тегло.",
       blocks: [
@@ -279,6 +283,7 @@ window.CONTENT = {
     {
       slug: "galaxy-s26-fe-ili-s26", tag: "Samsung", date: "2026-12-05", minutes: 3,
       img: "assets/img/blog/galaxy-s26-fe-ili-s26.webp",
+      credit: { by: "Nenad Stojkovic", lic: "CC BY 2.0", src: "https://commons.wikimedia.org/wiki/File:Young_business_woman_with_curly_hair_in_uniform_using_smartphone_at_home._(51487906519).jpg" },
       title: "Galaxy S26 FE или Galaxy S26: струва ли си разликата",
       desc: "Galaxy S26 FE срещу Galaxy S26 – по-голям екран и батерия или по-нов процесор и по-компактен корпус. Какво получаваш за разликата в цената.",
       blocks: [
@@ -305,6 +310,7 @@ window.CONTENT = {
     {
       slug: "galaxy-a17-a27-a37-a57", tag: "Samsung", date: "2026-12-05", minutes: 4,
       img: "assets/img/blog/galaxy-a17-a27-a37-a57.webp",
+      credit: { by: "Océanos y dados", lic: "CC0", src: "https://commons.wikimedia.org/wiki/File:Smartphone_Use.jpg" },
       title: "Galaxy A17, A27, A37 или A57: кой Samsung от серия A да избера",
       desc: "Четирите нови модела от серия Galaxy A един до друг – процесор, видео, защита от вода, слот за карта памет – и кой за кого е.",
       blocks: [
@@ -327,6 +333,7 @@ window.CONTENT = {
     {
       slug: "galaxy-z-fold-8-ultra-i-z-flip-8", tag: "Samsung", date: "2026-12-05", minutes: 4,
       img: "assets/img/blog/galaxy-z-fold-8-ultra-i-z-flip-8.webp",
+      credit: { by: "Samsung", lic: "CC BY 3.0", src: "https://commons.wikimedia.org/wiki/File:Galaxy_Z_Flip_%26_Galaxy_Z_Fold.jpg" },
       title: "Galaxy Z Fold 8, Fold 8 Ultra и Z Flip 8 – кой сгъваем Samsung",
       desc: "Новите сгъваеми Samsung един до друг – екрани, камера 200 MP при Fold 8 Ultra, батерии и какво означава защита IP48.",
       blocks: [
@@ -349,6 +356,7 @@ window.CONTENT = {
     {
       slug: "schupen-displey-remont-ili-nov-telefon", tag: "Сервиз", date: "2026-12-05", minutes: 4,
       img: "assets/img/blog/schupen-displey-remont-ili-nov-telefon.webp",
+      credit: { by: "Ashwin Kumar from Bangalore, India", lic: "CC BY-SA 2.0", src: "https://commons.wikimedia.org/wiki/File:Samsung_Galaxy_S2_shattered_screen.jpg" },
       title: "Счупен дисплей: ремонт или нов телефон?",
       desc: "Кога да смениш дисплея и кога е по-добре да купиш нов телефон, какви видове дисплеи има и колко струва ремонтът за популярните модели.",
       blocks: [
@@ -376,6 +384,7 @@ window.CONTENT = {
     {
       slug: "telefonat-ne-se-zarezhda", tag: "Сервиз", date: "2026-12-05", minutes: 3,
       img: "assets/img/blog/telefonat-ne-se-zarezhda.webp",
+      credit: { by: "OnionBulb", lic: "CC BY-SA 4.0", src: "https://commons.wikimedia.org/wiki/File:XiaomiMiNote2charging20210904183242.jpg" },
       title: "Телефонът не се зарежда – букса, кабел или батерия?",
       desc: "Какво да провериш сам, преди да донесеш телефона в сервиза, как да почистиш буксата безопасно и кога е време за смяна на букса или батерия.",
       blocks: [
@@ -405,6 +414,7 @@ window.CONTENT = {
     {
       slug: "kak-proticha-remontat-v-gdmobil", tag: "Сервиз", date: "2026-12-05", minutes: 3,
       img: "assets/img/blog/kak-proticha-remontat-v-gdmobil.webp",
+      credit: { by: "Redaktion NdW", lic: "CC BY 2.0", src: "https://commons.wikimedia.org/wiki/File:Repair_Lab_(48115787881).jpg" },
       title: "Как протича ремонтът в GDMobil и какво да подготвиш",
       desc: "Стъпките при ремонт в сервиза на GDMobil в Гоце Делчев – преглед, цена преди ремонта, срок и гаранция – и какво да направиш, преди да оставиш телефона.",
       blocks: [
