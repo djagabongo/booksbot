@@ -6,7 +6,7 @@ export const agentsOn = () => !!(process.env.ANTHROPIC_API_KEY && process.env.TE
 /** Таен ключ между функциите – изчислява се от токена на бота. */
 export const agentKey = () => createHash("sha256").update("gdm-agent:" + (process.env.TELEGRAM_BOT_TOKEN || "")).digest("hex").slice(0, 48);
 
-const DEFAULTS = { drafts: true, weekly: true };
+const DEFAULTS = { drafts: true, weekly: true, newsletter: true };
 export async function agentConfig() {
   try { return { ...DEFAULTS, ...((await getStore({ name: "gdmobil-orders", consistency: "strong" }).get("agent/config", { type: "json" })) || {}) }; }
   catch { return DEFAULTS; }

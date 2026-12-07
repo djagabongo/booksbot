@@ -46,6 +46,8 @@ export async function morningReport(site, { force = false } = {}) {
   }
   // AI агенти в понеделник: анализ на седмицата и публикации (изключват се от /agents в бота)
   if (weekday === "Mon" && !force) await startAgent({ task: "weekly" });
+  // 1-во число: AI подготвя месечния бюлетин – тръгва към абонатите само след одобрение в Telegram
+  if (today.endsWith("-01") && !force) await startAgent({ task: "newsletter", auto: true });
   try { // броячите на AI агентите
     for (const b of (await store.list({ prefix: "agent/count/" })).blobs) if (b.key.slice(12) < D(10)) await store.delete(b.key);
   } catch {}

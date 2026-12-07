@@ -20,14 +20,14 @@ export async function tg(method, body, ms = 6000) {
 }
 
 /** Изпраща файл (напр. PDF) в чата на магазина. */
-export async function tgFile(bytes, name, caption = "", keyboard = null, chat = tgChat()) {
+export async function tgFile(bytes, name, caption = "", keyboard = null, chat = tgChat(), type = "application/pdf") {
   const token = process.env.TELEGRAM_BOT_TOKEN;
   if (!token || !chat) return null;
   const fd = new FormData();
   fd.append("chat_id", chat);
   if (caption) fd.append("caption", String(caption).slice(0, 1000));
   if (keyboard?.length) fd.append("reply_markup", JSON.stringify({ inline_keyboard: keyboard }));
-  fd.append("document", new Blob([bytes], { type: "application/pdf" }), name);
+  fd.append("document", new Blob([bytes], { type }), name);
   try {
     const r = await fetch(`${process.env.TELEGRAM_API || "https://api.telegram.org"}/bot${token}/sendDocument`, { method: "POST", body: fd, signal: AbortSignal.timeout(15000) });
     const j = await r.json().catch(() => null);

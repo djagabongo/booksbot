@@ -10,6 +10,8 @@ import { tg, tgFile, notify, tgOn, tgChat, hookSecret, statusKeyboard } from "..
 import { issueInvoice, getInvoice, proformaOf, invoicePdf, pdfName, sellerInfo, invoicesReady } from "../lib/invoice.mjs";
 import { updateOrder, statusLabels, saveWarranty, mailDocument } from "./orders.mjs";
 import { startAgent, agentsOn, agentConfig } from "../lib/agentstart.mjs";
+import { newsletterTest, newsletterSend } from "../lib/newsletter.mjs";
+import { newsListId } from "../lib/mail.mjs";
 import { morningReport } from "./morning.mjs";
 import {
   sofiaDay, eur, periodReport, pendingReport, appointmentsReport, loadBase, loadOverrides,
@@ -29,11 +31,11 @@ const COMMANDS = [
   ["sale", "Намаление: /sale s26 ultra 10"], ["promo", "Промо код: /promo KOLEDA10 10% до 31.12"], ["promos", "Промо кодовете и използванията"],
   ["watching", "Кой чака намаление"], ["warranty", "Гаранционна карта: /warranty GD-… IMEI 24"],
   ["ai", "Въпрос към AI асистента (или просто пиши)"], ["posts", "AI: публикации за мрежите"], ["analyze", "AI: анализ на седмицата"],
-  ["review", "AI: отговор на отзив: /review текст"], ["agents", "Настройки на AI агентите"], ["help", "Всички команди"],
+  ["review", "AI: отговор на отзив: /review текст"], ["newsletter", "AI: месечен бюлетин за абонатите"], ["agents", "Настройки на AI агентите"], ["help", "Всички команди"],
 ];
 const ALIAS = { днес: "today", вчера: "yesterday", седмица: "week", месец: "month", чакащи: "pending", часове: "appointments", час: "appointments", поръчка: "order", ттн: "ttn", търси: "find", цена: "price", има: "stock", наличност: "stock", няма: "nostock", помощ: "help", start: "start", меню: "menu",
   оферта: "quote", бележка: "note", намаление: "sale", промо: "promo", кодове: "promos", следят: "watching", гаранция: "warranty",
-  аи: "ai", агент: "ai", асистент: "ai", публикации: "posts", постове: "posts", анализ: "analyze", отзив: "review", агенти: "agents" };
+  аи: "ai", агент: "ai", асистент: "ai", публикации: "posts", постове: "posts", анализ: "analyze", отзив: "review", агенти: "agents", бюлетин: "newsletter" };
 const HELP = `🤖 Команди на GDMobil бота
 📋 /menu – меню с бутони за всичко (или бутонът „📋 Меню“ отдолу)
 
@@ -71,8 +73,9 @@ const HELP = `🤖 Команди на GDMobil бота
 /posts [тема] – публикации за Facebook/Instagram/Google
 /analyze – анализ на седмицата с препоръки
 /review текст на отзива – отговор на отзив в Google
+/newsletter [тема] – месечен бюлетин: преглед, тест до теб и изпращане до абонатите с бутон
 /ai нов – започни нов разговор · /agents – настройки
-Към „Пиши на колега“ и новите запитвания идва чернова на отговор с бутон „Изпрати“. В понеделник сутрин – анализ и публикации.
+Към „Пиши на колега“ и новите запитвания идва чернова на отговор с бутон „Изпрати“. В понеделник сутрин – анализ и публикации, на 1-во число – чернова на бюлетина.
 Агентите не променят нищо сами – само след твоя бутон.
 
 Може и на кирилица без наклонена черта: „днес“, „чакащи“, „цена a56 329“, „няма a56“, „анализ“, „публикации“.
@@ -202,6 +205,7 @@ const MENUS = {
     [B("💬 Питай асистента", "p|ai"), B("🧹 Нов разговор", "c|ainew")],
     [B("📣 Публикации за седмицата", "c|posts"), B("📣 Публикации по тема", "p|posts")],
     [B("📈 Анализ на седмицата", "c|analyze"), B("⭐ Отговор на отзив", "p|review")],
+    [B("✉️ Бюлетин за месеца", "c|newsletter"), B("✉️ Бюлетин по тема", "p|newsletter")],
     [B("⬅️ Назад", "m|main")],
   ]],
   set: ["⚙️ Настройки", [
@@ -217,7 +221,7 @@ const PROMPTS = {
   warranty: ["Номер, IMEI и месеци", "GD-261207-1850 356789012345678 24"], find: ["Модел", "galaxy a56"], price: ["Модел и нова цена", "s26 ultra 1149"],
   stock: ["Модел, който е в наличност", "a56"], nostock: ["Модел, който е по заявка", "a56"], sale: ["Модел и % намаление (0 = махни)", "s26 ultra 10"],
   promo: ["Код, отстъпка и по желание срок, минимум, брой", "KOLEDA10 10% до 31.12"], promooff: ["Кой код да изключа", "KOLEDA10"], promoon: ["Кой код да включа", "KOLEDA10"],
-  ai: ["Въпрос към асистента", "колко продадохме тази седмица?"], posts: ["Тема на публикациите", "коледни подаръци"], review: ["Текстът на отзива", "Много бързо ми смениха екрана!"],
+  ai: ["Въпрос към асистента", "колко продадохме тази седмица?"], posts: ["Тема на публикациите", "коледни подаръци"], newsletter: ["Тема на бюлетина", "подаръци за празниците"], review: ["Текстът на отзива", "Много бързо ми смениха екрана!"],
 };
 const BOTTOM = { "📋 Меню": "menu", "📊 Днес": "today", "⏳ Чакащи": "pending", "🧠 Питай AI": "?ai" };
 const bottomKb = () => ({ keyboard: [[{ text: "📋 Меню" }, { text: "📊 Днес" }], [{ text: "⏳ Чакащи" }, { text: "🧠 Питай AI" }]], resize_keyboard: true, is_persistent: true });
@@ -288,6 +292,7 @@ async function command(store, req, chat, text, context) {
     return toAgent(chat, { task: "ask", text: arg }, context);
   }
   if (cmd === "posts") return toAgent(chat, { task: "posts", topic: arg }, context, "📣 Подготвям публикациите – до 1–2 минути…");
+  if (cmd === "newsletter") return toAgent(chat, { task: "newsletter", topic: arg }, context, "✉️ Подготвям бюлетина – до 2–3 минути…");
   if (cmd === "analyze") return toAgent(chat, { task: "analyze" }, context, "📈 Анализирам продажбите, клиентите и каталога – до 2–3 минути…");
   if (cmd === "review") {
     if (arg.length < 5) return reply(chat, "Постави текста на отзива: /review Много бързо ми смениха екрана…");
@@ -410,6 +415,7 @@ async function toAgent(chat, payload, context, wait) {
 const agentsKb = (cfg) => [
   [{ text: `${cfg.drafts ? "✅" : "⬜"} Чернови на отговори (чат и запитвания)`, callback_data: "g|drafts" }],
   [{ text: `${cfg.weekly ? "✅" : "⬜"} Понеделник: анализ и публикации`, callback_data: "g|weekly" }],
+  [{ text: `${cfg.newsletter ? "✅" : "⬜"} 1-во число: чернова на бюлетина`, callback_data: "g|newsletter" }],
 ];
 async function agentsMenu(store, chat) {
   if (!agentsOn()) return reply(chat, "AI агентите са изключени – липсва ANTHROPIC_API_KEY в Netlify.");
@@ -478,6 +484,44 @@ async function agentCallback(store, req, q, chat, key, act, answer, context) {
   if (lines.length) return reply(chat, lines.join("\n") + (lines.some((l) => /цена|наличност|по заявка|−\d|намаление|Промо/.test(l)) ? "\nВижда се в сайта до минута." : ""));
 }
 
+// ---------- месечен бюлетин (черновата я прави AI агентът) ----------
+async function newsCallback(store, req, q, chat, a, id, answer, context) {
+  if (!/^[a-f0-9]{10}$/.test(id || "")) return answer();
+  const d = await store.get("news/" + id, { type: "json" });
+  if (!d) return answer("Черновата не е намерена");
+  const site = siteOf(req);
+  const drop = () => tg("editMessageReplyMarkup", { chat_id: chat, message_id: q.message.message_id, reply_markup: { inline_keyboard: [] } });
+  if (d.status === "sent") { await answer("Вече е изпратен"); return drop(); }
+  if (a === "test") {
+    await answer("Изпращам…");
+    const ok = await newsletterTest(d, site);
+    return reply(chat, ok ? `📧 Тестовото писмо е изпратено на ${process.env.MAIL_OWNER || process.env.MAIL_FROM}.` : "⚠️ Тестовото писмо не тръгна – провери Brevo (BREVO_API_KEY и MAIL_FROM) в админ панела.");
+  }
+  if (a === "again") {
+    await answer("Пиша нов вариант…"); await drop();
+    await store.setJSON("news/" + id, { ...d, status: "replaced" });
+    return toAgent(chat, { task: "newsletter", topic: d.topic || "", previous: `${d.subject}\n${d.title}\n${d.intro}\nПродукти: ${(d.picks || []).map((p) => p.name).join(", ")}` }, context, "✉️ Пиша нов вариант – до 2–3 минути…");
+  }
+  if (a === "no") { await store.setJSON("news/" + id, { ...d, status: "cancelled" }); await answer("Отказан"); await drop(); return reply(chat, "✖️ Бюлетинът е отказан."); }
+  if (d.status !== "draft") { await answer("Черновата вече не е активна"); return drop(); }
+  if (a === "send") {
+    await answer();
+    if (!newsListId()) return reply(chat, "⚠️ Липсва BREVO_LIST_ID в Netlify – номерът на списъка с абонати в Brevo (Contacts → Lists). Добави го и пусни сайта отново.");
+    return reply(chat, `✅ Да изпратя ли „${d.subject}“ на всички абонати от списъка в Brevo (№ ${newsListId()})?\nПисмото не може да се върне след изпращане.`,
+      [[{ text: "✅ Да, изпрати сега", callback_data: `n|go|${id}` }, { text: "Не", callback_data: `n|keep|${id}` }]]);
+  }
+  if (a === "keep") { await answer("Добре"); return drop(); }
+  if (a === "go") {
+    await store.setJSON("news/" + id, { ...d, status: "sending" }); // срещу двойно натискане
+    await answer("Изпращам…"); await drop();
+    const r = await newsletterSend(d, site);
+    await store.setJSON("news/" + id, { ...d, status: r.ok ? "sent" : r.id ? "failed" : "draft", campaignId: r.id || null, sentAt: r.ok ? new Date().toISOString() : null });
+    return reply(chat, r.ok ? `✅ Бюлетинът „${d.subject}“ тръгна към абонатите (кампания № ${r.id} в Brevo). Отварянията и кликовете са в Brevo → Campaigns.` : "⚠️ " + r.error, r.ok || r.id ? null : newsKeyboardLite(id));
+  }
+  return answer();
+}
+const newsKeyboardLite = (id) => [[{ text: "✅ Опитай пак", callback_data: `n|send|${id}` }, { text: "📧 Тест до мен", callback_data: `n|test|${id}` }]];
+
 // ---------- фактури и проформи ----------
 async function sendDoc(chat, inv) {
   const kbd = inv.email ? [[{ text: "✉️ Изпрати на клиента", callback_data: `f|${inv.kind === "invoice" ? "mi" : "mp"}|${inv.kind === "invoice" ? inv.no : inv.ref}` }]] : [];
@@ -543,13 +587,14 @@ async function callback(store, req, q, context) {
   }
   if (kind === "g") { // включване/изключване на AI функциите
     const cfg = await agentConfig();
-    if (!["drafts", "weekly"].includes(a)) return answer();
+    if (!["drafts", "weekly", "newsletter"].includes(a)) return answer();
     cfg[a] = !cfg[a];
     await store.setJSON("agent/config", cfg);
     await answer(cfg[a] ? "Включено" : "Изключено");
     return tg("editMessageReplyMarkup", { chat_id: chat, message_id: q.message.message_id, reply_markup: { inline_keyboard: agentsKb(cfg) } });
   }
   if (kind === "f") return docCallback(store, q, chat, a, b, answer);
+  if (kind === "n") return newsCallback(store, req, q, chat, a, b, answer, context);
   if (kind === "o") { // покажи поръчка
     const o = await store.get("o/" + a, { type: "json" });
     await answer();

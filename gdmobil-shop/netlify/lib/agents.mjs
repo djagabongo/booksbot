@@ -7,7 +7,9 @@ import Anthropic from "@anthropic-ai/sdk";
 import { betaTool } from "@anthropic-ai/sdk/helpers/beta/json-schema";
 import { getStore } from "@netlify/blobs";
 import { randomBytes } from "node:crypto";
-import { tg, tgChat } from "./telegram.mjs";
+import { tg, tgChat, tgFile } from "./telegram.mjs";
+import { pickOf, renderNewsletter, newsKeyboard } from "./newsletter.mjs";
+import { newsListId } from "./mail.mjs";
 import {
   sofiaDay, eur, pendingReport, appointmentsReport, staleRepairs, loadBase, loadOverrides, findProducts, gkey, productOf,
   variantState, variantLabel, watchingReport,
@@ -439,6 +441,83 @@ async function review(ctx, text) {
   return sendLong(`⭐ Отговор на отзив – копирай и постави в Google Business:\n\n${out || "Не успях – опитай отново."}`);
 }
 
+// ---------- месечен бюлетин ----------
+const MONTHS = ["януари", "февруари", "март", "април", "май", "юни", "юли", "август", "септември", "октомври", "ноември", "декември"];
+async function newsletter(ctx, { topic = "", previous = "" } = {}) {
+  const { store, site } = ctx;
+  let baseP = null, ovP = null;
+  const base = () => (baseP ||= loadBase(site)), ov = () => (ovP ||= loadOverrides());
+  let draft = null;
+  const submit = betaTool({
+    name: "submit_newsletter",
+    description: "Записва готовия бюлетин за преглед от собственика. Цените и снимките на продуктите се взимат автоматично от каталога по product_key. Извикай го веднъж накрая.",
+    inputSchema: { type: "object", properties: {
+      subject: { type: "string", description: "тема на писмото, до 70 знака" },
+      preheader: { type: "string", description: "текст за преглед в пощата, до 110 знака" },
+      eyebrow: { type: "string", description: "надзаглавие, напр. „Новини за декември“" },
+      title: { type: "string", description: "заглавие, до 60 знака" },
+      intro: { type: "string", description: "2–4 кратки абзаца, разделени с празен ред; без Markdown" },
+      button_text: { type: "string" }, button_url: { type: "string", description: "връзка в сайта (страница на продукт, категория или /service/)" },
+      picks_title: { type: "string" },
+      product_keys: { type: "array", items: { type: "string" }, description: "точно 3 product_key от find_products, налични в магазина" },
+      service: { type: "string", description: "по желание: 1–2 изречения за сервиза; цени само от ценоразписа във фактите" },
+    }, required: ["subject", "title", "intro", "button_text", "button_url", "product_keys"] },
+    run: async (x) => {
+      const [b, o] = await Promise.all([base(), ov()]);
+      const keys = [...new Set((x.product_keys || []).map(String))];
+      if (keys.length !== 3) return "Грешка: нужни са точно 3 различни product_key.";
+      const picks = keys.map((k) => pickOf(b, o, k, site));
+      const bad = keys.filter((k, i) => !picks[i]);
+      if (bad.length) return `Грешка: няма такива продукти в каталога: ${bad.join(", ")}. Вземи product_key от find_products.`;
+      const out = picks.filter((p) => !p.inStock).map((p) => p.name);
+      if (out.length) return `Грешка: не са в наличност: ${out.join(", ")}. Избери други.`;
+      const u = String(x.button_url || "");
+      const button_url = u.startsWith(site) ? u : u.startsWith("/") ? site + u : site + "/";
+      const cut = (s, n) => String(s || "").trim().slice(0, n);
+      draft = { subject: cut(x.subject, 90), preheader: cut(x.preheader, 140), eyebrow: cut(x.eyebrow, 60), title: cut(x.title, 90), intro: cut(x.intro, 1500),
+        button: { text: cut(x.button_text, 40), url: button_url }, picks_title: cut(x.picks_title, 60), picks, service: cut(x.service, 300) };
+      return "Записано. Собственикът ще го прегледа. Напиши в 1–2 изречения защо избра тези продукти и тема.";
+    },
+  });
+  const m = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Sofia", month: "numeric" }).format(new Date());
+  const system = `Ти си маркетинг агентът на GDMobil – магазин и сервиз за телефони, таблети и аксесоари в Гоце Делчев. Подготвяш месечния имейл бюлетин за абонатите (на български, обръщение на „ти“).
+${header(site)}
+Стъпки: sales_report за последните 30 дни; catalog_overview; customer_signals за 30 дни; find_products за кандидатите. После submit_newsletter.
+- Тема: какво е полезно за клиентите този месец (${MONTHS[Number(m) - 1]}) – сезон, празници, нови или популярни модели, продукти с намаление, които хората следят, сервизът.
+- 3 продукта, налични в магазина, с реален повод (намаление, най-продавани, следени, нов модел). Цените не ги пиши в текста – слагат се автоматично от каталога.
+- Не измисляй характеристики, отстъпки, срокове, количества или „най-ниски цени“. Не слагай промо кодове, освен ако собственикът не е поискал.
+- Кратко и ясно: заглавие до 60 знака, текст до ~120 думи. Без Markdown и без емоджи в темата (най-много 1).${await facts(site)}`;
+  const ask = `Подготви бюлетина за този месец${topic ? `. Тема от собственика: ${String(topic).slice(0, 300)}` : ""}.${previous ? `
+
+Собственикът иска нов вариант – друга тема или друг ъгъл и поне 2 различни продукта от предишния:
+<previous>
+${String(previous).slice(0, 1500)}
+</previous>` : ""}`;
+  const note = plain(await run({ system, messages: [{ role: "user", content: ask }], tools: [...makeTools(ctx, { only: POST_TOOLS }), submit], effort: "medium", maxIter: 16 }), site);
+  if (!draft) return sendLong("✉️ Не успях да подготвя бюлетина. Опитай отново с /newsletter или с тема: /newsletter коледни подаръци.");
+  const id = randomBytes(5).toString("hex");
+  draft = { ...draft, id, topic, status: "draft", createdAt: new Date().toISOString() };
+  await store.setJSON("news/" + id, draft);
+  const list = newsListId();
+  const summary = `✉️ Бюлетин – чернова
+
+Тема: ${draft.subject}
+Заглавие: ${draft.title}
+
+${draft.intro}
+
+Продукти: ${draft.picks.map((p) => `${p.name} – ${p.from ? "от " : ""}${eur(p.price)}`).join(" · ")}
+Бутон: ${draft.button.text} → ${draft.button.url}${note ? `
+
+🤖 ${note.slice(0, 400)}` : ""}
+
+${list ? "Прегледай файла или си изпрати тестово писмо, после „Изпрати на абонатите“." : "⚠️ Липсва BREVO_LIST_ID в Netlify – без него бюлетинът не може да тръгне към абонатите (тестовото писмо работи)."}`;
+  await sendLong(summary);
+  const html = renderNewsletter(draft, site).replace(/\{\{\s*mirror\s*\}\}/g, site + "/").replace(/\{\{\s*unsubscribe\s*\}\}/g, site + "/unsubscribe/");
+  const ok = await tgFile(new TextEncoder().encode(html), `byuletin-${id}.html`, "Отвори файла, за да видиш писмото.", newsKeyboard(id), tgChat(), "text/html");
+  if (!ok) await sendLong("Избери:", newsKeyboard(id));
+}
+
 /** Изпълнява задача от фоновата функция. */
 export async function runTask(p, site) {
   const store = ordersStore();
@@ -446,6 +525,7 @@ export async function runTask(p, site) {
   if (p.task === "ping") return sendLong("✅ Проверка: фоновите AI агенти работят. Пиши на бота свободно или /help.");
   if (["draft_live", "draft_order"].includes(p.task) && !cfg.drafts) return;
   if (p.task === "weekly" && !cfg.weekly) return;
+  if (p.task === "newsletter" && p.auto && !cfg.newsletter) return;
   if (!(await budgetOk(store))) {
     if (!["draft_live", "draft_order"].includes(p.task)) await sendLong("⚠️ Дневният лимит за AI агентите е достигнат (AGENT_DAILY_LIMIT). Опитай утре или увеличи лимита в Netlify.");
     return;
@@ -458,5 +538,6 @@ export async function runTask(p, site) {
   if (p.task === "draft_live" && /^[a-z0-9]{12}$/.test(p.cid || "")) return draftLive(ctx, p);
   if (p.task === "draft_order" && REF_RX.test(p.ref || "")) return draftOrder(ctx, p);
   if (p.task === "review") return review(ctx, p.text);
+  if (p.task === "newsletter") return newsletter(ctx, p);
   if (p.task === "weekly") { await analyze(ctx); return posts({ ...ctx, proposals: [] }); }
 }
