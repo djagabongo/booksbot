@@ -848,3 +848,7 @@ if __name__ == "__main__":
         sys.exit(__doc__)
     build_catalog(args[0])
     build_legal(args[0])
+    # ръчни корекции на характеристиките (tools/fix_specs.py)
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import fix_specs
+    fix_specs.main()
