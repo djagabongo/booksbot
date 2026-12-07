@@ -8,6 +8,7 @@ import { createHash, randomInt, timingSafeEqual } from "node:crypto";
 import vm from "node:vm";
 import { selfFetch } from "../lib/self.mjs";
 import { tg, tgOn, tgChat } from "../lib/telegram.mjs";
+import { startAgent, agentsOn, agentConfig } from "../lib/agentstart.mjs";
 
 
 const MODEL = "claude-opus-5-5";
@@ -209,6 +210,7 @@ async function live(req, url, ip) {
   });
   if (!msg?.message_id) return json({ error: "not_sent" }, 502);
   await s.setJSON("tgmsg/" + msg.message_id, { cid, at: new Date().toISOString() });
+  if (agentsOn() && (await agentConfig()).drafts) await startAgent({ task: "draft_live", cid, reply_to: msg.message_id }); // AI чернова на отговор
   return json({ ok: true, n: c.msgs.length });
 }
 
@@ -281,3 +283,9 @@ export default async (req, context) => {
 };
 
 export const config = { path: "/api/chat" };
+
+/** Фактите за магазина (същите като на асистента в сайта) – за AI агентите в Telegram. */
+export async function shopFacts(site) {
+  const [{ store, chat }, kb] = await Promise.all([loadSettings(), loadSiteKnowledge({ url: site + "/" }, null)]);
+  return systemPrompt(store, kb, ownerKnowledge(chat));
+}

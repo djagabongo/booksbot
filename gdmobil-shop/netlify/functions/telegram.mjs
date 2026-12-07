@@ -8,6 +8,7 @@ import { randomBytes } from "node:crypto";
 import { adminAuth } from "../lib/auth.mjs";
 import { tg, notify, tgOn, tgChat, hookSecret, statusKeyboard } from "../lib/telegram.mjs";
 import { updateOrder, statusLabels, saveWarranty } from "./orders.mjs";
+import { startAgent, agentsOn, agentConfig } from "../lib/agentstart.mjs";
 import {
   sofiaDay, eur, periodReport, pendingReport, appointmentsReport, loadBase, loadOverrides,
   findProducts, productOf, gkey, productText, variantChoices, variantState, applyChange, watchingReport,
@@ -24,10 +25,13 @@ const COMMANDS = [
   ["price", "Нова цена: /price s26 ultra 1199"], ["stock", "В наличност: /stock a56"], ["nostock", "По заявка: /nostock a56"],
   ["quote", "Оферта за ремонт: /quote R-… 89 2 дни"], ["note", "Бележка към клиента: /note GD-… текст"],
   ["sale", "Намаление: /sale s26 ultra 10"], ["promo", "Промо код: /promo KOLEDA10 10% до 31.12"], ["promos", "Промо кодовете и използванията"],
-  ["watching", "Кой чака намаление"], ["warranty", "Гаранционна карта: /warranty GD-… IMEI 24"], ["help", "Всички команди"],
+  ["watching", "Кой чака намаление"], ["warranty", "Гаранционна карта: /warranty GD-… IMEI 24"],
+  ["ai", "Въпрос към AI асистента (или просто пиши)"], ["posts", "AI: публикации за мрежите"], ["analyze", "AI: анализ на седмицата"],
+  ["review", "AI: отговор на отзив: /review текст"], ["agents", "Настройки на AI агентите"], ["help", "Всички команди"],
 ];
 const ALIAS = { днес: "today", вчера: "yesterday", седмица: "week", месец: "month", чакащи: "pending", часове: "appointments", час: "appointments", поръчка: "order", ттн: "ttn", търси: "find", цена: "price", има: "stock", наличност: "stock", няма: "nostock", помощ: "help", start: "help",
-  оферта: "quote", бележка: "note", намаление: "sale", промо: "promo", кодове: "promos", следят: "watching", гаранция: "warranty" };
+  оферта: "quote", бележка: "note", намаление: "sale", промо: "promo", кодове: "promos", следят: "watching", гаранция: "warranty",
+  аи: "ai", агент: "ai", асистент: "ai", публикации: "posts", постове: "posts", анализ: "analyze", отзив: "review", агенти: "agents" };
 const HELP = `🤖 Команди на GDMobil бота
 
 📊 Справки
@@ -59,7 +63,16 @@ const HELP = `🤖 Команди на GDMobil бота
 /promo KOLEDA10 off – изключи · on – включи
 /promos – всички кодове и колко пъти са използвани
 
-Може и на кирилица без наклонена черта: „днес“, „чакащи“, „цена a56 329“, „няма a56“.
+🧠 AI агенти
+Пиши свободно, напр. „колко Samsung продадохме този месец?“, „кои ремонти закъсняват?“, „сложи 5% на A-серията“ – асистентът проверява данните и предлага действия с бутон.
+/posts [тема] – публикации за Facebook/Instagram/Google
+/analyze – анализ на седмицата с препоръки
+/review текст на отзива – отговор на отзив в Google
+/ai нов – започни нов разговор · /agents – настройки
+Към „Пиши на колега“ и новите запитвания идва чернова на отговор с бутон „Изпрати“. В понеделник сутрин – анализ и публикации.
+Агентите не променят нищо сами – само след твоя бутон.
+
+Може и на кирилица без наклонена черта: „днес“, „чакащи“, „цена a56 329“, „няма a56“, „анализ“, „публикации“.
 Промените по цените се виждат в сайта до минута и се отбелязват като проверени.`;
 
 // ---------- кратки действия за бутоните (callback_data е до 64 байта) ----------
@@ -166,13 +179,13 @@ async function onReply(store, chat, m) {
   }
   // само отговор на известие за една заявка (не на справка със списък): първият ред без предупрежденията
   const head = String(m.reply_to_message?.text || "").split("\n").find((l) => l.trim() && !l.startsWith("⚠️")) || "";
-  const ref = /^(🛒|🔧|✉️|↩️|📅|📝|🚚|💬)/.test(head) ? (head.match(REF_RX) || [])[1] : null;
+  const ref = /^(🛒|🔧|✉️|↩️|📅|📝|🚚|💬|🤖 Чернова на отговор за )/.test(head) ? (head.match(REF_RX) || [])[1] : null;
   if (ref && !text.startsWith("/")) return sendNote(store, chat, ref.toUpperCase(), text);
   return null;
 }
 
 // ---------- команди ----------
-async function command(store, req, chat, text) {
+async function command(store, req, chat, text, context) {
   const raw = text.trim().replace(/^\//, "").replace(/^(\S+)@\S+/, "$1");
   const [first, ...rest] = raw.split(/\s+/);
   let cmd = first.toLowerCase();
@@ -183,10 +196,28 @@ async function command(store, req, chat, text) {
 
   if (!COMMANDS.some(([c]) => c === cmd)) {
     const m = raw.match(REF_RX); // само номер на поръчка
-    if (m) return command(store, req, chat, "order " + m[1]);
+    if (m && raw.length < 20) return command(store, req, chat, "order " + m[1], context);
     if (text.trim().startsWith("/") || raw.length < 2) return reply(chat, "Не разбрах командата. Напиши /help за списъка.");
-    return command(store, req, chat, "find " + raw); // обикновен текст = търсене на продукт
+    // кратко име на модел („a56“, „iphone 16 pro“) = търсене; всичко друго – към AI асистента
+    if (raw.split(/\s+/).length <= 3 && !/\?/.test(raw)) {
+      const [base, o] = await Promise.all([loadBase(siteOf(req)), loadOverrides()]);
+      if (findProducts(base, o, raw).length || !agentsOn()) return command(store, req, chat, "find " + raw, context);
+    }
+    if (!agentsOn()) return command(store, req, chat, "find " + raw, context);
+    return toAgent(chat, { task: "ask", text: raw }, context);
   }
+  if (cmd === "ai") {
+    if (/^(нов|new|reset|изчисти)$/i.test(arg)) { await store.delete("agent/conv"); return reply(chat, "🧠 Нов разговор с асистента. Питай каквото искаш."); }
+    if (!arg) return reply(chat, "Пиши въпроса си, напр. „колко поръчки имахме тази седмица?“ – може и без /ai.");
+    return toAgent(chat, { task: "ask", text: arg }, context);
+  }
+  if (cmd === "posts") return toAgent(chat, { task: "posts", topic: arg }, context, "📣 Подготвям публикациите – до 1–2 минути…");
+  if (cmd === "analyze") return toAgent(chat, { task: "analyze" }, context, "📈 Анализирам продажбите, клиентите и каталога – до 2–3 минути…");
+  if (cmd === "review") {
+    if (arg.length < 5) return reply(chat, "Постави текста на отзива: /review Много бързо ми смениха екрана…");
+    return toAgent(chat, { task: "review", text: arg }, context, "⭐ Пиша отговор…");
+  }
+  if (cmd === "agents") return agentsMenu(store, chat);
   if (cmd === "help") return reply(chat, HELP);
   if (cmd === "today") return reply(chat, periodReport(await index(), today, today, `Днес (${today.slice(8)}.${today.slice(5, 7)})`));
   if (cmd === "yesterday") { const d = sofiaDay(new Date(Date.now() - 864e5)); return reply(chat, periodReport(await index(), d, d, `Вчера (${d.slice(8)}.${d.slice(5, 7)})`)); }
@@ -287,12 +318,99 @@ async function productStep(store, chat, p, o, op, value) {
   return reply(chat, `${info}\n\nЗа кои варианти: ${what}?`, rows);
 }
 
+// ---------- AI агенти ----------
+async function toAgent(chat, payload, context, wait) {
+  if (!process.env.ANTHROPIC_API_KEY) return reply(chat, "AI агентите използват ANTHROPIC_API_KEY (същия като чата в сайта). Добави го в Netlify и пусни сайта отново.");
+  const ok = await startAgent(payload, context);
+  if (!ok) return reply(chat, "⚠️ AI агентът не можа да стартира. Опитай отново след малко.");
+  if (wait) return reply(chat, wait);
+  return tg("sendChatAction", { chat_id: chat, action: "typing" });
+}
+const agentsKb = (cfg) => [
+  [{ text: `${cfg.drafts ? "✅" : "⬜"} Чернови на отговори (чат и запитвания)`, callback_data: "g|drafts" }],
+  [{ text: `${cfg.weekly ? "✅" : "⬜"} Понеделник: анализ и публикации`, callback_data: "g|weekly" }],
+];
+async function agentsMenu(store, chat) {
+  if (!agentsOn()) return reply(chat, "AI агентите са изключени – липсва ANTHROPIC_API_KEY в Netlify.");
+  const cfg = await agentConfig();
+  const used = Number(await store.get("agent/count/" + sofiaDay(new Date()))) || 0;
+  return reply(chat, `🧠 AI агенти (Claude)\nДнес: ${used} от ${Number(process.env.AGENT_DAILY_LIMIT) || 150} пускания (лимитът се сменя с AGENT_DAILY_LIMIT в Netlify).\n\nАгентите само предлагат – промени и съобщения до клиенти тръгват след твоя бутон.\nНатисни, за да включиш или изключиш:`, agentsKb(cfg));
+}
+
+/** Изпълнява едно потвърдено предложение на агент. Връща ред за отчета. */
+async function execAgent(store, req, act) {
+  if (act.op === "order") {
+    const r = await updateOrder(store, act.ref, { status: act.status, note: act.note, tracking: act.tracking });
+    if (!r) return `✖️ ${act.ref}: няма такава заявка`;
+    const mail = act.note || act.status || act.tracking ? (r.mailed ? " · ✉️ имейл до клиента" : r.order.customer?.email ? "" : " · клиентът няма имейл") : "";
+    return `✅ ${act.label}${mail}`;
+  }
+  if (act.op === "promo") { await applyChange({ entries: [{ op: "promo", id: act.promo.code, value: act.promo }] }); return `✅ ${act.label}`; }
+  if (act.op === "sale") { await applyChange({ entries: [{ op: "sale", id: act.g, value: act.value }], g: act.g }); return `✅ ${act.label}`; }
+  const base = await loadBase(siteOf(req));
+  const ids = (act.ids || []).filter((id) => (base.rows || []).some((r) => r.id === id && gkey(r) === act.g));
+  if (!ids.length) return `✖️ ${act.name}: продуктът вече не е в каталога`;
+  await applyChange({ op: act.op, ids, value: act.value, g: act.g });
+  return `✅ ${act.label}`;
+}
+
+async function agentCallback(store, req, q, chat, key, act, answer, context) {
+  const dropButton = () => {
+    const kbd = (q.message?.reply_markup?.inline_keyboard || []).map((r) => r.filter((b) => b.callback_data !== q.data)).filter((r) => r.length);
+    return tg("editMessageReplyMarkup", { chat_id: chat, message_id: q.message.message_id, reply_markup: { inline_keyboard: kbd } });
+  };
+  if (act.kind === "repost") { await answer("Пиша нов вариант…"); return startAgent({ task: "post_again", topic: act.topic || "", text: act.text }, context); }
+  if (act.done) return answer("Вече е направено");
+  if (act.kind === "livesend") {
+    const chatlog = getStore({ name: "gdmobil-chatlog", consistency: "strong" });
+    const c = await chatlog.get("live/" + act.cid, { type: "json" });
+    if (!c) return answer("Разговорът вече не съществува");
+    c.msgs.push({ who: "s", text: act.text, at: new Date().toISOString() });
+    c.at = new Date().toISOString();
+    await chatlog.setJSON("live/" + act.cid, c);
+    await store.setJSON("tgact/" + key, { ...act, done: true });
+    await answer("✓ Изпратено в чата");
+    await dropButton();
+    return reply(chat, "✓ Отговорът е в чата на клиента.");
+  }
+  if (act.kind === "notesend") {
+    const o = await store.get("o/" + act.ref, { type: "json" });
+    if (!o) return answer("Заявката не е намерена");
+    const r = await updateOrder(store, act.ref, { note: act.text, status: o.type === "inquiry" && o.status === "new" ? "answered" : undefined });
+    await store.setJSON("tgact/" + key, { ...act, done: true });
+    await answer(r.mailed ? "✓ Изпратено" : "Записано");
+    await dropButton();
+    return reply(chat, `📝 ${act.ref}: отговорът е записан${r.mailed ? " и изпратен по имейл" : " (⚠️ имейлът не тръгна – провери Brevo)"}.`);
+  }
+  const list = act.kind === "agentall" ? act.keys : [key];
+  const lines = [];
+  for (const k of list) {
+    const x = k === key ? act : await store.get("tgact/" + k, { type: "json" });
+    if (!x || x.done) continue;
+    try { lines.push(await execAgent(store, req, x)); } catch (e) { lines.push(`✖️ ${x.label}: грешка`); console.log("agent exec", String(e).slice(0, 200)); }
+    await store.setJSON("tgact/" + k, { ...x, done: true });
+  }
+  await store.setJSON("tgact/" + key, { ...act, done: true });
+  await answer(lines.length ? "✓ Готово" : "Вече е направено");
+  if (act.kind === "agentall") await tg("editMessageReplyMarkup", { chat_id: chat, message_id: q.message.message_id, reply_markup: { inline_keyboard: [] } });
+  else await dropButton();
+  if (lines.length) return reply(chat, lines.join("\n") + (lines.some((l) => /цена|наличност|по заявка|−\d|намаление|Промо/.test(l)) ? "\nВижда се в сайта до минута." : ""));
+}
+
 // ---------- бутони ----------
-async function callback(store, req, q) {
+async function callback(store, req, q, context) {
   const chat = String(q.message?.chat?.id || "");
   const [kind, a, b] = String(q.data || "").split("|");
   const answer = (text) => tg("answerCallbackQuery", { callback_query_id: q.id, text: text ? String(text).slice(0, 190) : undefined });
 
+  if (kind === "g") { // включване/изключване на AI функциите
+    const cfg = await agentConfig();
+    if (!["drafts", "weekly"].includes(a)) return answer();
+    cfg[a] = !cfg[a];
+    await store.setJSON("agent/config", cfg);
+    await answer(cfg[a] ? "Включено" : "Изключено");
+    return tg("editMessageReplyMarkup", { chat_id: chat, message_id: q.message.message_id, reply_markup: { inline_keyboard: agentsKb(cfg) } });
+  }
   if (kind === "o") { // покажи поръчка
     const o = await store.get("o/" + a, { type: "json" });
     await answer();
@@ -327,6 +445,7 @@ async function callback(store, req, q) {
     const act = await store.get("tgact/" + a, { type: "json" });
     if (!act || Date.now() - Date.parse(act.at) > 2 * 864e5) return answer("Бутонът е изтекъл – напиши командата отново");
     if (act.kind === "askprice") { await answer(); return reply(chat, `Напиши новата цена така:\n/price ${act.name} 999`); }
+    if (["agent", "agentall", "livesend", "notesend", "repost"].includes(act.kind)) return agentCallback(store, req, q, chat, a, act, answer, context);
     const [base, o] = await Promise.all([loadBase(siteOf(req)), loadOverrides()]);
     const rows = (base.rows || []).filter((r) => gkey(r) === act.g);
     if (!rows.length) return answer("Продуктът не е намерен");
@@ -372,12 +491,12 @@ export default async (req, context) => {
   try {
     if (u?.callback_query) {
       if (String(u.callback_query.message?.chat?.id) !== tgChat()) return json({ ok: true });
-      await callback(store, req, u.callback_query);
+      await callback(store, req, u.callback_query, context);
     } else if (u?.message?.text) {
       const chat = String(u.message.chat.id);
       if (chat !== tgChat()) { await notify("Този бот работи само в чата на магазина.", null, chat); return json({ ok: true }); }
       if (u.message.reply_to_message && (await onReply(store, chat, u.message))) return json({ ok: true });
-      await command(store, req, chat, u.message.text);
+      await command(store, req, chat, u.message.text, context);
     }
   } catch (e) {
     console.log("telegram", String(e?.stack || e).slice(0, 500));

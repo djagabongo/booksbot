@@ -10,6 +10,7 @@ import { runDaily } from "./daily.mjs";
 import { morningReport } from "./morning.mjs";
 import { low30For } from "../lib/prices.mjs";
 import { notify, statusKeyboard } from "../lib/telegram.mjs";
+import { startAgent, agentsOn, agentConfig } from "../lib/agentstart.mjs";
 import { sendMail, mailTest, mailEnabled, brevoContact, newsListId, layout, rows, itemsTable, storeInfo, siteUrl, eur, when } from "../lib/mail.mjs";
 
 export const STATUSES = {
@@ -183,9 +184,9 @@ export async function updateOrder(store, ref, body = {}) {
   const before = { status: o.status, tracking: o.tracking };
   if (body.status && STATUSES[o.type]?.[body.status] && body.status !== o.status) {
     o.status = body.status;
-    o.history.push({ status: body.status, at: new Date().toISOString(), note: clean(body.note, 300) });
+    o.history.push({ status: body.status, at: new Date().toISOString(), note: clean(body.note, 1200) });
   } else if (body.note) {
-    o.history.push({ status: o.status, at: new Date().toISOString(), note: clean(body.note, 300) });
+    o.history.push({ status: o.status, at: new Date().toISOString(), note: clean(body.note, 1200) });
   }
   if (o.appointment && ["cancelled", "done"].includes(o.status)) await store.delete("slot/" + o.appointment); // освобождава часа
   if (typeof body.tracking === "string") o.tracking = clean(body.tracking, 120);
@@ -195,8 +196,8 @@ export async function updateOrder(store, ref, body = {}) {
   const i = index.findIndex((x) => x.ref === ref);
   if (i > -1) index[i] = summary(o);
   await store.setJSON("index", index);
-  const changed = before.status !== o.status || before.tracking !== o.tracking || !!clean(body.note, 300);
-  const mailed = changed && body.notify !== false ? await mailStatus(o, clean(body.note, 300)) : false;
+  const changed = before.status !== o.status || before.tracking !== o.tracking || !!clean(body.note, 1200);
+  const mailed = changed && body.notify !== false ? await mailStatus(o, clean(body.note, 1200)) : false;
   return { order: o, mailed };
 }
 export const statusLabels = (type) => STATUSES[type] || {};
@@ -405,6 +406,8 @@ export default async (req, context) => {
     notifyTelegram(warn + `${appointment ? "📅 Записан час за сервиз" : TYPE_LABEL[o.type]} ${ref}\n\n${o.text}`, statusKeyboard(o, STATUSES[o.type] || {})),
     mailNew(o),
   ]);
+  // AI чернова на отговор за запитванията и заявките за ремонт без час (ако е включено в /agents)
+  if ((o.type === "inquiry" || (o.type === "repair" && !appointment)) && o.customer?.email && agentsOn() && (await agentConfig()).drafts) await startAgent({ task: "draft_order", ref }, context);
   return json({ ok: true, ref, notified });
 };
 

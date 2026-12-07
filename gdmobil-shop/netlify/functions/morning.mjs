@@ -3,6 +3,7 @@
 // Изчиства и изтеклите бутони на бота (tgact/).
 import { getStore } from "@netlify/blobs";
 import { notify, tgOn } from "../lib/telegram.mjs";
+import { startAgent } from "../lib/agentstart.mjs";
 import { sofiaDay, periodReport, pendingReport, appointmentsReport, loadBase, loadOverrides, compareReport, staleRepairs } from "../lib/shopbot.mjs";
 
 export async function morningReport(site, { force = false } = {}) {
@@ -43,6 +44,11 @@ export async function morningReport(site, { force = false } = {}) {
     const M = ["", "януари", "февруари", "март", "април", "май", "юни", "юли", "август", "септември", "октомври", "ноември", "декември"];
     await notify(compareReport(index, force && !today.endsWith("-01") ? `Този месец до ${end.slice(8)}.${end.slice(5, 7)} (проба)` : `Месец ${M[Number(end.slice(5, 7))]} ${end.slice(0, 4)}`, start, end, pStart, pEnd, `${M[Number(pEnd.slice(5, 7))][0].toUpperCase() + M[Number(pEnd.slice(5, 7))].slice(1)}`));
   }
+  // AI агенти в понеделник: анализ на седмицата и публикации (изключват се от /agents в бота)
+  if (weekday === "Mon" && !force) await startAgent({ task: "weekly" });
+  try { // броячите на AI агентите
+    for (const b of (await store.list({ prefix: "agent/count/" })).blobs) if (b.key.slice(12) < D(10)) await store.delete(b.key);
+  } catch {}
   // разговорите от чата на сайта се пазят до 30 дни
   try {
     const chat = getStore({ name: "gdmobil-chatlog", consistency: "strong" });
