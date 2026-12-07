@@ -915,6 +915,19 @@
     const compatNames = [...new Set(p.compat || [])].map((k) => [k, MODEL_NAMES[k] || MK_NAME.get(k)]).filter(([, n]) => n);
     const similar = PRODUCTS.filter((x) => x !== p && x.cat === p.cat && (p.cat === "accessories" ? x.sub === p.sub && (x.compat || []).some((k) => (p.compat || []).includes(k)) : x.brand === p.brand))
       .sort((a, b) => Math.abs((a.min ?? 0) - (p.min ?? 0)) - Math.abs((b.min ?? 0) - (p.min ?? 0))).slice(0, 8);
+    // „Сравни с подобни“: до 2 модела от други марки в същия ценови диапазон (±15%, после ±25%), по един от марка
+    const rivals = canCompare(p) && p.min ? (() => {
+      const fold = (x) => /Fold|Flip|Razr|Magic V\d|Mate X|Find N|Mix Flip|\bDuo\b|\bTrifold/i.test(x.name); // сгъваемите – само помежду си
+      const pool = PRODUCTS.filter((x) => x !== p && x.cat === p.cat && x.brand !== p.brand && x.min && Object.keys(x.specs || {}).length >= 4 && fold(x) === fold(p));
+      for (const tol of [0.15, 0.25]) {
+        const near = pool.filter((x) => Math.abs(x.min - p.min) <= p.min * tol)
+          .sort((a, b) => (b.def.stock ? 1 : 0) - (a.def.stock ? 1 : 0) || Math.abs(a.min - p.min) - Math.abs(b.min - p.min));
+        const out = [];
+        for (const x of near) if (!out.some((y) => y.brand === x.brand)) { out.push(x); if (out.length === 2) break; }
+        if (out.length === 2) return out;
+      }
+      return [];
+    })() : [];
     const recent = state.recent.slice(1).map((s) => BY_SLUG.get(s)).filter(Boolean).slice(0, 8);
     const keySpecs = ["Дисплей", "Основна камера", "Батерия", "Процесор"].filter((k) => p.specs[k]);
 
@@ -966,6 +979,8 @@
         <a class="link" href="#/c/accessories?model=${p.mk}">Всички ${compatAcc.length} ${icon("arrow")}</a></div>
         <div class="rail">${((cardModel = p.mk), "")}${compatAcc.slice(0, 12).map((x) => card(x)).join("")}${((cardModel = ""), "")}</div></div>` : ""}
 
+      ${rivals.length ? `<div class="pd-section"><div class="section__head"><div><span class="eyebrow">Сравни преди да избереш</span><h2>Други модели около ${eur(p.min)}</h2></div></div>
+        ${blockCompare([p.slug, ...rivals.map((x) => x.slug)], /^(Размер на дисплея|Тип дисплей|Чипсет|Операционна система|Основна камера|Капацитет)$/)}</div>` : ""}
       ${similar.length ? `<div class="pd-section"><div class="section__head"><div><span class="eyebrow">${p.cat === "accessories" ? "За същия модел" : "Още от " + esc(p.brand)}</span><h2>Подобни продукти</h2></div></div><div class="rail">${similar.map(card).join("")}</div></div>` : ""}
       ${recent.length ? `<div class="pd-section"><div class="section__head"><div><span class="eyebrow">За теб</span><h2>Последно разгледани</h2></div></div><div class="rail">${recent.map(card).join("")}</div></div>` : ""}
     </section>
@@ -1858,7 +1873,7 @@ ${showPL ? plSection() : ""}
     return `<div class="g-cmp g-rep"><table class="specs"><thead><tr><th>Модел</th>${window.REPAIR_COLS.map((c) => `<th>${esc(c.name)}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr><th><a class="link" href="#/service#prices?pl=${slugify(r.b + " " + r.m)}">${esc(r.b)} ${esc(r.m)}</a></th>${r.p.map((v) => `<td>${cell(v)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
       <p class="g-cmp__more muted small">Ориентировъчни цени с ДДС (част и труд). Точната цена казваме след преглед.</p>`;
   }
-  function blockCompare(slugs) {
+  function blockCompare(slugs, only) { // only – по избор: регулярен израз за редовете, които да се покажат
     const ps = slugs.map((s) => BY_SLUG.get(s)).filter(Boolean);
     if (ps.length < 2) return "";
     const id = "gcmp" + Math.random().toString(36).slice(2, 7);
@@ -1870,7 +1885,7 @@ ${showPL ? plSection() : ""}
         rows.push(`<tr class="g-cmp__sec"><th colspan="${ps.length + 1}">${esc(title)}</th></tr>`);
         kv.forEach(([k]) => {
           const vals = sec.map((ss) => (ss.find(([t]) => t === title)?.[1] || []).find(([kk]) => kk === k)?.[1] ?? "—");
-          if (/детайли/i.test(k)) return;
+          if (/детайли/i.test(k) || (only && !only.test(k))) return;
           rows.push(`<tr><th>${esc(k)}</th>${vals.map((v) => `<td>${esc(v)}</td>`).join("")}</tr>`);
         });
       });
