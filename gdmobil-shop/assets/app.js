@@ -3124,6 +3124,7 @@ ${showPL ? plSection() : ""}
   function renderStatic() {
     $$("[data-addr]").forEach((e) => (e.textContent = S.address));
     $$("[data-maps]").forEach((e) => (e.href = S.maps));
+    if (/^https:\/\//.test(window.REVIEWS?.writeUrl || "")) $$("[data-greview]").forEach((e) => (e.href = window.REVIEWS.writeUrl));
     $$("[data-tel]").forEach((e) => { e.href = "tel:" + tel; e.textContent = S.phone; });
     $$("[data-mail]").forEach((e) => { e.href = "mailto:" + S.email; e.textContent = S.email; });
     $$("[data-hours]").forEach((e) => (e.innerHTML = hoursHtml()));

@@ -103,7 +103,9 @@
           blocks: g.blocks.filter((b) => Array.isArray(b) && KINDS.includes(b[0]) && (b[0] !== "cta" || (b[1] && okHref(b[1].href)))) }));
     }
     // 5) отзиви и статистика
-    if (o.reviews && typeof o.reviews === "object") window.REVIEWS = o.reviews;
+    // връзка за отзив в Google Business Profile по подразбиране (админът може да я смени)
+    window.REVIEWS = { writeUrl: "https://g.page/r/CebpscEiju0iEBM/review", ...(o.reviews && typeof o.reviews === "object" ? o.reviews : {}) };
+    if (!window.REVIEWS.writeUrl) window.REVIEWS.writeUrl = "https://g.page/r/CebpscEiju0iEBM/review";
     if (o.analytics && typeof o.analytics === "object") window.ANALYTICS = o.analytics;
   }
 

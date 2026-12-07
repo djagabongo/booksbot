@@ -979,7 +979,7 @@
     $("#main").innerHTML = `<div class="adm-page">
       <section class="adm-box"><h2>Google профил</h2><div class="adm-grid">
         <label class="field"><span>Връзка към профила в Google Maps</span><input class="input" data-r="googleUrl" type="url" value="${esc(R.googleUrl || "")}" placeholder="https://maps.app.goo.gl/…" /></label>
-        <label class="field"><span>Връзка „Остави отзив“</span><input class="input" data-r="writeUrl" type="url" value="${esc(R.writeUrl || "")}" placeholder="https://g.page/r/…/review" /></label>
+        <label class="field"><span>Връзка „Остави отзив“</span><input class="input" data-r="writeUrl" type="url" value="${esc(R.writeUrl || "")}" placeholder="https://g.page/r/CebpscEiju0iEBM/review" /></label>
         <label class="field"><span>Среден рейтинг</span><input class="input" data-r="rating" type="number" min="1" max="5" step="0.1" value="${esc(R.rating || "")}" placeholder="4.9" /></label>
         <label class="field"><span>Брой отзиви</span><input class="input" data-r="count" type="number" min="0" value="${esc(R.count || "")}" /></label></div>
         <p class="muted small">Връзката за отзив се взима от Google Business Profile → „Поискай отзиви“. Рейтингът и броят се обновяват ръчно.</p>

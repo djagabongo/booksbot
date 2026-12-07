@@ -105,7 +105,7 @@ export async function repairFollowups(store, S, now = Date.now()) {
   try { ov = (await getStore({ name: "gdmobil-settings" }).get("overrides", { type: "json" })) || {}; } catch {}
   const R = ov.reviews || {};
   if (R.followup === false) return 0;
-  const review = /^https:\/\/[^\s"<>]+$/.test(R.writeUrl || "") ? R.writeUrl : "";
+  const review = /^https:\/\/[^\s"<>]+$/.test(R.writeUrl || "") ? R.writeUrl : "https://g.page/r/CebpscEiju0iEBM/review"; // по подразбиране: Google Business Profile
   const index = (await store.get("index", { type: "json" })) || [];
   let sent = 0;
   for (const x of index.slice(0, 1500)) {
