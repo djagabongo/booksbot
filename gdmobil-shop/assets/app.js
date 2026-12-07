@@ -198,6 +198,7 @@
     eye: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
     bag: '<path d="M6 7h12l-1 13H7L6 7z"/><path d="M9 7a3 3 0 0 1 6 0"/>',
     chevL: '<path d="m15 18-6-6 6-6"/>',
+    chat: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/>',
     chevR: '<path d="m9 18 6-6-6-6"/>',
     history: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>',
     trend: '<path d="m3 17 6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
@@ -224,13 +225,21 @@
     return v.disc ? v.base : Math.round((p.min / (1 - p.disc / 100)) * 100) / 100;
   }
 
+  // само един етикет – най-важният: намаление > ново > хит (по-спокойни карти)
   function badgesHtml(p, cls) {
-    const b = [
-      p.tags.sale && `<span class="badge badge--sale">-${p.disc}%</span>`,
-      p.tags.new && `<span class="badge badge--new">Ново</span>`,
-      p.tags.hot && `<span class="badge badge--hot">Хит</span>`,
-    ].filter(Boolean);
-    return b.length ? `<div class="${cls}">${b.join("")}</div>` : "";
+    const b = p.tags.sale ? `<span class="badge badge--sale">-${p.disc}%</span>`
+      : p.tags.new ? `<span class="badge badge--new">Ново</span>`
+      : p.tags.hot ? `<span class="badge badge--hot">Хит</span>` : "";
+    return b ? `<div class="${cls}">${b}</div>` : "";
+  }
+  // кратки характеристики за картата: екран и батерия (от каталога), иначе памет
+  const shortSpec = (v) => String(v || "").replace(/\s*\(.*$/, "").replace(/mAh.*/, "mAh").trim();
+  function specChips(p) {
+    if (p.cat !== "phones" && p.cat !== "tablets") return "";
+    const sp = p.specs || {};
+    const st = p.opts.storage || [];
+    const list = [sp["Дисплей"] && shortSpec(sp["Дисплей"]), sp["Батерия"] && shortSpec(sp["Батерия"]), !sp["Батерия"] && st.length && (st.length > 1 ? `${st[0]} – ${st[st.length - 1]}` : st[0])].filter(Boolean).slice(0, 2);
+    return list.length ? `<div class="card__specs">${list.map((x) => `<span>${esc(x)}</span>`).join("")}</div>` : "";
   }
 
   function card(p) {
@@ -249,7 +258,7 @@
     const href = `#/p/${p.slug}${mv && mv !== p.def ? `?v=${mv.id}` : ""}`;
     const action =
       p.kind === "g" && p.variants.length > 1
-        ? `<a class="card__go" href="${href}" aria-label="Избери вариант на ${esc(p.name)}">${icon("arrow")}</a>`
+        ? `<a class="card__pick" href="${href}" aria-label="Избери памет и цвят на ${esc(p.name)}">Избери</a>`
         : p.min == null
           ? `<a class="card__go" href="#/inquiries?topic=${encodeURIComponent(p.name)}" aria-label="Запитване за ${esc(p.name)}">${icon("mail")}</a>`
           : `<button class="card__go card__go--add" data-add="${p.def.id}" aria-label="Добави ${esc(p.name)} в количката">${icon("plus")}</button>`;
@@ -264,7 +273,7 @@
       <div class="card__body">
         <span class="card__brand">${esc(p.brand || p.sub || "")}</span>
         <a class="card__title" href="${href}">${esc(p.name.replace(new RegExp("^" + p.brand.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\s+", "i"), ""))}</a>
-        ${opts}
+        ${opts}${specChips(p)}
         <div class="card__foot"><div class="card__price">${priceHtml(p)}</div>${action}</div>
       </div>
     </article>`;
@@ -295,80 +304,53 @@
     const recent = state.recent.map((s) => BY_SLUG.get(s)).filter(Boolean);
     const hasSale = PRODUCTS.some((p) => p.tags.sale && p.cat === "phones");
     const topTabs = ["Всички", "Нови", ...(hasSale ? ["Намалени"] : []), "Apple", "Samsung", "Xiaomi", "Honor"];
-    const accModels = [...new Set(FEATURED.map((p) => p.mk).filter((k) => k && PRODUCTS.some((x) => x.cat === "accessories" && (x.compat || []).includes(k))))].slice(0, 2);
+    const myMk = myModel();
+    const accModels = [...new Set([myMk, ...FEATURED.map((p) => p.mk)].filter((k) => k && PRODUCTS.some((x) => x.cat === "accessories" && (x.compat || []).includes(k))))].slice(0, 2);
     const accTabs = [["Препоръчани", "all"], ["Намаления", "sale"], ...accModels.map((k) => ["За " + (MODEL_NAMES[k] || k).replace(/^\S+\s/, ""), "model", k])];
 
     const preHero = view.querySelector(".tile--hero .tile__phone"); // готовата снимка от страницата за Google – запазва се, без да се зарежда наново
+    const myKey = myModel();
+    const myName = MODEL_NAMES[myKey] || "";
     view.innerHTML = `
-    <section class="container bento">
-      ${hero ? `<div class="hero-slider" id="heroSlider" aria-roledescription="carousel" aria-label="Предложения">
-      <a class="tile tile--hero hero-slide is-on" href="#/p/${hero.slug}" data-slide="0">
+    <section class="container home-top">
+      ${hero ? `<div class="tile tile--hero hero1">
         <div class="tile__glow"></div>
         <div class="tile__copy">
           <h1 class="eyebrow eyebrow--dark">Телефони и сервиз в Гоце Делчев</h1>
-          <div class="display">Новият ти телефон <em>е тук.</em></div>
-          <p>${esc(hero.name)} – избери памет и цвят. Вземи го от магазина без такса или с доставка до теб.</p>
-          <div class="tile__row">
-            <span class="btn btn--ember">Виж модела ${icon("arrow")}</span>
-            <span class="tile__price"><small>от</small> ${eur(hero.min)}</span>
+          <a class="display hero1__title" href="#/p/${hero.slug}">${esc(hero.name.replace(hero.brand + " ", ""))}</a>
+          <p>Ела да го пипнеш, преди да решиш. Резервирай онлайн – пазим го за теб в магазина.</p>
+          <span class="tile__price hero1__price"><small>от</small> ${eur(hero.min)}</span>
+          <div class="tile__row hero1__btns">
+            <a class="btn btn--ember" href="#/p/${hero.slug}">Разгледай ${icon("arrow")}</a>
+            <button type="button" class="btn btn--glass" data-reserve="${hero.slug}">${icon("pin")} Резервирай и пробвай</button>
           </div>
         </div>
-        ${S.heroImage ? `<img src="${esc(S.heroImage)}" alt="${esc(hero.name)}" class="tile__phone" width="630" height="640" fetchpriority="high">`
-          : `<span class="tile__phone tile__phone--plinth"><img src="${esc(full(hero.img))}" alt="${esc(hero.name)}" fetchpriority="high"></span>`}
-      </a>
-      ${heroExtraSlides()}</div>` : ""}
-      ${second ? `<a class="tile tile--light tile--wide" href="#/p/${second.slug}">
-        <div class="tile__copy">
-          <span class="eyebrow">Ново · ${esc(second.brand)}</span>
-          <h2>${esc(second.name.replace(second.brand + " ", ""))}</h2>
-          <p class="muted">${plural((second.opts.color || []).length, "цвят", "цвята")} · ${esc((second.opts.storage || []).join(" / "))}</p>
-          <span class="tile__price"><small>от</small> ${eur(second.min)}</span>
-        </div>
-        <span class="plinth"><img src="${esc(full(second.img))}" alt="${esc(second.name)}"></span>
-      </a>` : ""}
-      <a class="tile tile--ember" href="#/service">
-        <span class="eyebrow eyebrow--dark">Сервиз</span>
-        <h3>Счупен екран?<br>Слаба батерия?</h3>
-        <p>Ремонт от <b>15 €</b> с оферта преди ремонта</p>
-        <span class="tile__cta">Запитване за ремонт ${icon("arrow")}</span>
-      </a>
-      <a class="tile tile--ink" href="#/c/accessories">
-        <span class="eyebrow eyebrow--dark">Аксесоари</span>
-        <h3>${ACC_READY ? counts.accessories.toLocaleString("bg-BG") + " аксесоара" : "Аксесоари"}</h3>
-        <p>Калъфи, протектори, зарядни, слушалки</p>
-        <img src="assets/img/airpods.webp" alt="" class="tile__acc" loading="lazy">
-      </a>
-    </section>
-
-    <section class="container">
-      <div class="ticker" tabindex="0" role="region" aria-label="Най-търсени модели">
-        <span>${icon("store")}<b>Вземане без такса</b></span>
-        <span>${icon("truck")}<b>Еконт и Спиди</b></span>
-        <span>${icon("shield")}<b>14 дни за отказ</b></span>
-        <span>${icon("wrench")}<b>Сервиз на място</b></span>
+        <a href="#/p/${hero.slug}" class="hero1__media" tabindex="-1" aria-hidden="true">${S.heroImage ? `<img src="${esc(S.heroImage)}" alt="" class="tile__phone" width="630" height="640" fetchpriority="high">`
+          : `<span class="tile__phone tile__phone--plinth"><img src="${esc(full(hero.img))}" alt="" fetchpriority="high"></span>`}</a>
+      </div>` : ""}
+      <div class="home-quick">
+        <a class="qcard qcard--me" href="#/moyat-telefon">
+          <span class="qcard__ic">${icon("phone")}</span>
+          <span><b>${myName ? "Моят телефон: " + esc(myName) : "Какъв телефон имаш?"}</b><small>${myName ? "Калъфи, протектори и цени за ремонт само за него" : "Избери го веднъж – показваме калъфи, протектори и ремонт само за него"}</small></span>
+          ${icon("chevR", "ic qcard__go")}
+        </a>
+        <a class="qcard qcard--finder" href="#/nameri">
+          <span class="qcard__num">3</span>
+          <span><b>Не знаеш кой телефон?</b><small>3 въпроса и ти показваме най-подходящите от магазина</small></span>
+          <span class="qcard__cta">Започни</span>
+        </a>
+        <a class="qcard qcard--svc" href="#/service#estimate">
+          <span class="qcard__ic">${icon("wrench")}</span>
+          <span><b>Счупен телефон?</b><small>Снимай го и виж цената от ценоразписа</small></span>
+          ${icon("chevR", "ic qcard__go")}
+        </a>
       </div>
     </section>
 
-    <section class="container section">
-      <div class="section__head"><div><span class="eyebrow">Категории</span><h2>Какво търсиш?</h2></div><a href="#/c/all" class="link">Целият каталог ${icon("arrow")}</a></div>
-      <div class="cats">
-        ${window.CATEGORIES.map((c) => `<a class="cat" href="#/c/${c.key}">
-          <span class="cat__img"><img src="${esc(c.img)}" alt="" loading="lazy"></span>
-          <b>${esc(c.name)}</b><small>${c.key === "accessories" && !ACC_READY ? "Калъфи, зарядни и още" : plural(counts[c.key], "продукт", "продукта")}</small></a>`).join("")}
-        <a class="cat cat--svc" href="#/service"><span class="cat__img"><img src="assets/img/service-hero.svg" alt="" loading="lazy"></span>
-          <b>Сервиз</b><small>Ремонт с ясна цена</small></a>
-      </div>
-    </section>
-
-    ${whyBlock()}
-
-    <section class="section section--brands">
-      <div class="container section__head"><div><span class="eyebrow">Марки</span><h2>Пазарувай по марка</h2></div><a href="#/c/phones" class="link">Всички телефони ${icon("arrow")}</a></div>
-      ${logoMarquee(brands.map(([b, n]) => ({ name: b, logo: C.logos[b], href: `#/c/phones?brand=${encodeURIComponent(b)}`, sub: plural(n, "модел", "модела") })))}
-    </section>
+    ${promoCards()}
 
     <section class="container section">
-      <div class="section__head"><div><span class="eyebrow">Топ модели</span><h2>Подбрани смартфони</h2></div>
+      <div class="section__head"><div><span class="eyebrow">Телефони</span><h2>Подбрани смартфони</h2></div>
         <div class="seg seg--tabs" role="tablist" id="topTabs">${topTabs.map((t, i) => `<button role="tab" aria-selected="${i === 0}" data-top="${t}">${t}</button>`).join("")}</div>
       </div>
       <div class="grid grid--4" id="topGrid"></div>
@@ -376,48 +358,33 @@
     </section>
 
     <section class="container section">
-      <div class="section__head"><div><span class="eyebrow">Аксесоари</span><h2>Хитове в аксесоарите</h2></div>
+      <div class="svc-card">
+        <div class="svc-card__copy">
+          <span class="eyebrow eyebrow--dark">Сервиз на място</span>
+          <h2>Счупен телефон?<br>Снимай го.</h2>
+          <p>Избери модела и какво не работи – веднага виждаш цената от нашия ценоразпис. Ремонтираме само след като потвърдиш цената и срока.</p>
+          <div class="chips-row">${(window.REPAIR_COLS || []).slice(0, 5).map((c) => `<a class="chip chip--dark" href="/servis/${esc(c.slug || "")}/">${esc(c.name)}</a>`).join("")}</div>
+          <div class="tile__row"><a class="btn btn--ember" href="#/service#estimate">${icon("camera")} Снимай и виж цена</a><a class="btn btn--glass" href="#/service#prices">Всички цени</a></div>
+        </div>
+        <ul class="band__prices">${window.REPAIRS.slice(0, 5).map((r) => `<li><span class="band__ic">${icon(r.icon)}</span><span>${esc(r.title)}</span><b>${esc(r.price)}</b></li>`).join("")}</ul>
+      </div>
+    </section>
+
+    <section class="container section">
+      <div class="section__head"><div><span class="eyebrow">Аксесоари</span><h2>${myName ? "Аксесоари – и за " + esc(myName.replace(/^\S+\s/, "")) : "Хитове в аксесоарите"}</h2></div>
         <div class="seg seg--tabs" role="tablist" id="accTabs">${accTabs.map(([t], i) => `<button role="tab" aria-selected="${i === 0}" data-acc="${i}">${esc(t)}</button>`).join("")}</div>
       </div>
       <div class="grid grid--4" id="accGrid"></div>
       <div class="more"><a class="btn btn--ghost" id="accMore" href="#/c/accessories">Всички аксесоари ${icon("arrow")}</a></div>
     </section>
 
-    <section class="container section">
-      <div class="finder">
-        <div class="finder__copy">
-          <span class="eyebrow">Съвместимост</span>
-          <h2>Аксесоари за твоя модел</h2>
-          <p class="muted">Избери модел и разгледай калъфи, протектори и други предложения, в чието описание е посочен твоят телефон.</p>
-        </div>
-        <form class="finder__form" id="finderForm">
-          <label class="lbl" for="finderModel">Твоят модел</label>
-          ${modelSelect("finderModel", store.get("mymodel", ""))}
-          <button class="btn btn--primary btn--block" type="submit">Покажи аксесоарите ${icon("arrow")}</button>
-          <small class="muted">Провери точния модел и съвместимостта преди покупка.</small>
-        </form>
-      </div>
-    </section>
-
     ${recent.length ? `<section class="container section">
       <div class="section__head"><div><span class="eyebrow">За теб</span><h2>Последно разгледани</h2></div></div>
       <div class="rail">${recent.slice(0, 8).map(card).join("")}</div></section>` : ""}
 
-    <section class="band">
-      <div class="container band__inner">
-        <div class="band__copy">
-          <span class="eyebrow eyebrow--dark">Сервиз GDMobil</span>
-          <h2>Ремонт с ясна цена – още преди да започнем.</h2>
-          <p>Изпрати модел и описание на проблема. Получаваш ориентировъчна цена и срок, а крайната оферта потвърждаваш след преглед.</p>
-          <div class="tile__row"><a class="btn btn--ember" href="#/service#form">Запитване за ремонт ${icon("arrow")}</a><a class="btn btn--glass" href="#/service#prices">Всички цени</a></div>
-        </div>
-        <ul class="band__prices">${window.REPAIRS.slice(0, 6).map((r) => `<li><span class="band__ic">${icon(r.icon)}</span><span>${esc(r.title)}</span><b>${esc(r.price)}</b></li>`).join("")}</ul>
-      </div>
+    <section class="container section section--brands-s">
+      <div class="brand-row">${brands.map(([b]) => `<a href="#/c/phones?brand=${encodeURIComponent(b)}" title="${esc(b)}"><img src="${esc(C.logos[b])}" alt="${esc(b)}" loading="lazy"></a>`).join("")}</div>
     </section>
-
-    ${CT.blog.length ? `<section class="container section">
-      <div class="section__head"><div><span class="eyebrow">Блог</span><h2>Новини и съвети</h2></div><a class="link" href="#/blog">Всички статии ${icon("arrow")}</a></div>
-      <div class="g-cards">${CT.blog.slice(0, 3).map(postCard).join("")}</div></section>` : ""}
 
     ${contactBlock()}`;
 
@@ -431,7 +398,6 @@
       $$("#topTabs [data-top]").forEach((b) => b.setAttribute("aria-selected", b.dataset.top === brand));
     };
     $("#topTabs").addEventListener("click", (e) => { const b = e.target.closest("[data-top]"); if (b) drawTop(b.dataset.top); });
-    initHeroSlider();
     const newHero = view.querySelector(".tile--hero .tile__phone");
     if (preHero && newHero && preHero.getAttribute("src") === newHero.getAttribute("src")) newHero.replaceWith(preHero);
     drawTop("Всички");
@@ -448,14 +414,7 @@
       $$("#accTabs [data-acc]").forEach((b) => b.setAttribute("aria-selected", b.dataset.acc === String(i)));
     };
     $("#accTabs").addEventListener("click", (e) => { const b = e.target.closest("[data-acc]"); if (b) drawAcc(+b.dataset.acc); });
-    drawAcc(0);
-
-    $("#finderForm").addEventListener("submit", (e) => {
-      e.preventDefault();
-      const v = $("#finderModel").value;
-      if (!v) return toast("Избери модел");
-      go(`#/c/accessories?model=${encodeURIComponent(v)}`);
-    });
+    drawAcc(Math.max(0, myMk ? accTabs.findIndex((t) => t[2] === myMk) : 0));
     if (scrollTo) requestAnimationFrame(() => $("#" + scrollTo)?.scrollIntoView({ behavior: "smooth" }));
   }
 
@@ -673,8 +632,8 @@
     $("#filtersAside").innerHTML = fh;
     $("#filterBody").innerHTML = fh.replaceAll('name="fsub"', 'name="fsub2"');
     $("#resCount").textContent = plural(list.length, "продукт", "продукта");
-    if (cat.model) store.set("mymodel", cat.model);
-    const my = store.get("mymodel", "");
+    if (cat.model) setMyModel(cat.model);
+    const my = myModel();
     $("#myModel").innerHTML = cat.key === "accessories" && !cat.model && my && MODEL_NAMES[my]
       ? `<a class="my-model" href="#/c/accessories?model=${encodeURIComponent(my)}">${icon("phone")}<span>Покажи само аксесоарите за <b>моя ${esc(MODEL_NAMES[my])}</b></span>${icon("arrow")}</a>` : "";
     cardModel = cat.model || "";
@@ -858,7 +817,7 @@
   }
 
   function pickVariant(p, cur, k, val) {
-    if (k === "model") { const v = p.variants.find((x) => x.model === val); if (v?.vmk) store.set("mymodel", v.vmk); }
+    if (k === "model") { const v = p.variants.find((x) => x.model === val); if (v?.vmk) setMyModel(v.vmk); }
     const prio = OPT_KEYS.filter((o) => o !== k);
     const score = (v) => prio.reduce((s, o, i) => s + (v[o] === cur[o] ? 8 >> i : 0), 0);
     return p.variants.filter((v) => v[k] === val).sort((a, b) => score(b) - score(a) || (a.price ?? 1e9) - (b.price ?? 1e9))[0] || cur;
@@ -930,6 +889,9 @@
     })() : [];
     const recent = state.recent.slice(1).map((s) => BY_SLUG.get(s)).filter(Boolean).slice(0, 8);
     const keySpecs = ["Дисплей", "Основна камера", "Батерия", "Процесор"].filter((k) => p.specs[k]);
+    // комплект: по един калъф, протектор и зарядно (в наличност, с цена) от аксесоарите за модела
+    const bundle = p.cat === "phones" ? ["Калъфи", "Протектори", "Зарядни"].map((sub) => compatAcc.find((x) => x.sub === sub && x.def.price != null && x.def.stock)).filter(Boolean) : [];
+    let specOpen = false;
 
     const preImg = view.querySelector(".seo-pre .pd__stage img") || view.querySelector("#pdImg"); // снимката от страницата за Google – остава, без мигане
     view.innerHTML = `<section class="container page">
@@ -950,10 +912,11 @@
           ${badgesHtml(p, "pd__badges")}
           <h1>${esc(p.name)}</h1>
           <p class="muted pd__codes" id="pdCodes"></p>
+          ${keySpecs.length ? `<div class="keyspecs"><h2 class="keyspecs__t">Накратко</h2>${keySpecs.map((k) => `<div><small>${esc(k)}</small><b>${esc(p.specs[k])}</b></div>`).join("")}${dims(p) ? `<button type="button" class="keyspecs__size" data-size="${p.slug}">${icon("swap")} Сравни размера</button>` : ""}</div>` : ""}
           ${p.desc ? `<div class="pd__desc pd__desc--own">${esc(p.desc).split(/\n{2,}/).map((x) => `<p>${x.replace(/\n/g, "<br>")}</p>`).join("")}</div>` : p.cat === "accessories" ? `<p class="pd__desc">${esc(accDesc(p))}</p>` : ""}
           <div class="config" id="config"></div>
           <div class="pd__buy" id="pdBuy"></div>
-          ${keySpecs.length ? `<div class="keyspecs">${keySpecs.map((k) => `<div><small>${esc(k)}</small><b>${esc(p.specs[k])}</b></div>`).join("")}</div>` : ""}
+          ${isPhone(p) && p.min != null ? `<button type="button" class="try-card" id="pdTry" data-reserve="${p.slug}">${icon("pin")}<span><b>Резервирай и ела да го пробваш</b><small>Пазим го за теб в магазина · без предплащане</small></span>${icon("arrow")}</button>` : ""}
           <div class="pd__tools">
             <button class="btn btn--ghost btn--sm" data-fav="${p.slug}" id="pdFav">${icon("heart")} <span></span></button>
             ${canCompare(p) ? `<button class="btn btn--ghost btn--sm" data-cmp="${p.slug}" id="pdCmp">${icon("swap")} <span></span></button>` : ""}
@@ -974,6 +937,12 @@
       ${compatNames.length ? `<div class="pd-section"><h2>Съвместими модели${compatNames.length > 12 ? ` <span class="muted small">(${compatNames.length})</span>` : ""}</h2><div class="tags compat-tags">${compatNames.slice(0, 12).map(([k, n]) => `<a class="chip" href="#/c/accessories?model=${k}">${esc(n)}</a>`).join("")}</div>
         ${compatNames.length > 12 ? `<details class="compat-more"><summary>Покажи всички ${compatNames.length} модела</summary><div class="tags compat-tags">${compatNames.slice(12).map(([k, n]) => `<a class="chip" href="#/c/accessories?model=${k}">${esc(n)}</a>`).join("")}</div></details>` : ""}
         <p class="muted small">Провери точния модел и съвместимостта преди покупка.</p></div>` : ""}
+
+      ${bundle.length ? `<div class="pd-section bundle" id="bundle"><div class="section__head"><div><span class="eyebrow">Комплект с едно натискане</span><h2>Вземи го заедно с</h2></div></div>
+        <div class="bundle__box"><div class="bundle__items">
+          <label class="bundle__it bundle__it--main"><input type="checkbox" checked disabled><span class="bundle__img">${imgTag(p.img, "")}</span><span class="bundle__txt"><b>${esc(p.name)}</b><small id="bundleMain"></small></span></label>
+          ${bundle.map((x) => `<label class="bundle__it"><input type="checkbox" checked data-bid="${x.def.id}" data-bp="${x.def.price}"><span class="bundle__img">${imgTag(x.def.img || x.img, "")}</span><span class="bundle__txt"><b>${esc(x.name)}</b><small>${esc(x.sub || "")} · ${eur(x.def.price, true)}</small></span></label>`).join("")}
+        </div><div class="bundle__sum"><span>Общо</span><b id="bundleSum"></b><button class="btn btn--primary btn--block" type="button" id="bundleAdd">${icon("bag")} Добави всичко</button><small class="muted">Аксесоарите са подбрани за ${esc(p.name.replace(p.brand + " ", ""))}. Провери съвместимостта в описанието им.</small></div></div></div>` : ""}
 
       ${compatAcc.length ? `<div class="pd-section"><div class="section__head"><div><span class="eyebrow">Допълни</span><h2>Аксесоари за ${esc(p.name.replace(p.brand + " ", ""))}</h2></div>
         <a class="link" href="#/c/accessories?model=${p.mk}">Всички ${compatAcc.length} ${icon("arrow")}</a></div>
@@ -1016,11 +985,22 @@
       $("#config").innerHTML = configHtml(p, cur);
       $("#pdBuy").innerHTML = buyHtml(p, cur);
       fillLow30();
-      $("#stickyBuy").innerHTML = cur.price == null ? "" : `<div><b>${eur(cur.price, true)}</b><small>${esc([cur.storage, cur.color].filter(Boolean).join(" · ") || p.name)}</small></div><button class="btn btn--primary" data-add="${cur.id}">${icon("bag")} В количката</button>`;
+      $("#stickyBuy").innerHTML = cur.price == null ? "" : `<div><b>${eur(cur.price, true)}</b><small>${esc([cur.storage, cur.color].filter(Boolean).join(" · ") || p.name)}</small></div><button class="icon-btn sticky-buy__chat" data-open-chat aria-label="Въпрос за продукта">${icon("chat")}</button><button class="btn btn--primary" data-add="${cur.id}">${icon("bag")} В количката</button>`;
+      if ($("#pdTry")) $("#pdTry").dataset.vid = cur.id;
+      drawBundle();
       drawSpecs();
       syncProductTools(p);
       history.replaceState(null, "", `#/p/${p.slug}${cur !== p.def ? "?v=" + cur.id : ""}`);
       lastPath = routeKey();
+    };
+    const drawBundle = () => {
+      if (!$("#bundle")) return;
+      $("#bundleMain").textContent = cur.price == null ? "Цена при запитване" : `${[cur.storage, cur.color].filter(Boolean).join(" · ")} · ${eur(cur.price, true)}`;
+      const sel = $$("#bundle [data-bid]:checked");
+      const sum = (cur.price || 0) + sel.reduce((a, x) => a + +x.dataset.bp, 0);
+      $("#bundleSum").textContent = eur(Math.round(sum * 100) / 100, true);
+      $("#bundleAdd").disabled = cur.price == null;
+      $("#bundleAdd").innerHTML = `${icon("bag")} ${sel.length ? `Добави всичко (${sel.length + 1})` : "Добави телефона"}`;
     };
     const drawSpecs = () => {
       const base = [
@@ -1029,8 +1009,10 @@
       ].filter(Boolean);
       const render = (sections) => {
         const secs = [["Избрана конфигурация", base], ...sections];
-        $("#specsSec").innerHTML = `<div class="section__head"><div><span class="eyebrow">Всичко за модела</span><h2>Технически характеристики</h2></div></div>
-          <div class="specgrid">${secs.map(([t, rows]) => `<section class="specbox"><h3>${esc(t)}</h3><dl>${rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(specVal(k, v))}</dd></div>`).join("")}</dl></section>`).join("")}</div>`;
+        const n = secs.reduce((a, [, r]) => a + r.length, 0);
+        $("#specsSec").innerHTML = `<details class="specs-det" ${specOpen ? "open" : ""}><summary><span><span class="eyebrow">Всичко за модела</span><h2>Всички характеристики</h2></span><small class="muted">${n} параметъра</small>${icon("chevR")}</summary>
+          <div class="specgrid">${secs.map(([t, rows]) => `<section class="specbox"><h3>${esc(t)}</h3><dl>${rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(specVal(k, v))}</dd></div>`).join("")}</dl></section>`).join("")}</div></details>`;
+        $("#specsSec details").addEventListener("toggle", (e) => { specOpen = e.target.open; });
       };
       if (p.kind !== "g") {
         const rows = Object.entries(p.specs);
@@ -1061,6 +1043,17 @@
       openZoom(galleryOf(p, cur), gi, p.name);
     });
     $("#pdShare").addEventListener("click", (e) => { e.stopPropagation(); shareMenu(p, e.currentTarget); });
+    if ($("#bundle")) {
+      $("#bundle").addEventListener("change", drawBundle);
+      $("#bundleAdd").addEventListener("click", (e) => {
+        if (cur.price == null) return;
+        const ids = [cur.id, ...$$("#bundle [data-bid]:checked").map((x) => +x.dataset.bid)];
+        ids.forEach((id) => { const l = state.cart.find((x) => x.id === id); if (l) l.qty++; else state.cart.push({ id, qty: 1 }); });
+        saveState("cart"); renderCart(); flyToCart(e.currentTarget);
+        track("Комплект в количката");
+        toast(`✓ ${ids.length === 1 ? "Телефонът е добавен" : `Добавени са ${ids.length} продукта`} в количката`, "#cart", "Виж количката");
+      });
+    }
     $("#pdShip")?.addEventListener("click", () => openShipCalc({ w: Math.round(((SHIP_W[p.cat] || 0.3) + 0.2) * 10) / 10, cod: cur.price || 0, title: p.name }));
     $("#pdWatch")?.addEventListener("click", () => openWatch(p, cur));
     draw();
@@ -1191,7 +1184,7 @@
           <span class="eyebrow eyebrow--dark">Сервиз GDMobil · Гоце Делчев</span>
           <h1>Ремонт на телефони и таблети – с ясна цена преди започване.</h1>
           <p class="muted">Смяна на дисплеи и батерии, ремонт на букси за зареждане, камери и бутони, софтуер и диагностика на платки. Избери проблема за ориентировъчна цена или ни пиши.</p>
-          <div class="hero__cta"><a class="btn btn--primary" href="#/service#book">${icon("clock")} Запази час</a><a class="btn btn--ghost" href="#/service#calc">Колко ще струва?</a></div>
+          <div class="hero__cta"><a class="btn btn--primary" href="#/service#book">${icon("clock")} Запази час</a><a class="btn btn--ghost" href="#/service#estimate">Снимай и виж цена</a></div>
           <ul class="svc-facts">
             <li><b>8</b><span>вида ремонти</span></li>
             <li><b>от 15 €</b><span>ориентировъчно</span></li>
@@ -1219,6 +1212,8 @@
       </div>
 
 ${showPL ? plSection() : ""}
+
+${estimateSection()}
 
       <div class="section" id="calc">
         <div class="calc">
@@ -1308,6 +1303,7 @@ ${showPL ? plSection() : ""}
     } else view.innerHTML = html;
     $("[data-today3]").innerHTML = todayText();
     initBooking();
+    initEstimate();
 
     const fillForm = (repairTitle, model) => {
       const f = $("#inqForm");
@@ -1467,6 +1463,339 @@ ${showPL ? plSection() : ""}
     root.addEventListener("pointerdown", (e) => { x0 = e.clientX; moved = false; });
     root.addEventListener("pointerup", (e) => { if (x0 == null) return; const dx = e.clientX - x0; x0 = null; if (Math.abs(dx) > 40) { moved = true; show(cur + (dx < 0 ? 1 : -1)); } });
     root.addEventListener("click", (e) => { if (moved) { e.preventDefault(); moved = false; } }, true);
+  }
+
+  /* ================= НОВИ ФУНКЦИИ (v89): моят телефон, намери телефон, размер, резервация, оценка по снимка ================= */
+  let MY_TMP = ""; // без съгласие за „Предпочитания“ моделът се помни само до затваряне на страницата
+  const myModel = () => store.get("mymodel", "") || MY_TMP;
+  const setMyModel = (k) => { MY_TMP = k; store.set("mymodel", k); };
+  const PL_ALL = () => window.REPAIR_PRICES || [];
+  const plName = (r) => (r.m.toLowerCase().startsWith(r.b.toLowerCase()) ? r.m : `${r.b} ${r.m}`);
+  const plCell = (v) => (v === "" || v == null ? "по запитване" : `${v} €`);
+  function plRowFor(k) {
+    const n = MODEL_NAMES[k];
+    if (!n) return null;
+    const s = slugify(n);
+    return PL_ALL().find((r) => slugify(r.b + " " + r.m) === s || slugify(r.m) === s) || null;
+  }
+  const isPhone = (p) => p.cat === "phones" || p.cat === "tablets";
+  const phoneOf = (k) => (k ? PRODUCTS.find((p) => isPhone(p) && p.mk === k) : null);
+  const inStock = (p) => p.variants.some((v) => v.stock);
+  const num = (s) => { const m = String(s || "").replace(",", ".").match(/\d+(?:\.\d+)?/); return m ? +m[0] : 0; };
+  function dims(p) {
+    const m = String((p.specs || {})["Размери"] || "").match(/([\d.]+)\s*x\s*([\d.]+)\s*x\s*([\d.]+)/);
+    return m ? { h: +m[1], w: +m[2], t: +m[3], g: num((p.specs || {})["Тегло"]) } : null;
+  }
+
+  // Предложенията от админ панела (освен първото, което е голямата витрина) – като малки карти, без въртене
+  function promoCards() {
+    const list = (S.heroSlides || []).slice(1).filter((x) => x && x.active !== false).map((x) => {
+      if (x.type === "product") {
+        const p = BY_SLUG.get(x.slug); if (!p) return "";
+        return `<a class="promo" href="#/p/${p.slug}"><span class="promo__img"><img src="${esc(full(p.img))}" alt="" loading="lazy"></span>
+          <span class="promo__txt"><small>${esc(x.eyebrow || (p.tags.new ? "Ново · " : "") + p.brand)}</small><b>${esc(x.title || p.name.replace(p.brand + " ", ""))}</b><em>от ${eur(p.min)}</em></span></a>`;
+      }
+      return `<a class="promo promo--dark" href="${esc(x.href || "#/")}">${x.image ? `<span class="promo__img"><img src="${esc(x.image)}" alt="" loading="lazy"></span>` : ""}
+        <span class="promo__txt">${x.eyebrow ? `<small>${esc(x.eyebrow)}</small>` : ""}<b>${esc(x.title || "")}${x.em ? " " + esc(x.em) : ""}</b>${x.button ? `<em>${esc(x.button)} →</em>` : ""}</span></a>`;
+    }).filter(Boolean);
+    return list.length ? `<section class="container section section--tight"><div class="promos">${list.join("")}</div></section>` : "";
+  }
+
+  /* ---------- „Резервирай и ела да го пробваш“ ---------- */
+  function openReserve(slug, vid) {
+    const p = BY_SLUG.get(slug); if (!p) return;
+    const v = p.variants.find((x) => x.id === +vid) || p.def;
+    const days = bookDays().slice(0, 6);
+    openModal(`<button class="icon-btn modal__close" data-close aria-label="Затвори">${icon("close")}</button>
+      <form class="checkout" id="resForm">
+        <div><span class="eyebrow">Без предплащане</span><h2>Резервирай и ела да го пробваш</h2>
+        <p class="muted">Пазим <b>${esc(p.name)}</b>${varLabel(v) ? ` (${esc(varLabel(v))})` : ""} за теб в магазина на ${esc(S.address)}. Ще ти се обадим, за да потвърдим наличността. Купуваш само ако го харесаш.</p></div>
+        <div class="two">
+          <label class="field"><span>Име *</span><input class="input" name="name" required autocomplete="name"></label>
+          <label class="field"><span>Телефон *</span><input class="input" name="phone" type="tel" required pattern="\\+?[0-9 ]{6,}" title="Само цифри, напр. 0888 123 456" autocomplete="tel"></label>
+        </div>
+        <label class="field"><span>Кога ще дойдеш?</span><select class="select" name="day">${days.map((d) => `<option>${esc(d.toLocaleDateString("bg-BG", { weekday: "long", day: "numeric", month: "long" }))}</option>`).join("")}<option>Още не знам</option></select></label>
+        <label class="check check--consent"><input type="checkbox" required><span>Прочетох <a href="#/legal/privacy" target="_blank">информацията за личните данни</a> и разбирам, че данните ще се използват само за резервацията. *</span></label>
+        <button class="btn btn--primary btn--lg btn--block" type="submit">${icon("pin")} Резервирай</button>
+        <p class="muted small center">Резервацията не е поръчка и не те задължава с покупка.</p>
+      </form>`);
+    $("#resForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const f = e.target, fd = Object.fromEntries(new FormData(f)), btn = f.querySelector("[type=submit]");
+      btn.disabled = true; btn.textContent = "Изпращане…";
+      const num0 = refNo("Z");
+      const text = [`Резервация за пробване № ${num0}`, `Продукт: ${p.name}${varLabel(v) ? " – " + varLabel(v) : ""}`, `Артикул № ${v.id}`, v.price != null ? `Цена: ${eur(v.price, true)}` : false, `Кога ще дойде: ${fd.day}`, "", `Име: ${fd.name}`, `Телефон: ${fd.phone}`].filter((x) => x !== false).join("\n");
+      track("Резервация за пробване");
+      const sent = await sendToStore(`Резервация ${num0} – ${p.name}`, text, { type: "inquiry", title: `Резервация за пробване: ${p.name}`, device: `${p.name}${varLabel(v) ? " – " + varLabel(v) : ""}`, customer: { name: fd.name, phone: fd.phone, email: "" } });
+      const ref = typeof sent === "string" ? sent : num0;
+      $("#modalBox").innerHTML = `<button class="icon-btn modal__close" data-close aria-label="Затвори">${icon("close")}</button><div class="success">
+        <div class="success__check">${icon("check")}</div><h2>${sent ? "Резервацията е изпратена" : "Резервацията е готова"}</h2><p>Номер: <b>${esc(ref)}</b></p>
+        ${sent ? `<p class="muted">Ще ти се обадим на <b>${esc(fd.phone)}</b>, за да потвърдим, че моделът те чака.</p>`
+          : `<p class="muted">Остава една стъпка – изпрати я, за да я получим:</p><div class="row-btns"><a class="btn btn--primary" href="${mailto(`Резервация ${num0}`, text)}">${icon("mail")} Изпрати по имейл</a><a class="btn btn--ghost" href="tel:${tel}">${icon("phone")} Обади се</a></div>`}</div>`;
+    });
+  }
+
+  /* ---------- сравнение на размера ---------- */
+  function openSize(p, otherSlug) {
+    const pool = PRODUCTS.filter((x) => x.cat === "phones" && dims(x)).sort((a, b) => a.name.localeCompare(b.name));
+    if (!dims(p)) return toast("Няма размери за този модел");
+    let other = BY_SLUG.get(otherSlug) || phoneOf(myModel());
+    if (other === p || (other && !dims(other))) other = null;
+    let real = false;
+    const big = innerWidth >= 900;
+    const render = () => {
+      const a = dims(p), b = other && dims(other);
+      const s = real ? store.get("pxmm", 96 / 25.4) : Math.min(340 / Math.max(a.h, b?.h || 0), (Math.min(innerWidth - 80, 640) / 2.2) / Math.max(a.w, b?.w || 0));
+      const W = Math.max(a.w, b?.w || 0) * s, H = Math.max(a.h, b?.h || 0) * s;
+      const box = (d, cls, lbl) => `<div class="sz__ph ${cls}" style="width:${(d.w * s).toFixed(1)}px;height:${(d.h * s).toFixed(1)}px;border-radius:${(d.w * s * 0.13).toFixed(1)}px"><span>${esc(lbl)}</span></div>`;
+      const diff = (x, y, more, less, u = "мм") => { const d = Math.round((x - y) * 10) / 10; return d === 0 ? "" : `${Math.abs(d).toLocaleString("bg-BG")} ${u} ${d > 0 ? more : less}`; };
+      const lines = b ? [diff(a.h, b.h, "по-висок", "по-нисък"), diff(a.w, b.w, "по-широк", "по-тесен"), diff(a.t, b.t, "по-дебел", "по-тънък"), a.g && b.g ? diff(a.g, b.g, "по-тежък", "по-лек", "g") : ""].filter(Boolean) : [];
+      $("#modalBox").innerHTML = `<button class="icon-btn modal__close" data-close aria-label="Затвори">${icon("close")}</button>
+        <div class="sz">
+          <div><span class="eyebrow">Сравни размера</span><h2>Колко голям е наистина?</h2></div>
+          <label class="field"><span>Сравни ${esc(p.name)} с</span><select class="select" id="szOther"><option value="">Избери телефон…</option>${pool.filter((x) => x !== p).map((x) => `<option value="${x.slug}" ${x === other ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>
+          <div class="sz__stage" style="width:${W.toFixed(1)}px;height:${H.toFixed(1)}px">${box(a, "sz__ph--a", p.name.replace(p.brand + " ", ""))}${b ? box(b, "sz__ph--b", other.name.replace(other.brand + " ", "")) : ""}</div>
+          <p class="sz__nums"><b>${esc(p.name)}</b>: ${a.h} × ${a.w} × ${a.t} мм${a.g ? ` · ${a.g} g` : ""}${b ? `<br><b>${esc(other.name)}</b>: ${b.h} × ${b.w} × ${b.t} мм${b.g ? ` · ${b.g} g` : ""}` : ""}</p>
+          ${lines.length ? `<p class="sz__diff">${esc(p.name.replace(p.brand + " ", ""))} е ${lines.join(", ")}.</p>` : ""}
+          ${big ? `<div class="sz__real"><label class="check"><input type="checkbox" id="szReal" ${real ? "checked" : ""}><span>Реален размер на екрана – сложи телефона си до него</span></label>
+            ${real ? `<div class="sz__cal"><span class="muted small">Калибриране: допри банкова карта до правоъгълника и мести плъзгача, докато съвпаднат.</span>
+              <div class="sz__card" style="width:${(85.6 * s).toFixed(1)}px;height:${(53.98 * s).toFixed(1)}px">Банкова карта</div>
+              <input type="range" id="szCal" min="2" max="8" step="0.01" value="${s}" aria-label="Мащаб"></div>` : ""}</div>`
+            : `<p class="muted small">Контурите са в мащаб един спрямо друг. Реален размер може да видиш на компютър или таблет.</p>`}
+        </div>`;
+      $("#szOther").onchange = (e) => { other = BY_SLUG.get(e.target.value) || null; render(); };
+      $("#szReal")?.addEventListener("change", (e) => { real = e.target.checked; render(); });
+      $("#szCal")?.addEventListener("input", (e) => { store.set("pxmm", +e.target.value); render(); $("#szCal")?.focus(); });
+    };
+    openModal("", "modal__box--wide");
+    render();
+  }
+
+  /* ---------- Моят телефон ---------- */
+  function pageMyPhone() {
+    const k = myModel(), name = MODEL_NAMES[k] || "";
+    setTitle(name ? "Моят телефон – " + name : "Моят телефон");
+    const row = k && plRowFor(k), ph = phoneOf(k);
+    const acc = k ? PRODUCTS.filter((x) => x.cat === "accessories" && (x.compat || []).includes(k) && x.min != null) : [];
+    const og = acc.filter((x) => x.brand === "OG Premium");
+    const accList = [...og, ...diversify(acc.filter((x) => !og.includes(x)).sort((a, b) => accRank(a) - accRank(b)).slice(0, 60))].slice(0, 12);
+    const COLS = window.REPAIR_COLS || [];
+    view.innerHTML = `<section class="container page my">
+      ${crumbs([["Моят телефон"]])}
+      <div class="my-head">
+        <div><span class="eyebrow">Моят телефон</span><h1>${name ? esc(name) : "Какъв телефон имаш?"}</h1>
+        <p class="muted">Избери модела си веднъж – показваме калъфите, протекторите и цените за ремонт, които са само за него.</p></div>
+        <div class="my-pick"><label class="lbl" for="myModel">${name ? "Смени модела" : "Твоят модел"}</label>${modelSelect("myModel", k)}
+        ${!consent().prefs ? `<p class="small muted">За да го запомним и следващия път, разреши „Предпочитания“ в <button type="button" class="link-btn" data-consent>настройките за бисквитки</button>.</p>` : ""}</div>
+      </div>
+      ${k ? `<div class="my-tiles">
+        <a class="my-tile" href="#/c/accessories?model=${encodeURIComponent(k)}">${icon("shield")}<b>Аксесоари</b><small>${ACC_READY ? plural(acc.length, "продукт", "продукта") + " за твоя модел" : "Калъфи, протектори, зарядни"}</small></a>
+        <a class="my-tile" href="#/service#estimate">${icon("wrench")}<b>Ремонт</b><small>${row ? "Цени от ценоразписа по-долу" : "Цена след запитване"}</small></a>
+        ${ph && dims(ph) ? `<button type="button" class="my-tile" data-size="${ph.slug}">${icon("swap")}<b>Сравни размера</b><small>С друг телефон, в реален мащаб</small></button>` : ""}
+        <a class="my-tile" href="#/nameri">${icon("phone")}<b>Време за нов?</b><small>3 въпроса до най-подходящия</small></a>
+      </div>
+      ${row ? `<div class="pd-section"><div class="section__head"><div><span class="eyebrow">Сервиз</span><h2>Цени за ремонт на ${esc(plName(row))}</h2><p class="muted">Ориентировъчни диапазони с част и труд. Точната цена – след преглед, преди да започнем.</p></div></div>
+        <div class="my-prices">${COLS.map((c, i) => `<a href="/servis/${esc(c.slug)}/" class="my-price"><span>${esc(c.repair)}</span><b>${esc(plCell(row.p[i]))}</b></a>`).join("")}</div></div>` : ""}
+      ${ph ? `<div class="pd-section"><div class="section__head"><div><span class="eyebrow">Твоят модел в магазина</span><h2>${esc(ph.name)}</h2></div></div><div class="rail">${card(ph)}</div></div>` : ""}
+      <div class="pd-section"><div class="section__head"><div><span class="eyebrow">Аксесоари</span><h2>За ${esc(name)}</h2></div>${acc.length ? `<a class="link" href="#/c/accessories?model=${encodeURIComponent(k)}">Всички ${acc.length} ${icon("arrow")}</a>` : ""}</div>
+        ${!ACC_READY ? `<p class="muted page-loading">Зареждане…</p>` : accList.length ? `<div class="rail">${((cardModel = k), "")}${accList.map((x) => card(x)).join("")}${((cardModel = ""), "")}</div>` : `<p class="muted">Още нямаме аксесоари, в чието описание е посочен този модел. <a class="link" href="#/inquiries?topic=${encodeURIComponent("Аксесоари за " + name)}">Попитай ни</a> – често можем да поръчаме.</p>`}</div>` : ""}
+    </section>`;
+    $("#myModel").addEventListener("change", (e) => { setMyModel(e.target.value); pageMyPhone(); if (e.target.value) toast("Запомнихме твоя модел"); });
+  }
+
+  /* ---------- Намери телефон: 3 въпроса ---------- */
+  const FINDER_Q = [
+    { k: "need", t: "Кое е най-важно за теб?", o: [["camera", "Снимки и видео"], ["battery", "Батерия за цял ден и повече"], ["speed", "Бързина и игри"], ["value", "Просто да работи, на добра цена"]] },
+    { k: "budget", t: "Какъв е бюджетът ти?", o: [["300", "До 300 €"], ["700", "От 300 до 700 €"], ["max", "Над 700 €"], ["any", "Без значение"]] },
+    { k: "brand", t: "Предпочиташ ли марка?", o: [["any", "Без значение"], ["Apple", "Apple"], ["Samsung", "Samsung"], ["Xiaomi", "Xiaomi"], ["other", "Друга марка"]] },
+  ];
+  const FAST_RE = /A1[89]|A2\d|Snapdragon 8|Dimensity 9\d{3}|Exynos 2[4-9]\d{2}|Tensor G[4-9]|Kirin 9\d{3}/i;
+  function finderPick(a) {
+    const base = PRODUCTS.filter((p) => p.cat === "phones" && p.min != null && Object.keys(p.specs || {}).length >= 3);
+    const okB = (p) => a.budget === "300" ? p.min <= 300 : a.budget === "700" ? p.min > 300 && p.min <= 700 : a.budget === "max" ? p.min > 700 : true;
+    const okBr = (p) => a.brand === "any" ? true : a.brand === "other" ? !["Apple", "Samsung", "Xiaomi"].includes(p.brand) : p.brand === a.brand;
+    let pool = base.filter((p) => okB(p) && okBr(p)), relaxed = "";
+    if (pool.length < 3) { pool = base.filter(okB); relaxed = "brand"; }
+    if (pool.length < 3) { pool = base.filter(okBr); relaxed = "budget"; }
+    if (pool.length < 3) { pool = base; relaxed = "all"; }
+    const f = (p) => ({ mp: Math.max(0, ...(String(p.specs["Основна камера"] || "").match(/\d+(?=\s*MP)/gi) || [0]).map(Number)), mah: num(p.specs["Батерия"]), fast: FAST_RE.test(p.specs["Процесор"] || "") ? 1 : 0, price: p.min });
+    const F = new Map(pool.map((p) => [p, f(p)]));
+    const rng = (k) => { const v = pool.map((p) => F.get(p)[k]); const lo = Math.min(...v), hi = Math.max(...v); return (x) => (hi > lo ? (x - lo) / (hi - lo) : 0.5); };
+    const nMp = rng("mp"), nMah = rng("mah"), nPr = rng("price");
+    const score = (p) => {
+      const x = F.get(p);
+      const s = a.need === "camera" ? 0.6 * nMp(x.mp) + 0.4 * nPr(x.price)
+        : a.need === "battery" ? 0.8 * nMah(x.mah) + 0.2 * nPr(x.price)
+        : a.need === "speed" ? 0.55 * x.fast + 0.45 * nPr(x.price)
+        : 0.55 * (1 - nPr(x.price)) + 0.3 * nMah(x.mah) + 0.15 * (inStock(p) ? 1 : 0);
+      return s + (inStock(p) ? 0.15 : 0) + (p.tags.new ? 0.05 : 0);
+    };
+    const out = [];
+    for (const p of pool.slice().sort((x, y) => score(y) - score(x))) { if (!out.some((q) => q.name.replace(/\s+\d+\s*GB.*$/i, "") === p.name.replace(/\s+\d+\s*GB.*$/i, ""))) out.push(p); if (out.length === 3) break; }
+    const why = (p) => {
+      const x = F.get(p), sp = p.specs;
+      const main = a.need === "camera" && x.mp ? `${x.mp} MP основна камера` : a.need === "battery" && x.mah ? `${x.mah} mAh батерия` : a.need === "speed" && sp["Процесор"] ? String(sp["Процесор"]).replace(/\s*\(.*$/, "") : a.need === "value" ? `от ${eur(p.min)}` : "";
+      return [main, sp["Дисплей"] && `${shortSpec(sp["Дисплей"])} екран`, inStock(p) ? "в наличност" : "по заявка"].filter(Boolean).join(" · ");
+    };
+    return { list: out.map((p) => ({ p, why: why(p) })), relaxed };
+  }
+  function pageFinder() {
+    setTitle("Намери своя телефон");
+    const a = {};
+    let step = 0;
+    const draw = () => {
+      if (step < FINDER_Q.length) {
+        const q = FINDER_Q[step];
+        view.innerHTML = `<section class="container page finder2">
+          ${crumbs([["Намери телефон"]])}
+          <div class="finder2__box">
+            <div class="finder2__top"><span class="muted small">Въпрос ${step + 1} от ${FINDER_Q.length}</span>${step ? `<button type="button" class="link-btn" data-fback>${icon("chevL")} Назад</button>` : ""}</div>
+            <div class="finder2__bar" aria-hidden="true">${FINDER_Q.map((_, i) => `<i class="${i <= step ? "on" : ""}"></i>`).join("")}</div>
+            <h1>${esc(q.t)}</h1>
+            <div class="finder2__opts" role="group" aria-label="${esc(q.t)}">${q.o.map(([v, t]) => `<button type="button" class="finder2__opt ${a[q.k] === v ? "on" : ""}" data-fopt="${esc(v)}">${esc(t)}<span>${icon("check")}</span></button>`).join("")}</div>
+          </div></section>`;
+        return;
+      }
+      const { list, relaxed } = finderPick(a);
+      track("Намери телефон – резултат");
+      view.innerHTML = `<section class="container page finder2">
+        ${crumbs([["Намери телефон", "#/nameri"], ["Резултат"]])}
+        <div class="section__head"><div><span class="eyebrow">Резултат</span><h1>${list.length} телефона за теб</h1>
+          <p class="muted">${relaxed ? "Няма достатъчно модели точно по всички отговори, затова разширихме търсенето " + (relaxed === "brand" ? "към други марки." : relaxed === "budget" ? "извън бюджета." : "до целия каталог.") : "Подбрани по отговорите ти от моделите в магазина."}</p></div></div>
+        <div class="finder2__res">${list.map(({ p, why }, i) => `<article class="fres">
+          <span class="fres__n">${i + 1}</span>
+          <a class="fres__img" href="#/p/${p.slug}">${imgTag(p.img, p.name)}</a>
+          <div class="fres__txt"><a class="fres__name" href="#/p/${p.slug}">${esc(p.name)}</a><small>${esc(why)}</small>
+            <div class="fres__acts">${dims(p) ? `<button type="button" class="link-btn" data-size="${p.slug}">${icon("swap")} Сравни размера</button>` : ""}<button type="button" class="link-btn" data-reserve="${p.slug}">${icon("pin")} Пробвай в магазина</button></div></div>
+          <div class="fres__price">${priceHtml(p)}<a class="btn btn--primary btn--sm" href="#/p/${p.slug}">Виж</a></div>
+        </article>`).join("")}</div>
+        <div class="row-btns">${list.length > 1 ? `<button type="button" class="btn btn--ghost" data-fcmp>${icon("swap")} Сравни ги един до друг</button>` : ""}<button type="button" class="btn btn--ghost" data-frestart>Започни отначало</button></div>
+      </section>`;
+      view.querySelector("[data-fcmp]")?.addEventListener("click", () => { state.compare = list.map((x) => x.p.slug).slice(0, 4); saveState("compare"); setCount("#cmpCount", state.compare.length); go("#/compare"); });
+    };
+    view.onclick = (e) => {
+      if (!parseRoute().parts[0]?.startsWith("nameri")) return;
+      const o = e.target.closest("[data-fopt]");
+      if (o) { a[FINDER_Q[step].k] = o.dataset.fopt; step++; draw(); window.scrollTo(0, 0); return; }
+      if (e.target.closest("[data-fback]")) { step--; draw(); return; }
+      if (e.target.closest("[data-frestart]")) { step = 0; Object.keys(a).forEach((k) => delete a[k]); draw(); }
+    };
+    draw();
+  }
+
+  /* ---------- „Снимай и виж цена“ в сервиза ---------- */
+  function estimateSection() {
+    const COLS = window.REPAIR_COLS || [];
+    return `<div class="section" id="estimate">
+      <div class="est">
+        <div class="est__copy">
+          <span class="eyebrow">Снимай и виж цена</span>
+          <h2>Цена от ценоразписа – веднага</h2>
+          <p class="muted">Напиши модела и избери какво не работи. Можеш да качиш и снимка – ${S.aiChat ? "AI асистентът ще посочи какво изглежда повредено, а" : ""} ние я получаваме заедно със запитването. Цената е винаги от нашия ценоразпис, а крайната – след преглед, преди да започнем.</p>
+        </div>
+        <form class="form-card est__form" id="estForm" autocomplete="off">
+          <label class="field"><span>Модел</span><input class="input" id="estModel" list="estModels" placeholder="напр. iPhone 13 или Galaxy A56"></label>
+          <datalist id="estModels">${PL_ALL().map((r) => `<option value="${esc(plName(r))}"></option>`).join("")}</datalist>
+          <fieldset class="field"><legend>Какво не работи?</legend><div class="est__kinds">${COLS.map((c, i) => `<label class="chipc"><input type="checkbox" value="${i}"><span>${esc(c.name)}</span></label>`).join("")}</div></fieldset>
+          <div class="est__photo">
+            <label class="btn btn--ghost" for="estFile">${icon("camera")} Снимай или качи снимка</label>
+            <input type="file" id="estFile" accept="image/*" capture="environment" class="sr-only">
+            <img id="estPrev" alt="Твоята снимка" hidden>
+            <p class="muted small" id="estAi">${S.aiChat ? "Снимката се изпраща за анализ към AI (Claude на Anthropic) и не се пази на сайта. Не снимай лични данни на екрана." : "Снимката отива при нас само ако изпратиш запитването."}</p>
+          </div>
+          <div class="est__res" id="estRes" aria-live="polite"></div>
+        </form>
+      </div>
+    </div>`;
+  }
+  function initEstimate() {
+    const form = $("#estForm"); if (!form) return;
+    const COLS = window.REPAIR_COLS || [];
+    const inp = $("#estModel"), res = $("#estRes");
+    let photo = "", lastHtml = null;
+    const my = plRowFor(myModel());
+    if (my) inp.value = plName(my);
+    const rowOf = (v) => { const n = norm(v).trim(); if (!n) return null; return PL_ALL().find((r) => norm(plName(r)) === n) || PL_ALL().find((r) => norm(plName(r)).includes(n) && n.length >= 4) || null; };
+    const kinds = () => $$(".est__kinds input:checked", form).map((x) => +x.value);
+    const draw = () => {
+      const r = rowOf(inp.value), ks = kinds();
+      const html = !ks.length && !r ? "" : `${ks.length ? `<ul class="est__list">${ks.map((i) => `<li><span>${esc(COLS[i].repair)}</span><b>${r ? esc(plCell(r.p[i])) : "избери модел"}</b></li>`).join("")}</ul>` : `<p class="muted small">Избери какво не работи.</p>`}
+        ${inp.value.trim() && !r ? `<p class="muted small">Нямаме този модел в ценоразписа – изпрати запитване и ще ти кажем цената.</p>` : ""}
+        ${ks.length || photo ? `<button type="button" class="btn btn--primary btn--block" id="estSend">${icon("mail")} Изпрати запитване за ремонт</button>` : ""}`;
+      if (html !== lastHtml) res.innerHTML = lastHtml = html; // без излишно прерисуване – иначе бутонът се подменя по време на натискането
+    };
+    form.addEventListener("input", draw);
+    form.addEventListener("change", draw);
+    form.addEventListener("submit", (e) => e.preventDefault());
+    draw();
+    // смаляване на снимката до 1024 px (JPEG) в браузъра
+    const shrink = (file) => new Promise((ok, bad) => {
+      const img = new Image();
+      img.onload = () => {
+        const k = Math.min(1, 1024 / Math.max(img.width, img.height));
+        const c = document.createElement("canvas"); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(img.src);
+        ok(c.toDataURL("image/jpeg", 0.82));
+      };
+      img.onerror = bad;
+      img.src = URL.createObjectURL(file);
+    });
+    $("#estFile").addEventListener("change", async (e) => {
+      const file = e.target.files[0]; if (!file) return;
+      let url;
+      try { url = await shrink(file); } catch { return toast("Не успяхме да отворим снимката"); }
+      photo = url.split(",")[1];
+      const pv = $("#estPrev"); pv.src = url; pv.hidden = false;
+      const ai = $("#estAi");
+      draw();
+      if (!S.aiChat || !/^https?:$/.test(location.protocol)) return;
+      ai.innerHTML = `<span class="spin"></span> Разглеждаме снимката…`;
+      try {
+        const r = await fetch("/api/estimate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ image: photo, model: inp.value.trim() }), signal: AbortSignal.timeout?.(45000) });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(j.error || r.status);
+        track("Оценка по снимка");
+        if (!j.phone) { ai.textContent = "На снимката не виждаме телефон или таблет. Избери повредата ръчно."; return; }
+        $$(".est__kinds input", form).forEach((x) => { if (j.damage.includes(+x.value)) x.checked = true; });
+        ai.innerHTML = `<b>AI оценка:</b> ${esc(j.note || "")} ${j.damage.length ? "Отбелязахме повредата по-горе – провери я." : "Не виждаме ясна повреда – избери какво не работи."} <span class="muted">Крайната оценка е след преглед.</span>`;
+        draw();
+      } catch (err) {
+        ai.textContent = String(err.message) === "rate_limited" ? "Твърде много снимки за кратко време – избери повредата ръчно." : "Не успяхме да разгледаме снимката – избери повредата ръчно. Снимката ще дойде при нас със запитването.";
+      }
+    });
+    res.addEventListener("click", (e) => {
+      if (!e.target.closest("#estSend")) return;
+      const r = rowOf(inp.value), ks = kinds();
+      const model = r ? plName(r) : inp.value.trim();
+      const lines = ks.map((i) => `${COLS[i].repair}: ${r ? plCell(r.p[i]) : "?"}`);
+      openModal(`<button class="icon-btn modal__close" data-close aria-label="Затвори">${icon("close")}</button>
+        <form class="checkout" id="estInq"><div><span class="eyebrow">Запитване за ремонт</span><h2>${esc(model || "Ремонт")}</h2>
+          <p class="muted">${lines.length ? esc(lines.join(" · ")) : "По снимката"}${photo ? " · снимката е прикачена" : ""}</p></div>
+          <div class="two"><label class="field"><span>Име *</span><input class="input" name="name" required autocomplete="name"></label>
+          <label class="field"><span>Телефон *</span><input class="input" name="phone" type="tel" required pattern="\\+?[0-9 ]{6,}" title="Само цифри" autocomplete="tel"></label></div>
+          <label class="field"><span>Нещо да добавиш? (по избор)</span><textarea class="input" name="msg" rows="2"></textarea></label>
+          <label class="check check--consent"><input type="checkbox" required><span>Прочетох <a href="#/legal/privacy" target="_blank">информацията за личните данни</a>. *</span></label>
+          <button class="btn btn--primary btn--lg btn--block" type="submit">Изпрати</button></form>`);
+      $("#estInq").addEventListener("submit", async (ev) => {
+        ev.preventDefault();
+        const fd = Object.fromEntries(new FormData(ev.target)), btn = ev.target.querySelector("[type=submit]");
+        btn.disabled = true; btn.textContent = "Изпращане…";
+        const n0 = refNo("R");
+        const text = [`Запитване за ремонт № ${n0}`, `Модел: ${model || "-"}`, ...lines, photo ? "Има снимка" : false, fd.msg ? "" : false, fd.msg || false, "", `Име: ${fd.name}`, `Телефон: ${fd.phone}`].filter((x) => x !== false).join("\n");
+        track("Запитване за ремонт");
+        const sent = await sendToStore(`Ремонт ${n0}`, text, { type: "repair", title: `Ремонт: ${model || "по снимка"}`, device: model || "Телефон", customer: { name: fd.name, phone: fd.phone, email: "" } });
+        const ref = typeof sent === "string" ? sent : n0;
+        let photoOk = false;
+        if (photo && typeof sent === "string") {
+          try { const r2 = await fetch("/api/estimate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ photo: true, ref, image: photo }) }); photoOk = r2.ok; } catch {}
+        }
+        $("#modalBox").innerHTML = `<button class="icon-btn modal__close" data-close aria-label="Затвори">${icon("close")}</button><div class="success">
+          <div class="success__check">${icon("check")}</div><h2>${sent ? "Запитването е изпратено" : "Запитването е готово"}</h2><p>Номер: <b>${esc(ref)}</b></p>
+          ${sent ? `<p class="muted">Ще ти се обадим на <b>${esc(fd.phone)}</b>.${photo && !photoOk ? " Снимката не успя да се изпрати – покажи я в магазина." : ""}</p>${typeof sent === "string" ? `<a class="btn btn--ghost" href="${trackLink(ref, fd.phone)}">${icon("search")} Проследи статуса</a>` : ""}`
+            : `<div class="row-btns"><a class="btn btn--primary" href="${mailto(`Ремонт ${n0}`, text)}">${icon("mail")} Изпрати по имейл</a><a class="btn btn--ghost" href="tel:${tel}">${icon("phone")} Обади се</a></div>`}</div>`;
+      });
+    });
   }
 
   // Въртяща се лента с логата (спира при посочване; без анимация при „намалено движение“)
@@ -2192,7 +2521,7 @@ ${showPL ? plSection() : ""}
     if (consent().v === CONSENT_V || $("#consentBar")) return;
     document.body.insertAdjacentHTML("beforeend", `<div class="consent" id="consentBar" role="dialog" aria-live="polite" aria-label="Бисквитки и локално хранилище">
       <p><b>Бисквитки и данни в браузъра.</b> Ползваме само необходимото за количката, любимите и поръчката.<span class="consent__long"> С твое съгласие запомняме и последно разгледаните продукти и модела ти${GA4 ? ", ползваме Google Analytics за статистика на посещенията" : AN.provider ? ", броим анонимно посещенията" : ""} и зареждаме картата на Google.</span><span class="consent__short"> Останалото – само с твое съгласие.</span> <a href="#/legal/cookies">Научи повече</a></p>
-      <div class="consent__btns"><button class="btn btn--ghost btn--sm" data-cset>Настройки</button><button class="btn btn--ghost btn--sm" data-cnone>Само необходимите</button><button class="btn btn--primary btn--sm" data-call>Приемам всички</button></div></div>`);
+      <div class="consent__btns"><button class="btn btn--primary btn--sm" data-call>Приемам</button><button class="btn btn--ghost btn--sm" data-cnone>Само необходимите</button><button class="link-btn" data-cset>Настройки</button></div></div>`);
     const bar = $("#consentBar");
     bar.addEventListener("click", (e) => {
       if (e.target.closest("[data-call]")) saveConsent({ prefs: true, stats: true, ext: true });
@@ -2898,13 +3227,17 @@ ${showPL ? plSection() : ""}
   function initSearch() {
     const inp = $("#searchInput"), box = $("#suggest"), hdr = $("#header"), tgl = $("#searchToggle");
     let idx = -1;
+    const mob = matchMedia("(max-width: 760px)");
+    const sugTop = () => document.documentElement.style.setProperty("--sug-top", Math.round($("#searchForm").getBoundingClientRect().bottom + 6) + "px");
     openSearch = () => {
       hdr.classList.add("is-search"); tgl.setAttribute("aria-expanded", "true");
+      if (mob.matches) { document.body.classList.add("search-full"); sugTop(); }
       requestAnimationFrame(() => inp.focus());
     };
     closeSearch = () => {
       if (!hdr.classList.contains("is-search")) return;
       hdr.classList.remove("is-search"); tgl.setAttribute("aria-expanded", "false");
+      document.body.classList.remove("search-full");
       box.hidden = true; inp.blur();
     };
     tgl.addEventListener("click", () => (hdr.classList.contains("is-search") ? closeSearch() : openSearch()));
@@ -2922,16 +3255,27 @@ ${showPL ? plSection() : ""}
         box.hidden = false;
         return;
       }
+      const nq = norm(inp.value).trim();
+      const quick = [];
+      if (nq.length >= 3) {
+        Object.entries(CAT_NAMES).forEach(([k, n]) => { if (k !== "all" && norm(n).startsWith(nq)) quick.push([`#/c/${k}`, n, "Категория"]); });
+        Object.keys(SUB_RANK).forEach((n) => { if (norm(n).startsWith(nq)) quick.push([`#/c/accessories?sub=${encodeURIComponent(n)}`, n, "Аксесоари"]); });
+        const svc = /^(рем|серв|счуп|смян|поправ)/.test(nq);
+        (window.REPAIR_COLS || []).forEach((c) => { if (c.slug && (svc && quick.length < 2 || norm(c.name).startsWith(nq) || norm(c.repair).includes(nq))) quick.push([`#/service?rp=${c.slug}`, c.repair, "Сервиз"]); });
+        const pr = PL_ALL().filter((r) => toks.every((t) => norm(plName(r)).includes(t))).sort((a, b) => plName(a).length - plName(b).length).slice(0, 2);
+        pr.forEach((r) => quick.push([`#/service?pl=${slugify(r.b + " " + r.m)}`, `Ремонт на ${plName(r)}`, "Цени за ремонт"]));
+      }
+      const quickHtml = quick.length ? `<div class="sug__quick">${quick.slice(0, 4).map(([h, t, k]) => `<a class="sug sug--q" href="${h}"><span class="sug__ic">${icon(k === "Категория" || k === "Аксесоари" ? "filter" : "wrench")}</span><span><b>${esc(t)}</b><small>${esc(k)}</small></span></a>`).join("")}</div>` : "";
       const res = PRODUCTS.filter((p) => matches(p, toks)).sort((a, b) => (a.cat === "accessories") - (b.cat === "accessories") || (b.min ?? 0) - (a.min ?? 0));
       idx = -1;
-      box.innerHTML = res.length
-        ? res.slice(0, 6).map((p) => `<a href="#/p/${p.slug}" class="sug">${imgTag(p.img, "")}<span><b>${esc(p.name)}</b><small>${esc(CAT_NAMES[p.cat])} · ${p.min == null ? "при запитване" : (p.variants.length > 1 ? "от " : "") + eur(p.min)}</small></span></a>`).join("") +
+      box.innerHTML = quickHtml + (res.length
+        ? res.slice(0, mob.matches ? 10 : 6).map((p) => `<a href="#/p/${p.slug}" class="sug">${imgTag(p.img, "")}<span><b>${esc(p.name)}</b><small>${esc(CAT_NAMES[p.cat])} · ${p.min == null ? "при запитване" : (p.variants.length > 1 ? "от " : "") + eur(p.min)}</small></span></a>`).join("") +
           `<a class="sug sug--all" href="#/c/all?q=${encodeURIComponent(inp.value.trim())}">Всички резултати (${res.length}) →</a>`
-        : `<div class="sug sug--none">Няма резултати за „${esc(inp.value)}“</div>`;
+        : quick.length ? "" : `<div class="sug sug--none">Няма резултати за „${esc(inp.value)}“</div>`);
       box.hidden = false;
     };
     inp.addEventListener("input", render);
-    inp.addEventListener("focus", render);
+    inp.addEventListener("focus", () => { if (mob.matches && !hdr.classList.contains("is-search")) openSearch(); render(); });
     inp.addEventListener("keydown", (e) => {
       const items = $$(".sug[href]", box);
       if ((e.key === "ArrowDown" || e.key === "ArrowUp") && items.length) {
@@ -2942,7 +3286,7 @@ ${showPL ? plSection() : ""}
       else if (e.key === "Escape") { closeSearch(); tgl.focus(); }
     });
     document.addEventListener("click", (e) => {
-      if (e.target.closest("#searchForm, #searchToggle, #tabSearch")) return;
+      if (e.target.closest("#searchForm, #searchToggle")) return;
       box.hidden = true;
       if (!inp.value.trim()) closeSearch();
     });
@@ -3050,7 +3394,15 @@ ${showPL ? plSection() : ""}
   function go(h) { if (location.hash === h) router(); else location.hash = h; }
   let lastPath = null;
   let navCount = 0;
+  const RM = matchMedia("(prefers-reduced-motion: reduce)");
+  let inVT = false;
   function router(e) {
+    // плавен преход между страниците (View Transitions), където браузърът го поддържа
+    if (e !== "soft" && !inVT && navCount && document.startViewTransition && !RM.matches && location.hash.startsWith("#/") && routeKey() !== lastPath) {
+      inVT = true;
+      try { document.startViewTransition(() => { try { router(e); } finally { inVT = false; } }); } catch { inVT = false; router(e); }
+      return;
+    }
     const soft = e === "soft";
     const raw = location.hash.slice(1);
     if (raw === "cart" || raw === "/cart") { const first = lastPath === null; history.replaceState(null, "", "#" + (lastPath ? "/" + lastPath.replace(/\?$/, "") : "/")); if (first) router(); return openDrawer("cartDrawer"); }
@@ -3079,6 +3431,8 @@ ${showPL ? plSection() : ""}
       case "withdraw": pageWithdraw(q); break;
       case "unsubscribe": pageUnsubscribe(q); break;
       case "faq": pageFaq(); break;
+      case "moyat-telefon": pageMyPhone(); break;
+      case "nameri": pageFinder(); break;
       case "guides": parts[1] ? pageGuide(parts[1]) : pageGuides(); break;
       case "blog": parts[1] ? pagePost(parts[1]) : pageBlog(q.get("tag")); break;
       default: pageNotFound();
@@ -3088,7 +3442,7 @@ ${showPL ? plSection() : ""}
     if (soft) return setCanonical(parts, q); // напр. след зареждане на аксесоарите
     reveal();
     if (consent().ext && $("[data-loadmap]") && !$("#map iframe")) $("[data-loadmap]").click(); // картата – само със съгласие
-    if (navCount++) { view.classList.remove("view-in"); void view.offsetWidth; view.classList.add("view-in"); }
+    if (navCount++ && !inVT) { view.classList.remove("view-in"); void view.offsetWidth; view.classList.add("view-in"); }
     document.body.classList.toggle("has-contact", !parts[0] || ["contact", "about"].includes(parts[0]));
     setCanonical(parts, q);
     track("pageview", "/" + parts.join("/"));
@@ -3269,6 +3623,10 @@ ${showPL ? plSection() : ""}
         return;
       }
       if (e.target.closest("[data-consent]")) return openConsent(true);
+      const rs = e.target.closest("[data-reserve]");
+      if (rs) { e.preventDefault(); return openReserve(rs.dataset.reserve, rs.dataset.vid); }
+      const sz = e.target.closest("[data-size]");
+      if (sz) { e.preventDefault(); const sp = BY_SLUG.get(sz.dataset.size); return sp && openSize(sp); }
       if (e.target.closest("#cartShip")) { closeDrawers(); return openShipCalc({ w: shipWeight(cartLines()), cod: subtotal(), title: "Твоята количка" }); }
       const t = e.target.closest("[data-add],[data-qv],[data-fav],[data-cmp],[data-inc],[data-dec],[data-rm],[data-close],[data-reset],[data-unf],[data-expand],#checkoutBtn");
       if (!t) {
@@ -3311,7 +3669,6 @@ ${showPL ? plSection() : ""}
 
     $("#cartBtn").addEventListener("click", () => openDrawer("cartDrawer"));
     $("#tabCart").addEventListener("click", () => openDrawer("cartDrawer"));
-    $("#tabSearch").addEventListener("click", () => { closeDrawers(); openSearch(); });
     document.addEventListener("keydown", (e) => {
       if (e.key === "/" && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) { e.preventDefault(); openSearch(); }
     });
@@ -3350,7 +3707,7 @@ ${showPL ? plSection() : ""}
     (groups || []).forEach(addGroup);
     renderCart(); renderFavs();
     const part = parseRoute().parts[0];
-    if (!part || ["c", "p", "contact", "about", "blog", "guides"].includes(part)) { const y = scrollY; router("soft"); scrollTo(0, y); }
+    if (!part || ["c", "p", "contact", "about", "blog", "guides", "moyat-telefon"].includes(part)) { const y = scrollY; router("soft"); scrollTo(0, y); }
   }
   if (window.CATALOG_ACC_READY) onAcc(window.CATALOG_ACC_READY);
   else addEventListener("gdm:acc", (e) => onAcc(e.detail));

@@ -60,6 +60,9 @@
         <button class="icon-btn" id="searchToggle" aria-label="Търсене" aria-expanded="false" aria-controls="searchForm" title="Търсене (/)">
           <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
         </button>
+        <a class="icon-btn" id="myBtn" href="#/moyat-telefon" aria-label="Моят телефон" title="Моят телефон">
+          <svg viewBox="0 0 24 24"><rect x="6" y="2.5" width="12" height="19" rx="3"/><path d="M10.5 18.5h3"/></svg>
+        </a>
         <button class="icon-btn hide-md" id="themeToggle" aria-label="Смяна на тема" title="Тъмна/светла тема">
           <svg viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
         </button>
@@ -165,8 +168,8 @@
   <nav class="tabbar" aria-label="Бърза навигация">
     <a href="#/" data-tab="home"><svg viewBox="0 0 24 24"><path d="M3 11 12 4l9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg><span>Начало</span></a>
     <a href="#/c/all" data-tab="c"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg><span>Каталог</span></a>
-    <button type="button" id="tabSearch"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><span>Търси</span></button>
     <a href="#/service" data-tab="service"><svg viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0 5 5L22 14l-8 8-2.3-2.3a4 4 0 0 0-5-5L2 10l8-8z"/></svg><span>Сервиз</span></a>
+    <button type="button" id="tabChat" data-open-chat aria-label="Чат с магазина"><svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg><span>Чат</span><i class="tabbar__dot" hidden></i></button>
     <button type="button" id="tabCart"><svg viewBox="0 0 24 24"><path d="M6 7h12l-1 13H7L6 7z"/><path d="M9 7a3 3 0 0 1 6 0"/></svg><span>Количка</span><span class="count" id="cartCount2" data-zero="true">0</span></button>
   </nav>
 

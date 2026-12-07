@@ -910,11 +910,12 @@ def main():
     hero = next((p for p in products if p["slug"] == store.get("heroSlug")), None)
     hero_html = ""
     if hero and store.get("heroImage"):
-        hero_html = f'''<section class="container bento"><a class="tile tile--hero" href="/p/{hero["slug"]}/"><div class="tile__glow"></div>
-<div class="tile__copy"><h1 class="eyebrow eyebrow--dark">Телефони и сервиз в Гоце Делчев</h1><div class="display">Новият ти телефон <em>е тук.</em></div>
-<p>{E(hero["name"])} – избери памет и цвят. Вземи го от магазина без такса или с доставка до теб.</p>
-<div class="tile__row"><span class="btn btn--ember">Виж модела <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span><span class="tile__price"><small>от</small> {E(eur(min(v["price"] for v in hero["variants"] if v["price"] is not None)))}</span></div></div>
-<img src="{E(store["heroImage"])}" alt="{E(hero["name"])}" class="tile__phone" width="630" height="640" fetchpriority="high"></a></section>'''
+        hero_html = f'''<section class="container home-top"><a class="tile tile--hero hero1" href="/p/{hero["slug"]}/"><div class="tile__glow"></div>
+<div class="tile__copy"><h1 class="eyebrow eyebrow--dark">Телефони и сервиз в Гоце Делчев</h1><div class="display hero1__title">{E(hero["name"].replace(hero["brand"] + " ", ""))}</div>
+<p>Ела да го пипнеш, преди да решиш. Резервирай онлайн – пазим го за теб в магазина.</p>
+<span class="tile__price hero1__price"><small>от</small> {E(eur(min(v["price"] for v in hero["variants"] if v["price"] is not None)))}</span>
+<div class="tile__row hero1__btns"><span class="btn btn--ember">Разгледай <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></div></div>
+<span class="hero1__media"><img src="{E(store["heroImage"])}" alt="{E(hero["name"])}" class="tile__phone" width="630" height="640" fetchpriority="high"></span></a></section>'''
     body = hero_html + f'''<section class="container page seo-pre"><h{"2" if hero_html else "1"}>GDMobil – телефони, аксесоари и сервиз в Гоце Делчев</h{"2" if hero_html else "1"}>
 <p>{E(store.get("tagline", ""))} Избери памет и цвят, поръчай онлайн с доставка до офис или адрес, или вземи от магазина без такса.</p>
 <h2>Категории</h2><ul class="seo-list">{"".join(f'<li><a href="/c/{c["key"]}/">{E(c["name"])}</a> – {E(c["sub"])}</li>' for c in cats)}<li><a href="/service/">Сервиз за телефони и таблети</a></li></ul>
