@@ -581,6 +581,18 @@ def main():
     ld = {"@context": "https://schema.org", "@type": "AboutPage", "name": "За GDMobil", "url": f"{site}/about/"}
     urls.append(page("/about/", "За нас – магазин и сервиз за телефони в Гоце Делчев | GDMobil", ab["lead"], body, ld))
 
+    # страници за близките градове
+    for t in content.get("towns") or []:
+        others = ", ".join(f'<a href="/grad/{x["slug"]}/">{E(x["name"])}</a>' for x in content["towns"] if x is not t)
+        body = f'''<section class="container page seo-pre g-page">{crumbs([(t["title"], None)])}<article class="g-article"><header class="g-head"><span class="eyebrow">GDMobil · за {E(t["name"])}</span>
+<h1>{E(t["title"])}</h1><p class="lead">{md(t["lead"])}</p></header><div class="g-body">{blocks(t["blocks"])}<p class="muted small">Обслужваме и {others}.</p></div></article>
+<p>{E(store.get("address", ""))} · {E(store.get("phone", ""))} · {E(store.get("email", ""))}</p></section>'''
+        ld = {"@context": "https://schema.org", "@type": "WebPage", "name": t["title"], "url": f'{site}/grad/{t["slug"]}/', "description": t["desc"],
+              "about": {"@type": "Store", "name": "GDMobil", "url": site, "telephone": store.get("phone", ""),
+                        "address": {"@type": "PostalAddress", "streetAddress": "ул. „Солун“ 21", "addressLocality": "Гоце Делчев", "postalCode": "2900", "addressCountry": "BG"},
+                        "areaServed": [{"@type": "City", "name": x["name"]} for x in content["towns"]] + [{"@type": "City", "name": "Гоце Делчев"}]}}
+        urls.append(page(f'/grad/{t["slug"]}/', f'{t["title"]} | GDMobil', t["desc"], body, ld))
+
     groups = list(dict.fromkeys(f["g"] for f in content["faq"]))
     body = f'''<section class="container page seo-pre g-page">{crumbs([("Въпроси и отговори", None)])}<header class="g-head"><span class="eyebrow">Помощ</span><h1>Въпроси и отговори</h1>
 <p class="lead">Най-честите въпроси за поръчките, доставката, гаранцията и сервиза.</p></header><div class="g-faq">''' + "".join(

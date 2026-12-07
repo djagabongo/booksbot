@@ -1908,6 +1908,19 @@ ${showPL ? plSection() : ""}
       </div>
     </section>${contactBlock()}`;
   }
+  // страници за близките градове (/grad/<slug>/) – съдържанието е в content.js
+  function pageTown(slug) {
+    const t = (CT.towns || []).find((x) => x.slug === slug);
+    if (!t) return pageNotFound();
+    setTitle(t.title);
+    const others = CT.towns.filter((x) => x !== t);
+    view.innerHTML = `<section class="container page g-page">
+      ${crumbs([[t.title]])}
+      <article class="g-article"><header class="g-head"><span class="eyebrow">GDMobil · за ${esc(t.name)}</span><h1>${esc(t.title)}</h1><p class="lead">${md(t.lead)}</p></header>
+      <div class="g-body">${blocksHtml(t.blocks)}
+        <p class="muted small">Обслужваме и ${others.map((x) => `<a class="link" href="/grad/${x.slug}/">${esc(x.name)}</a>`).join(", ")}.</p></div></article>
+    </section>${contactBlock()}`;
+  }
   function pageFaq() {
     setTitle("Въпроси и отговори");
     const groups = [...new Set(CT.faq.map((f) => f.g))];
@@ -2928,7 +2941,7 @@ ${showPL ? plSection() : ""}
       else if (ms) h = `/service#prices?pl=${ms[1]}`;
       const mb = location.pathname.match(/^\/c\/(phones|tablets|accessories)\/([\w-]+)\/?$/);
       if (mb) { const b = PRODUCTS.find((p) => p.cat === mb[1] && p.brand && slugify(p.brand) === mb[2])?.brand; h = `/c/${mb[1]}` + (b ? `?brand=${encodeURIComponent(b)}` : ""); }
-      const m = h ? null : location.pathname.match(/^\/(p|c|legal|guides|blog)\/([\w-]+)\/?$/) || location.pathname.match(/^\/(service|inquiries|compare|contact|track|about|faq|guides|blog|withdraw|unsubscribe)\/?$/);
+      const m = h ? null : location.pathname.match(/^\/(p|c|legal|guides|blog|grad)\/([\w-]+)\/?$/) || location.pathname.match(/^\/(service|inquiries|compare|contact|track|about|faq|guides|blog|withdraw|unsubscribe)\/?$/);
       if (m) h = "/" + m[1] + (m[2] ? "/" + m[2] : "") + location.search; // /p/slug/?v=123 от фийда
     }
     const [pathA, qs] = (h.startsWith("/") ? h : "/").split("?");
@@ -2940,7 +2953,7 @@ ${showPL ? plSection() : ""}
   document.addEventListener("click", (e) => {
     const a = e.target.closest?.('a[href^="/"]');
     if (!a || a.target || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button) return;
-    const m = a.getAttribute("href").match(/^\/((?:legal\/[a-z]+)|(?:blog\/[\w-]+)|about|faq|guides|blog|withdraw|service|inquiries|track)\/?$/);
+    const m = a.getAttribute("href").match(/^\/((?:legal\/[a-z]+)|(?:blog\/[\w-]+)|(?:grad\/[a-z-]+)|about|faq|guides|blog|withdraw|service|inquiries|track)\/?$/);
     if (!m) return;
     e.preventDefault();
     go("#/" + m[1]);
@@ -2973,6 +2986,7 @@ ${showPL ? plSection() : ""}
       case "compare": pageCompare(); break;
       case "track": pageTrack(q); break;
       case "about": pageAbout(); break;
+      case "grad": pageTown(parts[1]); break;
       case "withdraw": pageWithdraw(q); break;
       case "unsubscribe": pageUnsubscribe(q); break;
       case "faq": pageFaq(); break;
@@ -3008,6 +3022,7 @@ ${showPL ? plSection() : ""}
     else if (parts[0] === "c" && CAT_NAMES[parts[1]]) href = `${base}/c/${parts[1]}/`;
     else if (parts[0] === "service") href = `${base}/service/`;
     else if (["about", "faq"].includes(parts[0])) href = `${base}/${parts[0]}/`;
+    else if (parts[0] === "grad" && (CT.towns || []).some((x) => x.slug === parts[1])) href = `${base}/grad/${parts[1]}/`;
     else if (parts[0] === "blog") href = parts[1] && POSTS.has(parts[1]) ? `${base}/blog/${parts[1]}/` : `${base}/blog/`;
     else if (parts[0] === "guides") href = parts[1] && GUIDES.has(parts[1]) ? `${base}/guides/${parts[1]}/` : `${base}/guides/`;
     else if (parts[0] === "legal" && LEGAL[parts[1]]) href = `${base}/legal/${parts[1]}/`;
