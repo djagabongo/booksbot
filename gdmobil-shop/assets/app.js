@@ -2145,7 +2145,7 @@ ${showPL ? plSection() : ""}
         <p class="muted small">Сайтът не използва рекламни бисквитки. Тук избираш кои незадължителни данни да пазим в браузъра ти и коя външна услуга да зареждаме. Можеш да промениш избора по всяко време от „Настройки за бисквитки“ в долната част на сайта.</p>
         ${row("need", "Необходими", "Количка, любими, сравнение, избрана тема, номера на последните ти заявки, този избор и кешът на сайта. Без тях магазинът не работи.", true, true)}
         ${row("prefs", "Предпочитания", "Последно разгледани продукти, последни търсения и запомнен модел телефон.", c.prefs)}
-        ${AN.provider ? row("stats", "Статистика", GA4 ? "Google Analytics: посещения, разгледани страници и откъде идват посетителите. Използва бисквитки (_ga, до 2 години)." : "Анонимен брой посещения без бисквитки и без профил на посетителя.", c.stats) : ""}
+        ${AN.provider || GA4 ? row("stats", "Статистика", GA4 ? "Google Analytics: посещения, разгледани страници и откъде идват посетителите. Използва бисквитки (_ga, до 2 години)." : "Анонимен брой посещения без бисквитки и без профил на посетителя.", c.stats) : ""}
         ${row("ext", "Външно съдържание", "Картата на Google Maps в „Контакти“ – Google получава техническа заявка от браузъра ти.", c.ext)}
         <div class="consent__btns"><button class="btn btn--ghost" data-cnone2>Само необходимите</button><button class="btn btn--ghost" data-csave>Запази избора</button><button class="btn btn--primary" data-call2>Приемам всички</button></div>
         <p class="small"><a class="link" href="#/legal/cookies">Подробно за бисквитките</a> · <a class="link" href="#/legal/privacy">Поверителност</a></p></div>`);
@@ -3043,7 +3043,8 @@ ${showPL ? plSection() : ""}
 
   /* ---------- анонимна статистика (без бисквитки) ---------- */
   const AN = window.ANALYTICS || {};
-  const GA4 = AN.provider === "ga4" && /^G-[A-Z0-9]{4,14}$/.test(AN.mid || "") ? AN.mid : "";
+  // Google Analytics 4 – допълнително към основната услуга (напр. Umami); "" в настройките = изключен
+  const GA4 = ((id) => (/^G-[A-Z0-9]{4,14}$/.test(id) ? id : ""))(AN.provider === "ga4" ? AN.mid || "" : AN.ga4 ?? "G-C3V9T01LLS");
   let analyticsOn = false;
   // оттеглено съгласие → GA спира да изпраща и бисквитките _ga се изтриват
   function stopAnalytics() {
@@ -3055,8 +3056,20 @@ ${showPL ? plSection() : ""}
   }
   function initAnalytics() {
     if (analyticsOn && GA4 && consent().stats) { window["ga-disable-" + GA4] = false; return; } // повторно съгласие
-    if (analyticsOn || !AN.provider || !/^https?:$/.test(location.protocol) || !consent().stats) return;
+    if (analyticsOn || !(AN.provider || GA4) || !/^https?:$/.test(location.protocol) || !consent().stats) return;
     analyticsOn = true;
+    if (GA4) {
+      // Google Analytics 4: зарежда се едва след съгласие; страниците се отчитат ръчно (приложението е с # адреси)
+      window["ga-disable-" + GA4] = false;
+      window.dataLayer = window.dataLayer || [];
+      window.gtag = function () { window.dataLayer.push(arguments); };
+      window.gtag("js", new Date());
+      window.gtag("config", GA4, { send_page_view: false, allow_google_signals: false, allow_ad_personalization_signals: false });
+      const g = document.createElement("script");
+      g.async = true;
+      g.src = "https://www.googletagmanager.com/gtag/js?id=" + GA4;
+      document.head.appendChild(g);
+    }
     const s = document.createElement("script");
     s.defer = true;
     if (AN.provider === "plausible" && AN.domain) {
@@ -3074,31 +3087,22 @@ ${showPL ? plSection() : ""}
     } else if (AN.provider === "cloudflare" && AN.token) {
       s.src = "https://static.cloudflareinsights.com/beacon.min.js";
       s.dataset.cfBeacon = JSON.stringify({ token: AN.token, spa: true });
-    } else if (GA4) {
-      // Google Analytics 4: зарежда се едва след съгласие; страниците се отчитат ръчно (приложението е с # адреси)
-      window["ga-disable-" + GA4] = false;
-      window.dataLayer = window.dataLayer || [];
-      window.gtag = function () { window.dataLayer.push(arguments); };
-      window.gtag("js", new Date());
-      window.gtag("config", GA4, { send_page_view: false, allow_google_signals: false, allow_ad_personalization_signals: false });
-      s.async = true;
-      s.src = "https://www.googletagmanager.com/gtag/js?id=" + GA4;
     } else return;
     document.head.appendChild(s);
   }
   const trackQueue = [];
   function track(name, path) {
-    if (!AN.provider) return;
     const url = location.origin + (path || "/");
+    if (GA4 && window.gtag && !window["ga-disable-" + GA4]) {
+      try { name === "pageview" ? window.gtag("event", "page_view", { page_location: url, page_title: document.title }) : window.gtag("event", name); } catch {}
+    }
+    if (!AN.provider) return;
     try {
       if (AN.provider === "plausible" && window.plausible) {
         name === "pageview" ? window.plausible("pageview", { u: url }) : window.plausible(name);
       } else if (AN.provider === "umami") {
         if (!window.umami) { trackQueue.push([name, path]); if (trackQueue.length === 1) setTimeout(flushTrack, 1500); return; }
         name === "pageview" ? window.umami.track((p) => ({ ...p, url: path })) : window.umami.track(name);
-      } else if (GA4) {
-        if (!window.gtag || window["ga-disable-" + GA4]) return;
-        name === "pageview" ? window.gtag("event", "page_view", { page_location: url, page_title: document.title }) : window.gtag("event", name);
       } else if (AN.provider === "goatcounter") {
         if (!window.goatcounter?.count) { trackQueue.push([name, path]); if (trackQueue.length === 1) setTimeout(flushTrack, 1500); return; }
         name === "pageview" ? window.goatcounter.count({ path }) : window.goatcounter.count({ path: name, title: name, event: true });

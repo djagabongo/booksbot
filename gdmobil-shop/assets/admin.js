@@ -1673,9 +1673,12 @@
       <div class="adm-providers">${P.map(([k, n, url, fields]) => `<label class="adm-prov ${A.provider === k ? "on" : ""}"><input type="radio" name="prov" value="${k}" ${A.provider === k ? "checked" : ""}>
         <span><b>${n}</b>${url ? `<a href="${url}" target="_blank" rel="noopener">${url.replace("https://", "")}</a>` : ""}</span>
         ${fields.map(([f, l, ph]) => `<label class="field"><span>${l}</span><input class="input" data-a="${f}" value="${esc(A[f] || "")}" placeholder="${esc(ph)}" ${A.provider === k ? "" : "disabled"} /></label>`).join("")}</label>`).join("")}</div>
-      <p class="muted small">Отчитат се и действия: добавяне в количката, изпратена заявка, запитване, абонамент, използване на чата.</p></section></div>`;
-    $("#main").addEventListener("change", (e) => { if (e.target.name === "prov") { O.analytics = { provider: e.target.value }; change(); renderAnalytics(); } });
-    $("#main").addEventListener("input", (e) => { if (e.target.dataset.a) { O.analytics[e.target.dataset.a] = e.target.dataset.a === "mid" ? e.target.value.trim().toUpperCase() : e.target.value.trim(); change(); } });
+      <p class="muted small">Отчитат се и действия: добавяне в количката, изпратена заявка, запитване, абонамент, използване на чата.</p></section>
+      <section class="adm-box"><h2>Google Analytics 4 (заедно с горната услуга)</h2>
+        <p class="muted">Работи едновременно с избраната по-горе услуга, само при посетители, разрешили „Статистика“. Остави полето празно, за да го изключиш.</p>
+        <label class="field"><span>Measurement ID</span><input class="input" data-a="ga4" value="${esc(A.provider === "ga4" ? "" : A.ga4 ?? "G-C3V9T01LLS")}" placeholder="G-XXXXXXXXXX" ${A.provider === "ga4" ? "disabled" : ""} /></label></section></div>`;
+    $("#main").addEventListener("change", (e) => { if (e.target.name === "prov") { O.analytics = { provider: e.target.value, ...("ga4" in A ? { ga4: A.ga4 } : {}) }; change(); renderAnalytics(); } });
+    $("#main").addEventListener("input", (e) => { if (e.target.dataset.a) { O.analytics[e.target.dataset.a] = /^(mid|ga4)$/.test(e.target.dataset.a) ? e.target.value.trim().toUpperCase() : e.target.value.trim(); change(); } });
   }
 
   /* ===== БЛОГ ===== */
