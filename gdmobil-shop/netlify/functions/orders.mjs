@@ -11,6 +11,7 @@ import { morningReport } from "./morning.mjs";
 import { low30For } from "../lib/prices.mjs";
 import { notify, statusKeyboard } from "../lib/telegram.mjs";
 import { startAgent, agentsOn, agentConfig } from "../lib/agentstart.mjs";
+import { issueInvoice, getInvoice, invoiceIndex, proformaOf, invoicePdf, invoicePdfBase64, pdfName, sellerInfo, invoicesReady } from "../lib/invoice.mjs";
 import { sendMail, mailTest, mailEnabled, brevoContact, newsListId, layout, rows, itemsTable, storeInfo, siteUrl, eur, when } from "../lib/mail.mjs";
 
 export const STATUSES = {
@@ -132,6 +133,20 @@ async function mailStatus(o, note) {
   });
 }
 
+/** Изпраща фактура или проформа на клиента като PDF приложение. */
+export async function mailDocument(inv) {
+  if (!mailEnabled() || !inv?.email) return false;
+  const S = await storeInfo();
+  const what = inv.kind === "invoice" ? `Фактура № ${inv.no}` : "Проформа фактура";
+  return sendMail({
+    to: { email: inv.email, name: inv.buyer?.name || "" }, replyTo: S.email,
+    subject: `${what} към поръчка ${inv.ref}`,
+    html: layout(S, { title: what, intro: `Прикачена е ${inv.kind === "invoice" ? "фактурата" : "проформа фактурата"} към поръчка <b>${inv.ref}</b> на стойност <b>${eur(inv.total)}</b>.`, body: inv.kind === "proforma" ? "<p>Проформата не е данъчен документ. Фактурата се издава след плащане или доставка.</p>" : "" }),
+    attachment: [{ name: pdfName(inv), content: await invoicePdfBase64(inv) }],
+  });
+}
+const pdfResponse = (bytes, name) => new Response(bytes, { headers: { "content-type": "application/pdf", "content-disposition": `inline; filename="${name}"`, "cache-control": "no-store" } });
+
 // ⚠️ необичайни поръчки: голяма сума или няколко поръчки от един телефон за 24 часа
 const BIG_ORDER = Number(process.env.BIG_ORDER_EUR) || 2000;
 async function orderWarnings(o, index) {
@@ -228,6 +243,36 @@ export default async (req, context) => {
     }
     if (req.method === "POST" && url.searchParams.has("rundaily")) return json(await runDaily());
     if (req.method === "POST" && url.searchParams.has("tgmorning")) return json(await morningReport(siteUrl(await storeInfo()), { force: true }));
+    // ---------- фактури и проформи ----------
+    if (req.method === "GET" && url.searchParams.has("invlist")) {
+      const S = await sellerInfo();
+      return json({ invoices: await invoiceIndex(), ready: invoicesReady(S), next: String(Math.max((Number(await store.get("invseq")) || 0) + 1, S.start || 0)).padStart(10, "0") });
+    }
+    if (req.method === "GET" && url.searchParams.has("invpdf")) {
+      const inv = /^\d{10}$/.test(url.searchParams.get("invpdf")) && (await getInvoice(url.searchParams.get("invpdf")));
+      return inv ? pdfResponse(await invoicePdf(inv), pdfName(inv)) : json({ error: "not_found" }, 404);
+    }
+    if (req.method === "GET" && url.searchParams.has("proforma")) {
+      const inv = await proformaOf(url.searchParams.get("proforma"));
+      return inv ? pdfResponse(await invoicePdf(inv), pdfName(inv)) : json({ error: "not_found" }, 404);
+    }
+    if (req.method === "POST" && url.searchParams.has("invissue")) {
+      const r = await issueInvoice(url.searchParams.get("invissue"));
+      return r.error ? json({ error: r.error }, 400) : json({ ok: true, no: r.invoice.no, invoice: r.invoice });
+    }
+    if (req.method === "POST" && url.searchParams.has("invmail")) {
+      const k = url.searchParams.get("invmail");
+      const inv = /^\d{10}$/.test(k) ? await getInvoice(k) : await proformaOf(k);
+      if (!inv) return json({ error: "not_found" }, 404);
+      if (!inv.email) return json({ error: "Клиентът няма имейл." }, 400);
+      return json({ ok: await mailDocument(inv), to: inv.email });
+    }
+    if (req.method === "GET" && url.searchParams.has("invcsv")) {
+      const list = await invoiceIndex();
+      const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+      const csv = "\ufeff" + ["Номер;Дата;Поръчка;Получател;ЕИК;Основа;ДДС;Общо", ...list.map((x) => [x.no, x.date, x.ref, x.buyer, x.eik, x.net, x.vat, x.total].map(q).join(";"))].join("\r\n");
+      return new Response(csv, { headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": 'attachment; filename="fakturi.csv"' } });
+    }
     if (req.method === "POST" && url.searchParams.has("tgtest")) return json({ ok: await notifyTelegram("✅ GDMobil: Telegram известията работят. Тук ще идват новите поръчки, запитвания и записани часове.") });
     if (req.method === "GET" && url.searchParams.has("newsletter")) {
       const { blobs } = await store.list({ prefix: "newsletter/" });
@@ -403,7 +448,7 @@ export default async (req, context) => {
   await store.setJSON("index", index.slice(0, 5000));
   const warn = o.type === "order" ? await orderWarnings(o, index) : "";
   const [notified] = await Promise.all([
-    notifyTelegram(warn + `${appointment ? "📅 Записан час за сервиз" : TYPE_LABEL[o.type]} ${ref}\n\n${o.text}`, statusKeyboard(o, STATUSES[o.type] || {})),
+    notifyTelegram(warn + `${appointment ? "📅 Записан час за сервиз" : TYPE_LABEL[o.type]} ${ref}\n\n${o.text}`, [...statusKeyboard(o, STATUSES[o.type] || {}), ...(o.invoice ? [[{ text: "📄 Проформа", callback_data: "f|pf|" + ref }, { text: "🧾 Фактура", callback_data: "f|inv|" + ref }]] : [])]),
     mailNew(o),
   ]);
   // AI чернова на отговор за запитванията и заявките за ремонт без час (ако е включено в /agents)

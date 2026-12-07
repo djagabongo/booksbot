@@ -6,8 +6,9 @@
 import { getStore } from "@netlify/blobs";
 import { randomBytes } from "node:crypto";
 import { adminAuth } from "../lib/auth.mjs";
-import { tg, notify, tgOn, tgChat, hookSecret, statusKeyboard } from "../lib/telegram.mjs";
-import { updateOrder, statusLabels, saveWarranty } from "./orders.mjs";
+import { tg, tgFile, notify, tgOn, tgChat, hookSecret, statusKeyboard } from "../lib/telegram.mjs";
+import { issueInvoice, getInvoice, proformaOf, invoicePdf, pdfName, sellerInfo, invoicesReady } from "../lib/invoice.mjs";
+import { updateOrder, statusLabels, saveWarranty, mailDocument } from "./orders.mjs";
 import { startAgent, agentsOn, agentConfig } from "../lib/agentstart.mjs";
 import { morningReport } from "./morning.mjs";
 import {
@@ -89,7 +90,7 @@ async function orderText(o) {
   const head = `${{ order: "🛒 Поръчка", repair: "🔧 Ремонт", inquiry: "✉️ Запитване", withdrawal: "↩️ Отказ от договор" }[o.type] || ""} ${o.ref}\nСтатус: ${L[o.status] || o.status}${o.tracking ? `\nТоварителница: ${o.tracking}` : ""}`;
   return `${head}\n\n${o.text || ""}`.slice(0, 3900);
 }
-const kb = (o) => statusKeyboard(o, statusLabels(o.type));
+const kb = (o) => [...statusKeyboard(o, statusLabels(o.type)), ...(o.type === "order" && o.status !== "cancelled" ? [[{ text: "📄 Проформа", callback_data: "f|pf|" + o.ref }, { text: `🧾 Фактура${o.invoices?.length ? " ✓" : ""}`, callback_data: "f|inv|" + o.ref }]] : [])];
 
 async function reply(chat, text, keyboard) { return notify(text, keyboard, chat); }
 
@@ -477,6 +478,49 @@ async function agentCallback(store, req, q, chat, key, act, answer, context) {
   if (lines.length) return reply(chat, lines.join("\n") + (lines.some((l) => /цена|наличност|по заявка|−\d|намаление|Промо/.test(l)) ? "\nВижда се в сайта до минута." : ""));
 }
 
+// ---------- фактури и проформи ----------
+async function sendDoc(chat, inv) {
+  const kbd = inv.email ? [[{ text: "✉️ Изпрати на клиента", callback_data: `f|${inv.kind === "invoice" ? "mi" : "mp"}|${inv.kind === "invoice" ? inv.no : inv.ref}` }]] : [];
+  const cap = `${inv.kind === "invoice" ? `🧾 Фактура № ${inv.no}` : "📄 Проформа"} · ${inv.ref} · ${eur(inv.total)}\n${inv.buyer.name}${inv.buyer.eik ? ", ЕИК " + inv.buyer.eik : ""}${inv.email ? "" : "\nКлиентът няма имейл – препрати файла сам."}`;
+  const ok = await tgFile(await invoicePdf(inv), pdfName(inv), cap, kbd, chat);
+  if (!ok) return reply(chat, "⚠️ Файлът не можа да бъде изпратен. Отвори го от админ панела → Поръчки.");
+}
+async function docCallback(store, q, chat, a, ref, answer) {
+  if (a === "pf") { const inv = await proformaOf(ref); await answer(); return inv ? sendDoc(chat, inv) : reply(chat, "Поръчката не е намерена."); }
+  if (a === "inv") {
+    const o = await store.get("o/" + ref, { type: "json" });
+    if (!o) return answer("Поръчката не е намерена");
+    await answer();
+    const last = o.invoices?.length && (await getInvoice(o.invoices[o.invoices.length - 1]));
+    if (last) return sendDoc(chat, last);
+    const S = await sellerInfo();
+    if (!invoicesReady(S)) return reply(chat, "🧾 Фактурите още не са включени.\nАдмин панел → Магазин и доставка → Фактури: задай началния номер (съгласуван със счетоводството) и отметни „Фактурите са включени“.");
+    const next = String(Math.max((Number(await store.get("invseq")) || 0) + 1, S.start)).padStart(10, "0");
+    const buyer = o.invoice ? `${o.invoice.company}, ЕИК ${o.invoice.eik}` : `${o.customer?.name || ""} (физическо лице)`;
+    return reply(chat, `🧾 Да издам ли фактура № ${next}?\nПоръчка ${ref} · ${eur(o.total)}\nПолучател: ${buyer}\n\nФактурата не може да се изтрие – при грешка се издава кредитно известие.`,
+      [[{ text: "✓ Издай фактурата", callback_data: "f|ok|" + ref }, { text: "✖️ Отказ", callback_data: "f|no|" + ref }]]);
+  }
+  if (a === "no") { await answer("Отказано"); return tg("editMessageReplyMarkup", { chat_id: chat, message_id: q.message.message_id, reply_markup: { inline_keyboard: [] } }); }
+  if (a === "ok") {
+    const o = await store.get("o/" + ref, { type: "json" });
+    if (o?.invoices?.length) { await answer("Вече е издадена"); return sendDoc(chat, await getInvoice(o.invoices[o.invoices.length - 1])); }
+    const r = await issueInvoice(ref);
+    if (r.error) { await answer(); return reply(chat, "⚠️ " + r.error); }
+    await answer("✓ Издадена");
+    await tg("editMessageReplyMarkup", { chat_id: chat, message_id: q.message.message_id, reply_markup: { inline_keyboard: [] } });
+    return sendDoc(chat, r.invoice);
+  }
+  if (a === "mi" || a === "mp") {
+    const inv = a === "mi" ? await getInvoice(ref) : await proformaOf(ref);
+    if (!inv) return answer("Документът не е намерен");
+    const ok = await mailDocument(inv);
+    await answer(ok ? "✓ Изпратено на " + inv.email : "Имейлът не тръгна");
+    if (ok) await tg("editMessageReplyMarkup", { chat_id: chat, message_id: q.message.message_id, reply_markup: { inline_keyboard: [] } });
+    return reply(chat, ok ? `✉️ ${a === "mi" ? "Фактурата" : "Проформата"} е изпратена на ${inv.email}.` : "⚠️ Имейлът не тръгна – провери Brevo в админ панела.");
+  }
+  return answer();
+}
+
 // ---------- бутони ----------
 async function callback(store, req, q, context) {
   const chat = String(q.message?.chat?.id || "");
@@ -505,6 +549,7 @@ async function callback(store, req, q, context) {
     await answer(cfg[a] ? "Включено" : "Изключено");
     return tg("editMessageReplyMarkup", { chat_id: chat, message_id: q.message.message_id, reply_markup: { inline_keyboard: agentsKb(cfg) } });
   }
+  if (kind === "f") return docCallback(store, q, chat, a, b, answer);
   if (kind === "o") { // покажи поръчка
     const o = await store.get("o/" + a, { type: "json" });
     await answer();

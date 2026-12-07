@@ -939,6 +939,16 @@
         ${["facebook", "instagram", "messenger", "tiktok"].map((k) => `<label class="field"><span>${k[0].toUpperCase() + k.slice(1)}</span><input class="input" data-soc="${k}" type="url" value="${esc(social[k] || "")}" placeholder="https://…" /></label>`).join("")}</div></section>
       <section class="adm-box"><h2>AI асистент в чата</h2>
         <label class="check"><input type="checkbox" id="aiChat" ${st("aiChat") !== false ? "checked" : ""}><span>Включен (използва Claude, ако в Netlify е добавен ключ ANTHROPIC_API_KEY)</span></label></section>
+      <section class="adm-box" id="invBox"><h2>Фактури</h2>
+        <p class="muted small">Фактури и проформи в PDF от поръчките (админ панел и Telegram бот). Цените в сайта са с ДДС 20%; във фактурата влизат стоките и отстъпката, без таксите на куриера. <b>Номерацията трябва да е съгласувана със счетоводството</b> – поредна, 10 цифри, без пропуски и без повторение с номерата от друга програма.</p>
+        <div class="adm-grid">
+          ${f("invCompany", "Фирма", "text", "ИН-ТЕЛ ЕООД")}${f("invEik", "ЕИК", "text", "101560088")}${f("invVat", "ДДС №", "text", "BG101560088")}${f("invAddress", "Адрес по регистрация", "text", "2900 Гоце Делчев, ул. „Солун“ 21")}
+          ${f("invCity", "Място на сделката", "text", "Гоце Делчев")}${f("invMol", "МОЛ (по желание)")}${f("invIssuer", "Съставил (име, по желание)")}
+          ${f("invIban", "IBAN (по желание)")}${f("invBic", "BIC (по желание)")}${f("invBank", "Банка (по желание)")}
+          ${f("invStart", "Първи номер (напр. следващият след последния в счетоводната програма)", "text", "0000000001")}
+          <label class="check" style="align-self:end"><input type="checkbox" id="invOn" ${st("invOn") === true ? "checked" : ""}><span>Фактурите са включени (номерацията е съгласувана)</span></label>
+        </div>
+        <div id="invList" class="small muted">Зареждане…</div></section>
       <section class="adm-box" id="newsBox"><h2>Бюлетин</h2><p class="muted">Зареждане…</p></section>
       <section class="adm-box"><h2>Отзиви в Google</h2>
         <label class="field"><span>Връзка „Остави отзив“ (Google Business Profile → „Поискай отзиви“)</span><input class="input" id="revUrl" type="url" value="${esc(O.reviews.writeUrl || "")}" placeholder="https://g.page/r/CebpscEiju0iEBM/review" /></label>
@@ -952,7 +962,8 @@
       if (t.dataset.soc) { O.store.social = { ...(O.store.social || {}), [t.dataset.soc]: t.value.trim() }; change(); }
     });
     $("#aiChat").addEventListener("change", (e) => { O.store.aiChat = e.target.checked; change(); });
-    loadNews();
+    $("#invOn").addEventListener("change", (e) => { O.store.invOn = e.target.checked; change(); });
+    loadNews(); loadInvoices();
     $("#revUrl").addEventListener("input", (e) => { const v = e.target.value.trim(); if (v) O.reviews.writeUrl = v; else delete O.reviews.writeUrl; change(); });
     $("#revFollow").addEventListener("change", (e) => { O.reviews.followup = e.target.checked; change(); });
     $("#shipMode").addEventListener("change", (e) => { O.store.shipMode = e.target.value; change(); });
@@ -1012,6 +1023,20 @@
 
   /* ===== ОТЗИВИ ===== */
   // абонати за бюлетина: брой, CSV за Brevo, синхронизиране със списъка в Brevo
+  async function loadInvoices() {
+    const r = await ordersApi("GET", "?invlist=1"), el = $("#invList");
+    if (!el) return;
+    if (!r.ok) { el.textContent = "Списъкът не можа да се зареди."; return; }
+    const L = r.data.invoices || [];
+    el.innerHTML = `<p>${r.data.ready ? `✓ Включени · следващ номер <b>${esc(r.data.next)}</b>` : "Изключени – задай първия номер, отметни „Фактурите са включени“ и натисни „Запази“."}</p>
+      ${L.length ? `<p><a href="#" id="invCsv">⬇ Списък за счетоводството (CSV)</a></p><div class="adm-table-wrap"><table class="adm-table"><thead><tr><th>№</th><th>Дата</th><th>Поръчка</th><th>Получател</th><th>Общо</th><th></th></tr></thead><tbody>
+      ${L.slice(0, 100).map((x) => `<tr><td>${esc(x.no)}</td><td>${esc(x.date.split("-").reverse().join("."))}</td><td>${esc(x.ref)}</td><td>${esc(x.buyer)}${x.eik ? " · " + esc(x.eik) : ""}</td><td>${Number(x.total).toFixed(2)} €</td><td><button class="btn btn--ghost btn--sm" data-invpdf="${esc(x.no)}">PDF</button></td></tr>`).join("")}</tbody></table></div>` : "<p>Още няма издадени фактури.</p>"}`;
+    $("#invCsv")?.addEventListener("click", async (e) => {
+      e.preventDefault();
+      const x = await fetch("/api/orders?invcsv=1", { headers: { "x-admin-password": pw() } });
+      const a = document.createElement("a"); a.href = URL.createObjectURL(await x.blob()); a.download = "fakturi.csv"; a.click();
+    });
+  }
   async function loadNews() {
     const r = await fetch("/api/orders?newsletter=1", { cache: "no-store", headers: { "x-admin-password": pw() } }).then((x) => x.json()).catch(() => null);
     const box = $("#newsBox"); if (!box || !r) return;
@@ -1042,6 +1067,39 @@
     return { ok: r.ok, status: r.status, data };
   }
   const fmt = (s) => new Date(s).toLocaleString("bg-BG", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+  /** Отваря PDF (фактура/проформа) в нов прозорец – заявката е с паролата, затова през blob. */
+  async function openPdf(query) {
+    const w = window.open("", "_blank");
+    const r = await fetch("/api/orders" + query, { cache: "no-store", headers: { "x-admin-password": pw() } }).catch(() => null);
+    if (!r || !r.ok) { if (w) w.close(); return toast("Документът не можа да бъде отворен"); }
+    const url = URL.createObjectURL(await r.blob());
+    if (w) w.location = url; else location.href = url;
+  }
+  async function docAction(e) {
+    const pf = e.target.closest("[data-proforma]"); if (pf) { openPdf("?proforma=" + encodeURIComponent(pf.dataset.proforma)); return true; }
+    const ip = e.target.closest("[data-invpdf]"); if (ip) { openPdf("?invpdf=" + ip.dataset.invpdf); return true; }
+    const im = e.target.closest("[data-invmail]");
+    if (im) {
+      im.disabled = true;
+      const r = await ordersApi("POST", "?invmail=" + encodeURIComponent(im.dataset.invmail));
+      toast(r.data?.ok ? "✓ Изпратено на " + r.data.to : "Неуспешно: " + (r.data?.error || "имейлът не тръгна")); im.disabled = false;
+      return true;
+    }
+    const is = e.target.closest("[data-invissue]");
+    if (is) {
+      const l = await ordersApi("GET", "?invlist=1");
+      if (!l.data?.ready) { toast("Първо включи фактурите: Магазин и доставка → Фактури"); return true; }
+      if (!confirm(`Да издам ли фактура № ${l.data.next} към ${is.dataset.invissue}?\nФактурата не може да се изтрие – при грешка се издава кредитно известие.`)) return true;
+      is.disabled = true;
+      const r = await ordersApi("POST", "?invissue=" + encodeURIComponent(is.dataset.invissue));
+      if (!r.ok) { toast(r.data?.error || "Грешка"); is.disabled = false; return true; }
+      toast("✓ Фактура № " + r.data.no); OL = null;
+      oSel = { ...oSel, invoices: [...(oSel.invoices || []), r.data.no] }; renderOrders(); openPdf("?invpdf=" + r.data.no);
+      return true;
+    }
+    return false;
+  }
+  document.addEventListener("click", (e) => { if (e.target.closest("[data-proforma],[data-invpdf],[data-invmail],[data-invissue]")) docAction(e); });
   async function renderOrders() {
     freshMain();
     const m = $("#main");
@@ -1104,7 +1162,9 @@
       <div class="adm-row"><button class="btn btn--primary" id="oSave">Запази статуса</button>
         ${o.type === "order" ? `<button class="btn btn--ghost" data-print="receipt">🖨 Стокова разписка</button>` : `<button class="btn btn--ghost" data-print="intake">🖨 Приемателен протокол</button>`}
         ${["order", "repair"].includes(o.type) ? `<button class="btn btn--ghost" data-wnew>🛡 Гаранционна карта</button>` : ""}
+        ${o.type === "order" ? `<button class="btn btn--ghost" data-proforma="${esc(o.ref)}">📄 Проформа</button>${o.customer.email ? `<button class="btn btn--ghost btn--sm" data-invmail="${esc(o.ref)}">✉️ Проформа на клиента</button>` : ""}${(o.invoices || []).length ? "" : `<button class="btn btn--ghost" data-invissue="${esc(o.ref)}">🧾 Издай фактура</button>`}` : ""}
         <button class="btn btn--ghost" data-print="summary">🖨 Печат</button></div>
+      ${(o.invoices || []).length ? `<p class="small">Фактури: ${o.invoices.map((no) => `<button class="btn btn--ghost btn--sm" data-invpdf="${esc(no)}">🧾 ${esc(no)}</button>${o.customer.email ? `<button class="btn btn--ghost btn--sm" data-invmail="${esc(no)}">✉️ на клиента</button>` : ""}`).join(" ")}</p>` : ""}
       ${(o.warranties || []).length ? `<p class="small">Издадени гаранционни карти: ${o.warranties.map((no) => `<button class="btn btn--ghost btn--sm" data-wprint="${esc(no)}">🖨 ${esc(no)}</button>`).join(" ")}</p>` : ""}
       <p class="muted small">Връзка за клиента: <a href="${esc(link)}" target="_blank">${esc(link)}</a></p>
       <h3>История</h3><ol class="adm-hist">${o.history.slice().reverse().map((h) => `<li><b>${esc(S[h.status] || h.status)}</b> <span class="muted small">${fmt(h.at)}</span>${h.note ? `<br>${esc(h.note)}` : ""}</li>`).join("")}</ol>`;

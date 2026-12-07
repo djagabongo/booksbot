@@ -88,7 +88,7 @@ export async function mailTest(S) {
 }
 
 /** Изпраща писмо. Връща true/false; никога не хвърля грешка. */
-export async function sendMail({ to, subject, html, replyTo }) {
+export async function sendMail({ to, subject, html, replyTo, attachment }) {
   if (!mailEnabled() || !to) return false;
   try {
     const r = await fetch(API, {
@@ -97,9 +97,9 @@ export async function sendMail({ to, subject, html, replyTo }) {
       body: JSON.stringify({
         sender: { name: "GDMobil", email: process.env.MAIL_FROM },
         to: (Array.isArray(to) ? to : [to]).map((e) => (typeof e === "string" ? { email: e } : e)),
-        subject, htmlContent: html, ...(replyTo ? { replyTo: { email: replyTo } } : {}),
+        subject, htmlContent: html, ...(replyTo ? { replyTo: { email: replyTo } } : {}), ...(attachment ? { attachment } : {}),
       }),
-      signal: AbortSignal.timeout(8000),
+      signal: AbortSignal.timeout(15000),
     });
     if (!r.ok) await noteMailFail(r.status, (await r.json().catch(() => ({}))).message || r.statusText);
     return r.ok;
