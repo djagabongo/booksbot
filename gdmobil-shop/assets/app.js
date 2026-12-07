@@ -1179,7 +1179,7 @@
         <div class="section__head"><div><span class="eyebrow">Цени</span><h2>Какъв е проблемът?</h2><p class="muted">Цените са ориентировъчни. Уточняваме крайната сума, частите и срока след преглед.</p></div></div>
         <div class="repairs">${window.REPAIRS.map((r) => `<button class="repair" data-repair="${esc(r.title)}">
           <span class="repair__art">${repairArt(r.icon)}</span><b>${esc(r.title)}</b><span class="muted">${esc(r.text)}</span>
-          <span class="repair__foot"><span class="repair__price">${esc(r.price)}</span><span class="repair__pick">Избери ${icon("arrow")}</span></span></button>`).join("")}</div>
+          <span class="repair__foot"><span class="repair__price${/\d/.test(r.price) ? "" : " repair__price--txt"}">${esc(r.price)}</span><span class="repair__pick">Избери ${icon("arrow")}</span></span></button>`).join("")}</div>
       </div>
 
       <div class="section" id="pricelist">
@@ -1201,6 +1201,15 @@
             <span class="eyebrow">Бърза оценка</span>
             <h2>Ориентировъчна цена за 20 секунди</h2>
             <p class="muted">Избери устройство, марка и проблем. Ще видиш ценовия диапазон и можеш веднага да поискаш точна оферта.</p>
+          <div class="svc-gets">
+            <h3>Какво получаваш</h3>
+            <ul>
+              <li>${icon("check")}<span><b>Оферта преди ремонта</b> – ремонтираме само след като потвърдиш цената и срока.</span></li>
+              <li>${icon("check")}<span><b>Без ангажимент</b> – запитването не те задължава с ремонт или платена диагностика.</span></li>
+              <li>${icon("check")}<span><b>Сервиз на място</b> – в магазина на ${esc(S.address)}.</span></li>
+              <li>${icon("check")}<span><b>Законова гаранция</b> – правата ти при несъответствие не се ограничават.</span></li>
+            </ul>
+          </div>
           </div>
           <form class="calc__form" id="calcForm">
             <div class="seg" role="radiogroup" aria-label="Устройство">
@@ -1242,32 +1251,24 @@
             <h2>Съвети преди ремонт</h2>
             <ul class="tips">${window.REPAIR_TIPS.map((t) => `<li>${icon("check")}<span><b>${esc(t.t)}</b><small class="muted">${esc(t.d)}</small></span></li>`).join("")}</ul>
           </div>
-          <div class="svc-gets">
-            <h3>Какво получаваш</h3>
-            <ul>
-              <li>${icon("check")}<span><b>Оферта преди ремонта</b> – ремонтираме само след като потвърдиш цената и срока.</span></li>
-              <li>${icon("check")}<span><b>Без ангажимент</b> – запитването не те задължава с ремонт или платена диагностика.</span></li>
-              <li>${icon("check")}<span><b>Сервиз на място</b> – в магазина на ${esc(S.address)}.</span></li>
-              <li>${icon("check")}<span><b>Законова гаранция</b> – правата ти при несъответствие не се ограничават.</span></li>
-            </ul>
-          </div>
         </div>
       </div>
 
       <div class="section" id="faq">
         <div class="section__head"><div><span class="eyebrow">Въпроси</span><h2>Често задавани въпроси за ремонта</h2></div></div>
-        <div class="acc svc-faq">${window.SERVICE_FAQ.map((x) => `<details><summary>${esc(x.q)}</summary><p>${esc(x.a)}</p></details>`).join("")}</div>
-      </div>
-
-      <div class="section">
-        <div class="svc-contact">
-          <div>${icon("pin")}<span><small>Сервиз и магазин</small><b>${esc(S.address)}</b></span></div>
-          <div>${icon("clock")}<span><small>Работно време</small><b data-today3></b></span></div>
-          <div>${icon("phone")}<span><small>Телефон</small><a href="tel:${tel}"><b>${esc(S.phone)}</b></a></span></div>
-          ${chatApps().length ? `<div class="msg-apps">${chatBtns("Здравейте, имам въпрос за ремонт на ")}</div>` : ""}
-          <a class="btn btn--primary" href="${esc(S.maps)}" target="_blank" rel="noopener">${icon("pin")} Упътване</a>
+        <div class="svc-faqwrap">
+          <div class="acc svc-faq">${window.SERVICE_FAQ.map((x) => `<details><summary>${esc(x.q)}</summary><p>${esc(x.a)}</p></details>`).join("")}</div>
+          <aside class="svc-contact">
+            <h3>Не откри отговор?</h3>
+            <div>${icon("pin")}<span><small>Сервиз и магазин</small><b>${esc(S.address)}</b></span></div>
+            <div>${icon("clock")}<span><small>Работно време</small><b data-today3></b></span></div>
+            <div>${icon("phone")}<span><small>Телефон</small><a href="tel:${tel}"><b>${esc(S.phone)}</b></a></span></div>
+            ${chatApps().length ? `<div class="msg-apps">${chatBtns("Здравейте, имам въпрос за ремонт на ")}</div>` : ""}
+            <a class="btn btn--primary btn--block" href="${esc(S.maps)}" target="_blank" rel="noopener">${icon("pin")} Упътване</a>
+          </aside>
         </div>
       </div>
+
     </section>`;
     // Готовата страница за Google вече показва горната част – тя остава на място (без мигане), добавя се само останалото.
     const pre = view.querySelector(".seo-pre .svc-hero");
@@ -2968,7 +2969,7 @@
   function router(e) {
     const soft = e === "soft";
     const raw = location.hash.slice(1);
-    if (raw === "cart") { history.replaceState(null, "", "#" + (lastPath ? "/" + lastPath.replace(/\?$/, "") : "/")); return openDrawer("cartDrawer"); }
+    if (raw === "cart" || raw === "/cart") { const first = lastPath === null; history.replaceState(null, "", "#" + (lastPath ? "/" + lastPath.replace(/\?$/, "") : "/")); if (first) router(); return openDrawer("cartDrawer"); }
     if (raw && !raw.startsWith("/")) return; // обикновена котва (#view)
     const { parts, q, anchor } = parseRoute();
     const key = routeKey();

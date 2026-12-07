@@ -1,7 +1,7 @@
 # Търсене в Wikimedia Commons: само свободни лицензи, хоризонтални снимки ≥ 1200 px; връща JSON с кандидати
 import json, sys, re, urllib.parse, urllib.request, urllib.error
 
-UA = {"User-Agent": "BlogCoverFinder/1.0 (one-off script, low volume; free-license image search)"}
+UA = {"User-Agent": "GDMobilBlogCovers/1.0 (https://gdmobil.bg; low-volume one-off cover search) python-urllib"}
 import time
 OK = re.compile(r"^(cc0|cc-zero|public domain|pd|cc by(-sa)? [1-4]\.0)", re.I)
 

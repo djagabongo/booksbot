@@ -1060,17 +1060,23 @@ body:has(.sticky-buy.show) .fab { bottom: 90px; }
 .svc-gets li { display: flex; gap: 10px; align-items: flex-start; font-size: .93rem; }
 .svc-gets .ic { color: var(--ember-ink); width: 20px; height: 20px; margin-top: 2px; stroke-width: 2.4; }
 .svc-gets b { font-weight: 600; }
-.svc-contact { display: grid; grid-template-columns: repeat(3, 1fr) auto; gap: 1px; align-items: stretch; border-radius: 24px; overflow: hidden; background: var(--line); border: 1px solid var(--line); }
-.svc-contact > div { display: flex; gap: 14px; align-items: center; padding: 18px 22px; background: var(--surface); }
+.svc-faqwrap { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 28px; align-items: start; }
+.svc-faq { min-width: 0; }
+.svc-contact { position: sticky; top: 96px; display: grid; gap: 4px; padding: 22px; border-radius: 24px; background: var(--surface); border: 1px solid var(--line); }
+.svc-contact h3 { margin: 0 0 6px; font-size: 1.1rem; }
+.svc-contact > div { display: flex; gap: 14px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.svc-contact > .msg-apps { border: 0; padding: 12px 0 6px; }
 .svc-contact .ic { width: 24px; height: 24px; color: var(--ember); }
 .svc-contact span { display: grid; }
 .svc-contact small { color: var(--muted); }
 .svc-contact b { font-weight: 600; }
 .svc-contact .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #8f8c87; margin-right: 6px; vertical-align: middle; }
 .svc-contact .dot--on { background: #12b981; }
-.svc-contact > .btn { border-radius: 0; height: 100%; }
-@media (max-width: 1000px) { .calc { grid-template-columns: 1fr; padding: 24px; } .svc-contact { grid-template-columns: 1fr 1fr; } .svc-contact > .btn { grid-column: 1 / -1; padding: 16px; } }
-@media (max-width: 560px) { .svc-contact { grid-template-columns: 1fr; } .repair__art { height: 110px; } .calc__price { font-size: 1.6rem; } .svc-brands { padding: 14px 16px; } .svc-brands img { width: 44px; height: 30px; } }
+.svc-contact > .btn { margin-top: 8px; }
+.calc__copy .svc-gets { margin: 22px 0 0; }
+.repair__price--txt { font-size: .95rem; }
+@media (max-width: 1000px) { .calc { grid-template-columns: 1fr; padding: 24px; } .svc-faqwrap { grid-template-columns: 1fr; } .svc-contact { position: static; } }
+@media (max-width: 560px) { .repair__art { height: 110px; } .calc__price { font-size: 1.6rem; } .svc-brands { padding: 14px 16px; } .svc-brands img { width: 44px; height: 30px; } }
 
 /* ---- бюлетин ---- */
 .news { position: relative; overflow: hidden; isolation: isolate; display: grid; grid-template-columns: 1.1fr 1fr; gap: 36px; align-items: center; padding: 44px; border-radius: 32px; background: var(--ink); color: #fff; }
@@ -1548,7 +1554,6 @@ body.lock .toast { display: none; }
 .tips li > .ic { flex: none; width: 22px; height: 22px; color: var(--ok); margin-top: 1px; }
 .tips span { display: grid; gap: 2px; }
 .tips small { font-size: .86rem; line-height: 1.5; }
-.svc-faq { max-width: 900px; }
 .courier .btn--primary { background: var(--grad); color: #fff; }
 #plMore { margin-top: 10px; }
 .seo-table { width: 100%; border-collapse: collapse; font-size: .9rem; } .seo-table th, .seo-table td { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: left; }
@@ -1643,3 +1648,31 @@ h1.eyebrow { font-family: inherit; line-height: 1.35; }
 
 .g-credit { font-size: .74rem; color: var(--muted); padding: 6px 12px; background: var(--surface); border-top: 1px solid var(--line); }
 .g-credit a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+
+/* Сервиз на телефон: по-кратка страница – факти в един ред, по-малка илюстрация, проблемите в две колони */
+@media (max-width: 560px) {
+  .svc-facts { gap: 16px; flex-wrap: nowrap; }
+  .svc-facts b { font-size: 1.2rem; white-space: nowrap; }
+  .svc-facts span { font-size: .76rem; }
+  .svc-art { max-width: 230px; margin: 18px auto 0; }
+  .repairs { grid-template-columns: 1fr 1fr; gap: 10px; }
+  .repair { padding: 12px; }
+  .repair__art { height: 76px; border-radius: 14px; margin-bottom: 6px; }
+  .repair__art svg, .repair__art img { transform: scale(.7); }
+  .repair b { font-size: .9rem; line-height: 1.25; }
+  .repair > .muted { font-size: .78rem; line-height: 1.4; }
+  .repair__foot { flex-wrap: wrap; gap: 4px; margin-top: auto; padding-top: 8px; }
+  .repair__price { font-size: 1rem; }
+  .repair__price--txt { font-size: .85rem; }
+  .repair__pick { font-size: .8rem; }
+}
+
+/* Статия: една центрирана колона – заглавие, снимка, текст и таблици с еднаква ширина */
+.g-page:has(> .g-article) > .crumbs, .g-article { max-width: 820px; margin-inline: auto; }
+.g-article .g-head, .g-article .g-cover, .g-article .g-body { max-width: none; margin-inline: 0; }
+.g-article .g-products { margin-left: calc(50% - min(50vw - 16px, 590px)); }
+.g-page > .section .g-cards { grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+/* Въпроси и отговори: една центрирана колона, търсачката подравнена със съдържанието */
+.g-page:has(> .g-faq) > * { max-width: 860px; margin-inline: auto; }
+.g-page:has(> .g-faq) .g-head { max-width: none; }
+.g-faq__search.search { margin: 18px 0 0; max-width: 520px; width: 100%; }
