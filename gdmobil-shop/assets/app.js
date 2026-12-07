@@ -1170,7 +1170,8 @@
     const plBrands = [...new Set(PL.map((r) => r.b))];
     const plRow = q.get("pl") && PL.find((r) => slugify(r.b + " " + r.m) === q.get("pl"));
     const plBr = !plRow && q.get("pl") && plBrands.find((b) => brandSlug(b) === q.get("pl"));
-    const showPL = !!(plRow || plBr);
+    const rpI = COLS.findIndex((c) => c.slug && c.slug === q.get("rp")); // /servis/<ремонт>/ – колоната се отбелязва
+    const showPL = !!(plRow || plBr || rpI >= 0);
     const plSection = () => `      <div class="section" id="pricelist">
         <div class="section__head"><div><span class="eyebrow">Ценоразпис</span><h2>Цени по модел</h2><p class="muted">Ориентировъчни диапазони с част и труд – по-ниската цена е с качествена съвместима част, по-високата – с оригинална. Точната цена казваме след преглед. Натисни цена, за да поискаш точна оферта. Няма го твоят модел? Пиши ни – ремонтираме и много други.</p></div></div>
         <div class="plist">
@@ -1344,6 +1345,7 @@ ${showPL ? plSection() : ""}
     };
     if (plRow) { $("#plQ").value = plRow.m; plBrand = plRow.b; setTitle(`Ремонт на ${plRow.b} ${plRow.m} – цени`); }
     if (plBr) { plBrand = plBr; setTitle(`Ремонт на ${plBr === "Apple" ? "iPhone" : plBr + " телефони"} – цени`); }
+    if (rpI >= 0) { const c = COLS[rpI]; setTitle(`${c.repair}${plBr ? " на " + (plBr === "Apple" ? "iPhone" : plBr) : ""} – цени по модел`); $(".plist__table")?.classList.add("plist--hl" + (rpI + 2)); }
     if (showPL) drawPL();
     if (showPL) $("#plQ").addEventListener("input", drawPL);
     if (showPL) $("#plMore").addEventListener("click", () => { plAll = true; drawPL(); });
@@ -3021,9 +3023,11 @@ ${showPL ? plSection() : ""}
   function parseRoute() {
     let h = location.hash.slice(1);
     if (!h || !h.startsWith("/")) {
-      const ma = location.pathname.match(/^\/aksesoari\/([\w-]+)\/?$/), ms = location.pathname.match(/^\/servis\/([\w-]+)\/?$/);
+      const ma = location.pathname.match(/^\/aksesoari\/([\w-]+)\/?$/), ms = location.pathname.match(/^\/servis\/([\w-]+)\/?(?:([\w-]+)\/?)?$/);
+      const isRep = (s) => (window.REPAIR_COLS || []).some((c) => c.slug === s);
       if (ma) { const k = MODEL_BY_SLUG.get(ma[1]); h = k ? `/c/accessories?model=${k}` : "/c/accessories"; }
-      else if (ms) h = `/service#prices?pl=${ms[1]}`;
+      else if (ms && ms[2]) h = `/service#prices?pl=${ms[1]}&rp=${ms[2]}`; // /servis/iphone/smyana-na-displey/
+      else if (ms) h = isRep(ms[1]) ? `/service#prices?rp=${ms[1]}` : `/service#prices?pl=${ms[1]}`;
       const mb = location.pathname.match(/^\/c\/(phones|tablets|accessories)\/([\w-]+)\/?$/);
       if (mb) { const b = PRODUCTS.find((p) => p.cat === mb[1] && p.brand && slugify(p.brand) === mb[2])?.brand; h = `/c/${mb[1]}` + (b ? `?brand=${encodeURIComponent(b)}` : ""); }
       const m = h ? null : location.pathname.match(/^\/(p|c|legal|guides|blog|grad)\/([\w-]+)\/?$/) || location.pathname.match(/^\/(service|inquiries|compare|contact|track|about|faq|guides|blog|withdraw|unsubscribe)\/?$/);
@@ -3101,7 +3105,9 @@ ${showPL ? plSection() : ""}
     const acc = parts[0] === "c" && parts[1] === "accessories" && q.get("model") ? accPage(q.get("model"))
       : parts[0] === "c" && q.get("brand") && [...q.keys()].every((k) => k === "brand") ? brandPage(parts[1], q.get("brand")) : "";
     const rp = parts[0] === "service" && q.get("pl") && (window.REPAIR_PRICES || []).some((r) => slugify(r.b + " " + r.m) === q.get("pl") || brandSlug(r.b) === q.get("pl")) ? q.get("pl") : "";
+    const rpc = parts[0] === "service" && (window.REPAIR_COLS || []).find((c) => c.slug && c.slug === q.get("rp"));
     if (acc) href = base + acc;
+    else if (rpc) href = `${base}/servis/${rp && (window.REPAIR_PRICES || []).some((r) => brandSlug(r.b) === rp) ? rp + "/" : ""}${rpc.slug}/`;
     else if (rp) href = `${base}/servis/${rp}/`;
     else if (parts[0] === "p" && BY_SLUG.get(parts[1])) href = `${base}/p/${parts[1]}/`;
     else if (parts[0] === "c" && CAT_NAMES[parts[1]]) href = `${base}/c/${parts[1]}/`;

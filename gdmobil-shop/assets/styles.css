@@ -1188,7 +1188,7 @@ body:has(.sticky-buy.show) .chat-fab { bottom: 96px; }
 
 /* ===== v7: отзиви ===== */
 .stars { color: #f5a623; letter-spacing: 2px; font-size: 1rem; }
-@media (max-width: 900px) { 
+
 .tile__phone--plinth { aspect-ratio: 1; width: 46%; max-width: 360px; right: 4%; bottom: 8%; border-radius: 50%; display: grid; place-items: center; background: radial-gradient(circle at 50% 40%, #fff, #e9e7e3); filter: none; box-shadow: 0 40px 80px -30px rgba(255,90,31,.6); }
 .tile__phone--plinth img { width: 74%; height: 74%; object-fit: contain; mix-blend-mode: multiply; }
 @media (max-width: 640px) { .tile__phone--plinth { width: 62%; bottom: 20px; } }
@@ -1213,8 +1213,8 @@ body:has(.sticky-buy.show) .chat-fab { bottom: 96px; }
 .track-steps li.now::before { background: var(--ember); box-shadow: 0 0 0 4px var(--ember-soft); }
 .track-steps p { margin: 2px 0 0; }
 
-/* ---------- отзиви от клиенти ---------- */
-@media (max-width: 720px) { .review-form { display: grid; gap: 14px; }
+/* ---------- форма „Уведоми ме“ ---------- */
+.review-form { display: grid; gap: 14px; }
 .review-form h2 { margin: 0; }
 .config__row > .select { width: 100%; }
 
@@ -1501,6 +1501,16 @@ body.lock .toast { display: none; }
 .plist__table td .plist__ask { font-weight: 500; font-size: .82rem; color: var(--muted); }
 .plist__none { padding: 24px !important; }
 #plNote { margin: 10px 4px 0; }
+.plist--hl2 tbody :is(td,th):nth-child(2) { background: color-mix(in srgb, var(--ember-soft) 60%, transparent); }
+.plist--hl2 thead th:nth-child(2) { color: var(--ink); }
+.plist--hl3 tbody :is(td,th):nth-child(3) { background: color-mix(in srgb, var(--ember-soft) 60%, transparent); }
+.plist--hl3 thead th:nth-child(3) { color: var(--ink); }
+.plist--hl4 tbody :is(td,th):nth-child(4) { background: color-mix(in srgb, var(--ember-soft) 60%, transparent); }
+.plist--hl4 thead th:nth-child(4) { color: var(--ink); }
+.plist--hl5 tbody :is(td,th):nth-child(5) { background: color-mix(in srgb, var(--ember-soft) 60%, transparent); }
+.plist--hl5 thead th:nth-child(5) { color: var(--ink); }
+.plist--hl6 tbody :is(td,th):nth-child(6) { background: color-mix(in srgb, var(--ember-soft) 60%, transparent); }
+.plist--hl6 thead th:nth-child(6) { color: var(--ink); }
 @media (max-width: 700px) {
   .plist { padding: 12px; border-radius: 22px; }
   .plist__wrap { max-height: none; border: 0; overflow: visible; }

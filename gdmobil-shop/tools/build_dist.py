@@ -519,6 +519,7 @@ def main():
 <p>Цените са ориентировъчни – точната сума се уточнява след преглед.</p>
 <ul class="seo-list">{rep}</ul>
 <h2>Как протича ремонтът</h2><ol class="seo-list">{steps}</ol>
+<h2>Цени по вид ремонт</h2><p>{" · ".join(f'<a href="/servis/{c["slug"]}/">{E(c["repair"])}</a>' for c in rcols if c.get("slug"))}</p>
 <h2>Ремонт по марка</h2><p>{" · ".join(f'<a href="/servis/{"iphone" if x == "Apple" else slugify(x)}/">Ремонт на {"iPhone" if x == "Apple" else E(x) + " телефони"}</a>' for x in dict.fromkeys(r["b"] for r in rprices))}</p>
 <h2>Ремонт по куриер от цяла България</h2><ol class="seo-list">{courier}</ol>
 <h2>Съвети преди ремонт</h2><ul class="seo-list">{tips}</ul>
@@ -784,6 +785,7 @@ def main():
 <h2>Как протича ремонтът</h2><ol class="seo-list">{steps}</ol>
 <h2>Ремонт по куриер от цяла България</h2><ol class="seo-list">{courier}</ol>
 <h2>Често задавани въпроси</h2>{faqh}
+<h2>Цени по вид ремонт за {E(blab)}</h2><p>{" · ".join(f'<a href="/servis/{bsl}/{c["slug"]}/">{E(c["repair"])} на {E("iPhone" if br == "Apple" else br)}</a>' for i, c in enumerate(rcols) if c.get("slug") and len([r for r in rows if re.search(r"\d", str((r["p"] + [""] * 9)[i]))]) >= 2)}</p>
 <p>Ремонт и на други марки: {others} · <a href="/service/">Всички ремонти</a> · <a href="/contact/">Контакти и работно време</a></p></section>'''
         title = next((t for t in (f"Ремонт на {blab} – цени по модел | GDMobil Гоце Делчев", f"Ремонт на {blab} – цени | GDMobil Гоце Делчев", f"Ремонт на {blab} | GDMobil") if len(t) <= 65), f"Ремонт на {blab}")
         desc = f"Ремонт на {blab} в Гоце Делчев: " + ", ".join(f'{c["name"].lower()} {v}' for c, v in rng[:3]) + f". {len(rows)} модела, оферта преди ремонта, и по куриер."
@@ -794,6 +796,88 @@ def main():
             {"@type": "ItemList", "numberOfItems": len(rows), "itemListElement": [{"@type": "ListItem", "position": i + 1, "url": f'{site}/servis/{slugify(r["b"] + " " + r["m"])}/', "name": f'Ремонт на {r["b"]} {r["m"]}'} for i, r in enumerate(rows)]},
             bc_ld([("Сервиз", "/service/"), (f"Ремонт на {blab}", f"/servis/{bsl}/")])]}
         urls.append(page(f"/servis/{bsl}/", title, desc, body, ld))
+
+    # ---------- ремонт по вид: /servis/smyana-na-displey/ и по марка + вид: /servis/iphone/smyana-na-displey/ ----------
+    nums_of = lambda v: [float(x.replace(",", ".")) for x in re.findall(r"\d+(?:[.,]\d+)?", str(v or ""))]
+    def span(vals):
+        vals = list(vals)
+        n = [x for v in vals for x in nums_of(v)]
+        if not n:
+            return ""
+        # „от 95“ значи 95 и повече – тогава горната граница не е таван
+        open_top = any(str(v).strip().startswith("от") and nums_of(v)[0] >= max(n) for v in vals if nums_of(v))
+        return (f"{min(n):g} – {max(n):g} €" if min(n) != max(n) else f"{min(n):g} €") + (" и нагоре" if open_top else "")
+    cell_e = lambda v: E(str(v) + " €") if v not in ("", None) else "по запитване"
+    rep_by_title = {r["title"]: r for r in repairs}
+    rep_cols = [(i, c) for i, c in enumerate(rcols) if c.get("slug")]
+    for i, c in rep_cols:
+        col = lambda r: (r["p"] + [""] * 9)[i]
+        info = rep_by_title.get(c["repair"], {})
+        what, What = c.get("what") or c["repair"].lower(), c["repair"]
+        others_rep = " · ".join(f'<a href="/servis/{c2["slug"]}/">{E(c2["repair"])}</a>' for _, c2 in rep_cols if c2 is not c)
+        # 1) общата страница за вида ремонт
+        priced_all = [r for r in rp_rows if nums_of(col(r))]
+        if not priced_all:
+            continue
+        brand_rows = [(br, rows, span(col(r) for r in rows)) for br, rows in by_brand.items() if brand_slug(br)]
+        brand_rows = [x for x in brand_rows if x[2]]
+        faq_r = [(f"Колко струва {what} на телефон?", f"Според модела и частта – ориентировъчно {span(col(r) for r in priced_all)} с ДДС, с включена част и труд. По-ниската цена е със съвместима част, по-високата – с оригинална. Точната цена казваме след преглед, преди да започнем ремонта.")]
+        if faq_time:
+            faq_r.append(("Колко време отнема ремонтът?", faq_time))
+        if faq_courier:
+            faq_r.append(("Мога ли да изпратя телефона за ремонт по куриер?", faq_courier))
+        table = "".join(f'<tr><th><a href="/servis/{slugify(r["b"] + " " + r["m"])}/">{E(r["b"])} {E(r["m"])}</a></th><td>{cell_e(col(r))}</td></tr>' for r in rp_rows)
+        body = f'''<section class="container page seo-pre">{crumbs([("Сервиз", "/service/"), (What, None)])}
+<h1>{E(What)} на телефон в Гоце Делчев</h1>
+<p class="lead">{E(info.get("text", ""))} В GDMobil правим {E(what)} на {len(priced_all)} модела телефони – ориентировъчно {E(span(col(r) for r in priced_all))} с ДДС, с включена част и труд. Точната цена и срокът се потвърждават след преглед, преди ремонта. Ремонт и по куриер от цяла България.</p>
+<h2>Цени по марка</h2><ul class="seo-list">{"".join(f'<li><a href="/servis/{brand_slug(br)}/{c["slug"]}/">{E(What)} на {E("iPhone" if br == "Apple" else br)}</a> – {E(sp)}</li>' for br, rows, sp in brand_rows)}</ul>
+<h2>Цени по модел</h2>
+<table class="seo-table"><thead><tr><th>Модел</th><th>{E(c["name"])}</th></tr></thead><tbody>{table}</tbody></table>
+<p class="muted small">Ориентировъчни цени с ДДС (част и труд). По-ниската цена е със съвместима част, по-високата – с оригинална. „По запитване“ – пиши ни за точна оферта.</p>
+<p><a class="btn btn--primary" href="#/service#book">Запази час за ремонт</a> <a class="btn btn--ghost" href="#/service#calc">Калкулатор на цената</a></p>
+<h2>Въпроси</h2>{"".join(f"<h3>{E(q)}</h3><p>{E(a)}</p>" for q, a in faq_r)}
+<h2>Как протича ремонтът</h2><ol class="seo-list">{steps}</ol>
+<h2>Ремонт по куриер от цяла България</h2><ol class="seo-list">{courier}</ol>
+<p>Други ремонти: {others_rep} · <a href="/service/">Всички ремонти и цени</a> · <a href="/contact/">Контакти и работно време</a></p></section>'''
+        title = next((t for t in (f"{What} на телефон – цени | GDMobil Гоце Делчев", f"{What} – цени | GDMobil Гоце Делчев", f"{What} | GDMobil") if len(t) <= 65), What)
+        desc = f"{What} на телефон в Гоце Делчев: {span(col(r) for r in priced_all)} според модела. Цени за {len(priced_all)} модела, оферта преди ремонта, и по куриер."
+        desc = desc if len(desc) <= 160 else desc[:157].rsplit(" ", 1)[0] + "…"
+        ld = {"@context": "https://schema.org", "@graph": [
+            {"@type": "Service", "serviceType": What, "name": f"{What} на телефон", "url": f"{site}/servis/{c['slug']}/", "areaServed": "BG",
+             "provider": {"@type": "MobilePhoneStore", "name": "GDMobil", "telephone": store.get("phoneIntl"), "address": store.get("address")}},
+            bc_ld([("Сервиз", "/service/"), (What, f"/servis/{c['slug']}/")]),
+            {"@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": q, "acceptedAnswer": {"@type": "Answer", "text": a}} for q, a in faq_r]}]}
+        urls.append(page(f"/servis/{c['slug']}/", title, desc, body, ld))
+        # 2) марка + вид ремонт
+        for br, rows, sp in brand_rows:
+            bsl, bname = brand_slug(br), ("iPhone" if br == "Apple" else br)
+            pr = [r for r in rows if nums_of(col(r))]
+            if len(pr) < 2:  # твърде малко данни за отделна страница – остава в общата
+                continue
+            table = "".join(f'<tr><th><a href="/servis/{slugify(r["b"] + " " + r["m"])}/">{E(r["m"])}</a></th><td>{cell_e(col(r))}</td></tr>' for r in rows)
+            sib_br = " · ".join(f'<a href="/servis/{brand_slug(b2)}/{c["slug"]}/">{E("iPhone" if b2 == "Apple" else b2)}</a>' for b2, rows2, _ in brand_rows if b2 != br and len([r for r in rows2 if nums_of(col(r))]) >= 2)
+            faq_b = [(f"Колко струва {what} на {bname}?", f"Според модела – ориентировъчно {sp} с ДДС, с включена част и труд. Цените за всеки модел са в таблицата по-горе. Точната цена казваме след преглед, преди ремонта.")]
+            if faq_time:
+                faq_b.append(("Колко време отнема ремонтът?", faq_time))
+            body = f'''<section class="container page seo-pre">{crumbs([("Сервиз", "/service/"), (What, f"/servis/{c['slug']}/"), (bname, None)])}
+<h1>{E(What)} на {E(bname)} в Гоце Делчев</h1>
+<p class="lead">{E(What)} на {len(pr)} модела {E(bname)} – ориентировъчно {E(sp)} с ДДС, с включена част и труд (по-ниската цена е със съвместима част, по-високата – с оригинална). Точната цена и срокът се потвърждават след преглед, преди да започнем. Ремонт и по куриер от цяла България.</p>
+<table class="seo-table"><thead><tr><th>Модел {E(bname)}</th><th>{E(c["name"])}</th></tr></thead><tbody>{table}</tbody></table>
+<p><a class="btn btn--primary" href="#/service#book">Запази час за ремонт</a> <a class="btn btn--ghost" href="#/service#calc">Калкулатор на цената</a></p>
+<h2>Въпроси</h2>{"".join(f"<h3>{E(q)}</h3><p>{E(a)}</p>" for q, a in faq_b)}
+<h2>Как протича ремонтът</h2><ol class="seo-list">{steps}</ol>
+<p>{E(What)} и на други марки: {sib_br} · <a href="/servis/{bsl}/">Всички ремонти на {E(brand_label(br))}</a> · <a href="/service/">Сервиз</a></p></section>'''
+            title = next((t for t in (f"{What} на {bname} – цени | GDMobil Гоце Делчев", f"{What} на {bname} – цени | GDMobil", f"{What} на {bname}") if len(t) <= 65), f"{What} на {bname}")
+            desc = f"{What} на {bname} в Гоце Делчев: {sp} според модела. Цени за {len(pr)} модела, оферта преди ремонта, и по куриер."
+            desc = desc if len(desc) <= 160 else desc[:157].rsplit(" ", 1)[0] + "…"
+            ld = {"@context": "https://schema.org", "@graph": [
+                {"@type": "Service", "serviceType": What, "name": f"{What} на {bname}", "url": f"{site}/servis/{bsl}/{c['slug']}/", "areaServed": "BG",
+                 "provider": {"@type": "MobilePhoneStore", "name": "GDMobil", "telephone": store.get("phoneIntl"), "address": store.get("address")},
+                 "hasOfferCatalog": {"@type": "OfferCatalog", "name": f"{What} на {bname}", "itemListElement": [
+                     {"@type": "Offer", "itemOffered": {"@type": "Service", "name": f'{What} – {r["b"]} {r["m"]}'}, "priceSpecification": price_spec(col(r))} for r in pr if price_spec(col(r))]}},
+                bc_ld([("Сервиз", "/service/"), (What, f"/servis/{c['slug']}/"), (bname, f"/servis/{bsl}/{c['slug']}/")]),
+                {"@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": q, "acceptedAnswer": {"@type": "Answer", "text": a}} for q, a in faq_b]}]}
+            urls.append(page(f"/servis/{bsl}/{c['slug']}/", title, desc, body, ld))
 
     # ---------- отказ от договора и отписване (формите се показват от сайта) ----------
     urls.append(page("/withdraw/", "Отказ от договора | GDMobil", "Функция за отказ от договор за покупка от разстояние в 14-дневния срок – с потвърждение за дата и час.",
