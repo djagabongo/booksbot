@@ -1603,6 +1603,12 @@ ${showPL ? plSection() : ""}
       </section>`);
     const fab = $("#chatFab"), box = $("#chat"), log = $("#chatLog"), chipsEl = $("#chatChips"), inp = $("#chatInput");
     let started = false, misses = 0, lastQ = "";
+    // --- разговор с колега (отговорите идват от Telegram бота на магазина) ---
+    let liveOn = false, liveMode = false, pollT = 0;
+    const LKEY = "gdm_live";
+    const lget = () => { try { return JSON.parse(localStorage.getItem(LKEY)) || {}; } catch { return {}; } };
+    const lset = (v) => { try { localStorage.setItem(LKEY, JSON.stringify({ ...lget(), ...v })); } catch {} };
+    const liveFresh = () => { const L = lget(); return L.cid && Date.now() - (L.at || 0) < 3 * 864e5; };
     const START = ["Работно време", "Доставка и плащане", "Цена на ремонт", "Търся телефон", "Гаранция и връщане", "Говори с човек"];
 
     const scroll = () => (log.scrollTop = log.scrollHeight);
@@ -1613,7 +1619,8 @@ ${showPL ? plSection() : ""}
       setTimeout(() => { $(".msg--typing", log)?.remove(); fn(); }, 450 + Math.random() * 350);
     };
     const human = () => `<div class="msg__acts">
-        <a class="btn btn--sm btn--primary" href="tel:${tel}">${icon("phone")} Обади се</a>
+        ${liveOn && !liveMode ? `<button type="button" class="btn btn--sm btn--primary" data-live>💬 Пиши на колега тук</button>` : ""}
+        <a class="btn btn--sm ${liveOn ? "btn--ghost" : "btn--primary"}" href="tel:${tel}">${icon("phone")} Обади се</a>
         ${chatBtns(lastQ)}
         ${S.social.messenger ? `<a class="btn btn--sm btn--ghost" href="${esc(S.social.messenger)}" target="_blank" rel="noopener">${socIcon("messenger")} Messenger</a>` : ""}
         <a class="btn btn--sm btn--ghost" href="#/inquiries?topic=${encodeURIComponent("Въпрос от чата")}&msg=${encodeURIComponent(lastQ)}" data-chat-close>${icon("mail")} Изпрати въпроса</a>
@@ -1733,13 +1740,66 @@ ${showPL ? plSection() : ""}
       } catch { aiHistory.pop(); return null; }
     }
 
+    const staffSay = (t) => say(`<b class="msg__who">Колега от GDMobil</b>${esc(t).replace(/\n/g, "<br>")}`, "bot msg--staff");
+    function liveNote() {
+      $(".chat__note").textContent = "Съобщенията отиват при колегите в магазина и се пазят до 30 дни. Не пиши ЕГН, пароли или данни от карти.";
+      $(".chat__head small").innerHTML = liveMode ? `<i class="dot dot--on"></i>Пишеш с колега · ${esc(S.phone)}` : `<i class="dot dot--on"></i>${aiOn ? "AI асистент" : "Отговаря веднага"} · ${esc(S.phone)}`;
+    }
+    async function poll(showAll) {
+      clearTimeout(pollT);
+      if (!liveFresh()) return;
+      const L = lget();
+      try {
+        const d = await fetch("/api/chat?live=" + L.cid, { cache: "no-store" }).then((r) => r.json());
+        const msgs = d.msgs || [];
+        if (showAll) msgs.forEach((m) => (m.who === "s" ? staffSay(m.text) : say(esc(m.text), "me")));
+        else msgs.forEach((m, i) => { if (m.who === "s" && i >= (L.seen || 0)) { if (started) staffSay(m.text); if (box.hidden) fab.classList.add("has-new"); } });
+        if (started || showAll) lset({ seen: msgs.length });
+      } catch {}
+      pollT = setTimeout(() => poll(), !box.hidden && liveMode ? 8000 : 30000);
+    }
+    function startLive() {
+      if (!lget().cid) lset({ cid: Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => "abcdefghijklmnopqrstuvwxyz0123456789"[b % 36]).join(""), seen: 0 });
+      lset({ at: Date.now() });
+      liveMode = true; liveNote();
+      say("Напиши въпроса си – колега от магазина ще отговори тук (в работно време обикновено до няколко минути). Ако затвориш страницата, отговорът ще те чака в чата. Можеш да оставиш и телефон за обратно обаждане.");
+      chips(["Върни се към асистента"]);
+      track("Чат – към колега");
+      poll();
+    }
+    async function sendLive(text) {
+      const L = lget();
+      lset({ at: Date.now() });
+      try {
+        const r = await fetch("/api/chat?live=1", { method: "POST", headers: { "content-type": "application/json" },
+          body: JSON.stringify({ cid: L.cid, text, history: aiHistory.slice(-6), page: location.hash.slice(0, 120) }) });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(d.error);
+        lset({ seen: Math.max(lget().seen || 0, d.n || 0) });
+        if (d.n === 1) say("✓ Изпратено. Колега ще отговори тук.");
+        poll();
+      } catch {
+        liveMode = false; liveNote();
+        say(`Съобщението не можа да бъде изпратено. Свържи се с нас директно:${human()}`);
+      }
+    }
+    if (/^https?:$/.test(location.protocol)) {
+      fetch("/api/chat?livecheck=1").then((r) => r.json()).then((d) => { liveOn = !!d.on; if (liveOn && liveFresh()) poll(); }).catch(() => {});
+    }
+
     const CHIP_Q = { "Търся телефон": "търся телефон", "Аксесоари за моя модел": "калъф", "Цена на ремонт": "цени на ремонти", "Говори с човек": "искам да говоря с човек", "Гаранция и връщане": "гаранция и връщане", "Доставка и плащане": "__delivery_payment", "Адрес на магазина": "адрес", "Колко време отнема?": "колко време отнема ремонтът" };
     const ask = (shown, internal) => {
       shown = shown.trim();
       if (!shown) return;
       lastQ = shown;
+      if (shown === "Върни се към асистента") {
+        liveMode = false; liveNote();
+        say("Добре – отново отговаря асистентът. Ако колегата отговори, съобщението пак ще се появи тук.");
+        chips(START); return;
+      }
       say(esc(shown), "me");
       chipsEl.innerHTML = "";
+      if (liveMode && !internal) { sendLive(shown); chips(["Върни се към асистента"]); return; }
       if (!internal && aiOn) {
         log.insertAdjacentHTML("beforeend", `<div class="msg msg--bot msg--typing"><i></i><i></i><i></i></div>`); scroll();
         aiAnswer(shown).then((r) => {
@@ -1766,7 +1826,14 @@ ${showPL ? plSection() : ""}
     const open = () => {
       track("Чат – отворен");
       box.hidden = false; fab.setAttribute("aria-expanded", "true"); document.body.classList.add("chat-open");
-      if (!started) { started = true; typing(() => { say(A.greet()); chips(START); }); }
+      fab.classList.remove("has-new");
+      if (!started) {
+        started = true;
+        if (liveOn && liveFresh()) { // продължаване на разговора с колега
+          liveMode = true; liveNote();
+          say("Разговор с колега от GDMobil:"); poll(true).then(() => chips(["Върни се към асистента"]));
+        } else typing(() => { say(A.greet()); chips(START); });
+      } else if (liveMode) poll();
       setTimeout(() => inp.focus({ preventScroll: true }), 100);
     };
     const close = () => { box.hidden = true; fab.setAttribute("aria-expanded", "false"); document.body.classList.remove("chat-open"); };
@@ -1774,7 +1841,10 @@ ${showPL ? plSection() : ""}
     fab.addEventListener("click", () => (box.hidden ? open() : close()));
     $("#chatClose").addEventListener("click", () => { close(); fab.focus(); });
     $("#chatForm").addEventListener("submit", (e) => { e.preventDefault(); const q = inp.value; inp.value = ""; ask(q); });
-    box.addEventListener("click", (e) => { if (e.target.closest("[data-chat-close]") && innerWidth < 761) close(); });
+    box.addEventListener("click", (e) => {
+      if (e.target.closest("[data-live]")) { e.target.closest("[data-live]").remove(); startLive(); return; }
+      if (e.target.closest("[data-chat-close]") && innerWidth < 761) close();
+    });
     box.addEventListener("keydown", (e) => { if (e.key === "Escape") { close(); fab.focus(); } });
   }
 

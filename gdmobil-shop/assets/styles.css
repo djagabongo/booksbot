@@ -1581,7 +1581,7 @@ body.lock .toast { display: none; }
 .freeship p { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; }
 .freeship .ic { width: 16px; height: 16px; flex: none; }
 .freeship__bar { display: block; height: 6px; border-radius: 999px; background: var(--line, #e6e3dc); overflow: hidden; }
-.freeship__bar i { display: block; height: 100%; border-radius: inherit; background: var(--accent, #ff5a1f); transition: width .3s; }
+.freeship__bar i { display: block; height: 100%; border-radius: inherit; background: var(--ember); transition: width .3s; }
 .freeship--ok p { color: #1c7a3d; }
 .freeship--ok .freeship__bar i { background: #1c7a3d; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .freeship--ok p { color: #5fd08a; } }
@@ -1662,3 +1662,8 @@ a.why__item b { font-size: 1.02rem; }
 @media (max-width: 560px) { .why__item { padding: 16px; } .why__ic { width: 40px; height: 40px; margin-bottom: 4px; } }
 .footer__towns { margin: 10px 0 0; font-size: .82rem; line-height: 1.5; opacity: .75; }
 .footer__towns a { display: inline !important; padding: 0 !important; text-decoration: underline; text-underline-offset: 2px; }
+
+/* чат: разговор с колега (отговори от Telegram) */
+.msg--staff { border-color: color-mix(in srgb, var(--ember) 45%, var(--line)); background: color-mix(in srgb, var(--ember) 7%, var(--surface)); }
+.msg__who { display: block; font-size: .74rem; letter-spacing: .02em; color: var(--ember); margin-bottom: 3px; }
+.chat-fab.has-new::after { content: ""; position: absolute; top: 6px; right: 8px; width: 12px; height: 12px; border-radius: 50%; background: #e5372b; border: 2px solid #fff; }

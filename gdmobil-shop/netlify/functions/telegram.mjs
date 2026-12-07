@@ -7,10 +7,10 @@ import { getStore } from "@netlify/blobs";
 import { randomBytes } from "node:crypto";
 import { adminAuth } from "../lib/auth.mjs";
 import { tg, notify, tgOn, tgChat, hookSecret, statusKeyboard } from "../lib/telegram.mjs";
-import { updateOrder, statusLabels } from "./orders.mjs";
+import { updateOrder, statusLabels, saveWarranty } from "./orders.mjs";
 import {
   sofiaDay, eur, periodReport, pendingReport, appointmentsReport, loadBase, loadOverrides,
-  findProducts, productOf, gkey, productText, variantChoices, variantState, applyChange,
+  findProducts, productOf, gkey, productText, variantChoices, variantState, applyChange, watchingReport,
 } from "../lib/shopbot.mjs";
 
 const json = (d, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
@@ -21,9 +21,13 @@ const COMMANDS = [
   ["today", "Оборот и заявки днес"], ["yesterday", "Оборот вчера"], ["week", "Последните 7 дни"], ["month", "Този месец"],
   ["pending", "Чакащи поръчки и ремонти"], ["appointments", "Часове в сервиза днес и утре"], ["order", "Поръчка по номер: /order GD-…"],
   ["ttn", "Товарителница: /ttn GD-… номер"], ["find", "Търси продукт: /find s26 ultra"],
-  ["price", "Нова цена: /price s26 ultra 1199"], ["stock", "В наличност: /stock a56"], ["nostock", "По заявка: /nostock a56"], ["help", "Всички команди"],
+  ["price", "Нова цена: /price s26 ultra 1199"], ["stock", "В наличност: /stock a56"], ["nostock", "По заявка: /nostock a56"],
+  ["quote", "Оферта за ремонт: /quote R-… 89 2 дни"], ["note", "Бележка към клиента: /note GD-… текст"],
+  ["sale", "Намаление: /sale s26 ultra 10"], ["promo", "Промо код: /promo KOLEDA10 10% до 31.12"], ["promos", "Промо кодовете и използванията"],
+  ["watching", "Кой чака намаление"], ["warranty", "Гаранционна карта: /warranty GD-… IMEI 24"], ["help", "Всички команди"],
 ];
-const ALIAS = { днес: "today", вчера: "yesterday", седмица: "week", месец: "month", чакащи: "pending", часове: "appointments", час: "appointments", поръчка: "order", ттн: "ttn", търси: "find", цена: "price", има: "stock", наличност: "stock", няма: "nostock", помощ: "help", start: "help" };
+const ALIAS = { днес: "today", вчера: "yesterday", седмица: "week", месец: "month", чакащи: "pending", часове: "appointments", час: "appointments", поръчка: "order", ттн: "ttn", търси: "find", цена: "price", има: "stock", наличност: "stock", няма: "nostock", помощ: "help", start: "help",
+  оферта: "quote", бележка: "note", намаление: "sale", промо: "promo", кодове: "promos", следят: "watching", гаранция: "warranty" };
 const HELP = `🤖 Команди на GDMobil бота
 
 📊 Справки
@@ -35,12 +39,25 @@ const HELP = `🤖 Команди на GDMobil бота
 🛒 Поръчки
 /order GD-261207-1850 – подробности и бутони за статус
 /ttn GD-261207-1850 1234567890 – товарителница (клиентът получава имейл)
-Под всяко ново известие има бутони за смяна на статуса.
+/note GD-261207-1850 Телефонът пристига в четвъртък – бележка (имейл + „Проследяване“)
+/quote R-261207-1234 89 2 дни – оферта за ремонт (статус „Изпратена оферта“ + имейл)
+/warranty GD-261207-1850 356789012345678 24 – гаранционна карта с IMEI и месеци
+Под всяко ново известие има бутони за смяна на статуса. „Reply“ на известието = бележка към клиента.
+
+💬 Чат от сайта
+Когато клиент натисне „Пиши на колега“, въпросът идва тук. Отговори с „Reply“ – отговорът се появява в чата на сайта.
 
 🏷️ Продукти
 /find s26 ultra – цени и наличност
 /price s26 ultra 1199 – нова цена (избираш варианта с бутон)
 /stock a56 – в наличност · /nostock a56 – по заявка
+/sale s26 ultra 10 – намаление 10% за модела (0 = без намаление)
+/watching – кой чака намаление
+
+🎟️ Промо кодове
+/promo KOLEDA10 10% до 31.12 – нов код (може и „15€“, „над 100“, „телефони“, „50 пъти“)
+/promo KOLEDA10 off – изключи · on – включи
+/promos – всички кодове и колко пъти са използвани
 
 Може и на кирилица без наклонена черта: „днес“, „чакащи“, „цена a56 329“, „няма a56“.
 Промените по цените се виждат в сайта до минута и се отбелязват като проверени.`;
@@ -60,6 +77,99 @@ async function orderText(o) {
 const kb = (o) => statusKeyboard(o, statusLabels(o.type));
 
 async function reply(chat, text, keyboard) { return notify(text, keyboard, chat); }
+
+async function storeInfoSafe() {
+  try { const { storeInfo } = await import("../lib/mail.mjs"); return await storeInfo(); } catch { return { phone: "0893 933 338" }; }
+}
+
+async function sendNote(store, chat, ref, note) {
+  const o = await store.get("o/" + ref, { type: "json" });
+  if (!o) return reply(chat, `Няма заявка ${ref}.`);
+  const r = await updateOrder(store, ref, { note });
+  return reply(chat, `📝 ${ref}: бележката е записана и се вижда в „Проследяване“.\n${r.mailed ? "✉️ Клиентът получи имейл." : `Клиентът няма имейл – обади се: ${o.customer?.phone || ""}`}`);
+}
+
+async function warrantyCmd(store, req, chat, arg) {
+  const m = arg.match(/^((?:GD|R|Z|W)-\d{6}-\d{4})(?:\s+([0-9A-Za-z/-]{6,40}))?(?:\s+(\d{1,3})\s*(?:м|мес|месеца)?)?(?:\s+(нова))?$/i);
+  if (!m) return reply(chat, "Напиши: /warranty GD-261207-1850 356789012345678 24\n(IMEI и месеците са по желание – по подразбиране 24 месеца)");
+  const ref = m[1].toUpperCase(), o = await store.get("o/" + ref, { type: "json" });
+  if (!o) return reply(chat, `Няма заявка ${ref}.`);
+  if (o.warranties?.length && !m[4]) return reply(chat, `Към ${ref} вече има карта: ${o.warranties.join(", ")}.\nЗа още една добави „нова“ накрая.`);
+  const months = Math.min(120, Number(m[3]) || 24);
+  const items = (o.items || []).map((i, k) => ({ name: i.name, variant: i.variant, id: i.id, imei: k === 0 && m[2] ? m[2] : "", months }));
+  if (!items.length) items.push({ name: o.device || "Устройство", imei: m[2] || "", months });
+  const r = await saveWarranty(store, { ref, customer: o.customer, items, date: sofiaDay(new Date()) });
+  if (r.error) return reply(chat, "Картата не можа да бъде издадена (липсват данни).");
+  return reply(chat, `🧾 Гаранционна карта ${r.warranty.no}\n${items.map((i) => `• ${i.name}${i.imei ? " · IMEI " + i.imei : ""} · ${i.months} мес.`).join("\n")}\nКлиент: ${o.customer?.name || ""}\n\nПечат: ${siteOf(req)}/admin.html#w=${r.warranty.no}`);
+}
+
+async function promosList(store, chat) {
+  const o = await loadOverrides();
+  const P = o.promos || [];
+  if (!P.length) return reply(chat, "Няма промо кодове. Създай с /promo KOLEDA10 10% до 31.12");
+  const lines = [];
+  for (const p of P.slice(0, 25)) {
+    const code = String(p.code || "").toUpperCase(), used = Number(await store.get("promo-uses/" + code)) || 0;
+    const expired = p.until && new Date(p.until + "T23:59:59+02:00") < new Date();
+    lines.push(`${p.active === false ? "⏸" : expired ? "⌛" : "✅"} ${code} – ${p.kind === "fixed" ? eur(p.value) : p.value + "%"}${p.until ? ` до ${p.until.split("-").reverse().join(".")}` : ""}${p.min ? `, над ${eur(p.min)}` : ""} · използван ${used}${p.limit ? "/" + p.limit : ""} пъти`);
+  }
+  return reply(chat, `🎟️ Промо кодове\n${lines.join("\n")}\n\n✅ активен · ⏸ изключен · ⌛ изтекъл`);
+}
+
+const SCOPE = { телефони: "phones", аксесоари: "accessories", таблети: "tablets" };
+async function promoCmd(store, chat, arg) {
+  const [rawCode, ...rest] = arg.split(/\s+/);
+  const code = String(rawCode || "").toUpperCase();
+  if (!/^[A-Z0-9_-]{3,20}$/.test(code)) return reply(chat, "Напиши: /promo KOLEDA10 10% до 31.12\nКодът е от 3 до 20 латински букви и цифри.");
+  const o = await loadOverrides();
+  const exists = (o.promos || []).find((x) => String(x.code || "").toUpperCase() === code);
+  const t = rest.join(" ").toLowerCase();
+  if (/^(off|изключи|спри)$/.test(t) || /^(on|включи|пусни)$/.test(t)) {
+    if (!exists) return reply(chat, `Няма код ${code}.`);
+    const on = /^(on|включи|пусни)$/.test(t);
+    await applyChange({ entries: [{ op: "promo", id: code, value: { code, active: on } }] });
+    return reply(chat, `🎟️ ${code} е ${on ? "включен" : "изключен"}.`);
+  }
+  const v = t.match(/(\d+(?:[.,]\d{1,2})?)\s*(%|€|eur|евро|лв)/);
+  if (!v) return reply(chat, "Липсва отстъпката: напр. „10%“ или „15€“.");
+  const kind = v[2] === "%" ? "percent" : "fixed", value = Number(v[1].replace(",", "."));
+  if (kind === "percent" && (value <= 0 || value > 90)) return reply(chat, "Процентът трябва да е между 1 и 90.");
+  let until = "";
+  const d = t.match(/до\s+(\d{1,2})\.(\d{1,2})(?:\.(\d{2,4}))?/);
+  if (d) {
+    const now = new Date(), y0 = Number(sofiaDay(now).slice(0, 4));
+    let y = d[3] ? Number(d[3].length === 2 ? "20" + d[3] : d[3]) : y0;
+    until = `${y}-${d[2].padStart(2, "0")}-${d[1].padStart(2, "0")}`;
+    if (!d[3] && until < sofiaDay(now)) until = `${y + 1}${until.slice(4)}`;
+    if (isNaN(Date.parse(until))) return reply(chat, "Датата не е вярна. Пример: до 31.12");
+  }
+  const min = Number((t.match(/над\s+(\d+(?:[.,]\d+)?)/) || [])[1]?.replace(",", ".")) || "";
+  const limit = Number((t.match(/(\d+)\s*пъти/) || [])[1]) || "";
+  const scope = Object.entries(SCOPE).find(([k]) => t.includes(k))?.[1] || "all";
+  const promo = { code, kind, value, until, min, limit, scope, active: true, title: exists?.title || "" };
+  await applyChange({ entries: [{ op: "promo", id: code, value: promo }] });
+  return reply(chat, `🎟️ ${exists ? "Променен" : "Нов"} промо код ${code}: −${kind === "percent" ? value + "%" : eur(value)}${scope !== "all" ? ` (само ${Object.keys(SCOPE).find((k) => SCOPE[k] === scope)})` : ""}${min ? `, при поръчка над ${eur(min)}` : ""}${until ? `, до ${until.split("-").reverse().join(".")} вкл.` : ", без краен срок"}${limit ? `, най-много ${limit} пъти` : ""}.\nКлиентите го въвеждат при поръчката. Изключване: /promo ${code} off`);
+}
+
+// ---------- „Reply“ в Telegram: отговор в чата на сайта или бележка към поръчка ----------
+async function onReply(store, chat, m) {
+  const id = m.reply_to_message?.message_id;
+  const text = String(m.text || "").trim();
+  const chatlog = getStore({ name: "gdmobil-chatlog", consistency: "strong" });
+  const map = id && (await chatlog.get("tgmsg/" + id, { type: "json" }));
+  if (map?.cid) {
+    const c = (await chatlog.get("live/" + map.cid, { type: "json" })) || { msgs: [] };
+    c.msgs.push({ who: "s", text: text.slice(0, 1500), at: new Date().toISOString() });
+    c.at = new Date().toISOString();
+    await chatlog.setJSON("live/" + map.cid, c);
+    return reply(chat, "✓ Изпратено в чата на клиента. Ако страницата му е затворена, ще го види, когато отвори чата отново.");
+  }
+  // само отговор на известие за една заявка (не на справка със списък): първият ред без предупрежденията
+  const head = String(m.reply_to_message?.text || "").split("\n").find((l) => l.trim() && !l.startsWith("⚠️")) || "";
+  const ref = /^(🛒|🔧|✉️|↩️|📅|📝|🚚|💬)/.test(head) ? (head.match(REF_RX) || [])[1] : null;
+  if (ref && !text.startsWith("/")) return sendNote(store, chat, ref.toUpperCase(), text);
+  return null;
+}
 
 // ---------- команди ----------
 async function command(store, req, chat, text) {
@@ -105,6 +215,26 @@ async function command(store, req, chat, text) {
     const r = await updateOrder(store, ref, body);
     return reply(chat, `🚚 ${ref}: товарителница ${body.tracking}${body.status ? " · статус „Изпратена“" : ""}\n${r.mailed ? "✉️ Клиентът получи имейл." : "Клиентът няма имейл – обади се или изпрати SMS."}`, kb(r.order));
   }
+  if (cmd === "note") {
+    const m = arg.match(/^((?:GD|R|Z|W)-\d{6}-\d{4})\s+([\s\S]{2,300})$/i);
+    if (!m) return reply(chat, "Напиши: /note GD-261207-1850 Телефонът пристига в четвъртък");
+    return sendNote(store, chat, m[1].toUpperCase(), m[2].trim());
+  }
+  if (cmd === "quote") {
+    const m = arg.match(/^((?:GD|R|Z|W)-\d{6}-\d{4})\s+(\d+(?:[.,]\d{1,2})?)\s*(?:€|eur|евро)?\s*(.{0,80})$/i);
+    if (!m) return reply(chat, "Напиши: /quote R-261207-1234 89 2 дни");
+    const ref = m[1].toUpperCase(), o = await store.get("o/" + ref, { type: "json" });
+    if (!o) return reply(chat, `Няма заявка ${ref}.`);
+    const price = Number(m[2].replace(",", ".")), term = m[3].trim();
+    const S = await storeInfoSafe();
+    const note = `Цена на ремонта: ${eur(price)}${term ? ` · Срок: ${term}` : ""}. Ремонтираме само след твоето потвърждение – обади се на ${S.phone} или отговори на това писмо.`;
+    const r = await updateOrder(store, ref, { status: o.type === "repair" ? "quote" : undefined, note });
+    return reply(chat, `💬 ${ref}: оферта ${eur(price)}${term ? ", " + term : ""}${o.type === "repair" ? " · статус „Изпратена оферта“" : ""}\n${r.mailed ? "✉️ Клиентът получи имейл." : `Клиентът няма имейл – обади се: ${o.customer?.phone || ""}`}`, kb(r.order));
+  }
+  if (cmd === "warranty") return warrantyCmd(store, req, chat, arg);
+  if (cmd === "watching") return reply(chat, await watchingReport(store));
+  if (cmd === "promos") return promosList(store, chat);
+  if (cmd === "promo") return promoCmd(store, chat, arg);
   // ---------- продукти ----------
   let value = null, q = arg;
   if (cmd === "price") {
@@ -113,11 +243,17 @@ async function command(store, req, chat, text) {
     q = m[1]; value = Math.round(Number(m[2].replace(",", ".")) * 100) / 100;
     if (!(value > 0) || value > 20000) return reply(chat, "Цената не изглежда вярна.");
   }
+  if (cmd === "sale") {
+    const m = arg.match(/^(.*\S)\s+(\d{1,2})\s*%?$/);
+    if (!m) return reply(chat, "Напиши модела и процента: /sale s26 ultra 10 (0 = без намаление)");
+    q = m[1]; value = Number(m[2]);
+    if (value > 90) return reply(chat, "Намалението може да е до 90%.");
+  }
   if (!q) return reply(chat, `Напиши и модела, напр. /${cmd} galaxy a56`);
   const [base, o] = await Promise.all([loadBase(siteOf(req)), loadOverrides()]);
   const found = findProducts(base, o, q);
   if (!found.length) return reply(chat, `Не намерих „${q}“. Опитай с по-малко думи, напр. „s26 ultra“.`);
-  const op = cmd === "price" ? "price" : cmd === "stock" ? "stock" : cmd === "nostock" ? "stock" : "find";
+  const op = cmd === "price" ? "price" : cmd === "stock" ? "stock" : cmd === "nostock" ? "stock" : cmd === "sale" ? "sale" : "find";
   if (cmd === "stock") value = 1; if (cmd === "nostock") value = 0;
   if (found.length > 1) {
     const top = found.slice(0, 8);
@@ -137,6 +273,12 @@ async function productStep(store, chat, p, o, op, value) {
       { text: "✅ Наличен", callback_data: "a|" + (await saveAction(store, { kind: "pick", op: "stock", value: 1, g: p.g })) },
       { text: "⏳ По заявка", callback_data: "a|" + (await saveAction(store, { kind: "pick", op: "stock", value: 0, g: p.g })) },
     ]]);
+  }
+  if (op === "sale") {
+    const ex = p.rows.slice(0, 3).map((r) => { const st = variantState(r, { ...o, labels: { ...(o.labels || {}), sale: { ...(o.labels?.sale || {}), [p.g]: value } } }); return `${eur(st.base)} → ${eur(value ? st.final : st.base)}`; });
+    const cur = o.labels?.sale?.[p.g];
+    return reply(chat, `${info}\n\n${value ? `Намаление −${value}% за целия модел${cur ? ` (сега −${cur}%)` : ""}.\nПример: ${ex.join(", ")}` : `Махане на намалението${cur ? ` (сега −${cur}%)` : " (няма намаление в момента)"}.`}\nНай-ниската цена за 30 дни се показва автоматично.`,
+      [[{ text: value ? `✓ Потвърди −${value}%` : "✓ Махни намалението", callback_data: "a|" + (await saveAction(store, { kind: "apply", op: "sale", value, g: p.g, ids: [], name: p.name, label: "целия модел" })) }]]);
   }
   const what = op === "price" ? `нова цена ${eur(value)}` : value ? "в наличност" : "по заявка";
   const rows = [];
@@ -192,6 +334,13 @@ async function callback(store, req, q) {
     if (act.kind === "pick") { await answer(); return productStep(store, chat, p, o, act.op, act.value); }
     if (act.kind === "apply") {
       if (act.done) return answer("Вече е направено");
+      if (act.op === "sale") {
+        await applyChange({ entries: [{ op: "sale", id: act.g, value: act.value }], g: act.g });
+        await store.setJSON("tgact/" + a, { ...act, done: true });
+        await answer("✓ Записано");
+        await tg("editMessageReplyMarkup", { chat_id: chat, message_id: q.message.message_id, reply_markup: { inline_keyboard: [] } });
+        return reply(chat, act.value ? `🏷️ ${act.name}: намаление −${act.value}%. Вижда се в сайта до минута; абонатите от „Кажи ми при намаление“ получават имейл при дневната проверка (17:05).` : `🏷️ ${act.name}: намалението е махнато.`);
+      }
       const ids = act.ids.filter((id) => rows.some((r) => r.id === id));
       const o2 = await applyChange({ op: act.op, ids, value: act.value, g: act.g });
       await store.setJSON("tgact/" + a, { ...act, done: true });
@@ -227,6 +376,7 @@ export default async (req, context) => {
     } else if (u?.message?.text) {
       const chat = String(u.message.chat.id);
       if (chat !== tgChat()) { await notify("Този бот работи само в чата на магазина.", null, chat); return json({ ok: true }); }
+      if (u.message.reply_to_message && (await onReply(store, chat, u.message))) return json({ ok: true });
       await command(store, req, chat, u.message.text);
     }
   } catch (e) {

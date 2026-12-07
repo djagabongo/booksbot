@@ -134,6 +134,9 @@
     $("#login").hidden = true; $("#app").hidden = false;
     if (O._savedAt) { $("#status").textContent = "Запазено " + new Date(O._savedAt).toLocaleString("bg-BG", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); }
     render(); badges(); setInterval(badges, 120000);
+    // връзка от Telegram: admin.html#w=GK-2026-00001 → печат на гаранционната карта
+    const wm = location.hash.match(/^#w=(GK-\d{4}-\d{5})$/);
+    if (wm) { tab = "warranty"; sessionStorage.setItem("gdm_admin_tab", tab); render(); history.replaceState(null, "", location.pathname); setTimeout(() => wPrintNo(wm[1]), 400); }
   }
   $("#loginForm").addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -157,6 +160,12 @@
         if (e.op === "price") O.prices[e.id] = Number(e.value);
         if (e.op === "stock") Number(e.value) === 0 ? (O.stock[e.id] = 0) : delete O.stock[e.id];
         if (e.op === "checked") O.checked[e.id] = e.value;
+        if (e.op === "sale") Number(e.value) > 0 ? (O.labels.sale[e.id] = Math.min(90, Number(e.value))) : delete O.labels.sale[e.id];
+        if (e.op === "promo" && e.value?.code) {
+          O.promos = O.promos || [];
+          const i = O.promos.findIndex((x) => String(x.code || "").toUpperCase() === e.value.code);
+          i > -1 ? (O.promos[i] = { ...O.promos[i], ...e.value }) : O.promos.unshift({ scope: "all", min: "", until: "", limit: "", title: "", active: true, ...e.value });
+        }
       });
       if (r.data.applied?.length) { toast(`✓ Запазено. Добавени са и ${r.data.applied.length} промени от Telegram.`); render(); }
       // магазинът в този браузър веднага ползва новите настройки (без промо кодовете и указанията за чата)

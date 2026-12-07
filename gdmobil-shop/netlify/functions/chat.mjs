@@ -7,6 +7,7 @@ import { adminAuth } from "../lib/auth.mjs";
 import { createHash, randomInt, timingSafeEqual } from "node:crypto";
 import vm from "node:vm";
 import { selfFetch } from "../lib/self.mjs";
+import { tg, tgOn, tgChat } from "../lib/telegram.mjs";
 
 
 const MODEL = "claude-opus-5-5";
@@ -176,9 +177,46 @@ function rateLimited(ip) {
 
 const clean = (s, n = MAX_CHARS) => String(s ?? "").replace(/[\u0000-\u0008\u000b-\u001f]/g, " ").slice(0, n);
 
+// ---------- разговор с колега (отговорите идват от Telegram бота) ----------
+// live/<cid> = { msgs: [{ who: "c" | "s", text, at }], at }; tgmsg/<message_id> = cid. Пазят се до 30 дни.
+const CID = /^[a-z0-9]{12}$/;
+async function live(req, url, ip) {
+  const s = logStore();
+  if (req.method === "GET" && url.searchParams.has("livecheck")) return json({ on: tgOn() });
+  if (req.method === "GET") {
+    const cid = url.searchParams.get("live") || "";
+    if (!CID.test(cid)) return json({ error: "bad_request" }, 400);
+    const c = await s.get("live/" + cid, { type: "json" });
+    return json({ msgs: c?.msgs || [] });
+  }
+  if (!tgOn()) return json({ error: "not_configured" }, 503);
+  if (rateLimited("live:" + ip)) return json({ error: "rate_limited" }, 429);
+  const b = await req.json().catch(() => null);
+  const cid = String(b?.cid || ""), text = clean(b?.text, 800).trim();
+  if (!CID.test(cid) || !text) return json({ error: "bad_request" }, 400);
+  const c = (await s.get("live/" + cid, { type: "json" })) || { msgs: [], startedAt: new Date().toISOString() };
+  if (c.msgs.length >= 60) return json({ error: "too_long" }, 429);
+  const first = !c.msgs.length;
+  c.msgs.push({ who: "c", text, at: new Date().toISOString() });
+  c.at = new Date().toISOString();
+  await s.setJSON("live/" + cid, c);
+  // при първото съобщение – и последните реплики с асистента, за контекст
+  const before = first && Array.isArray(b.history) ? b.history.slice(-6).map((m) => `${m?.role === "assistant" ? "🤖" : "👤"} ${clean(m?.text, 300)}`).join("\n") : "";
+  const page = /^#\/[\w\/?=&%.-]{0,120}$/.test(b?.page || "") ? b.page : "";
+  const msg = await tg("sendMessage", {
+    chat_id: tgChat(), disable_web_page_preview: true,
+    text: `💬 Чат от сайта (#${cid.slice(0, 5)})${first ? " – клиент иска да говори с човек" : ""}\n${before ? `\nРазговор с асистента:\n${before}\n` : ""}\n👤 ${text}${page && first ? `\n\nСтраница: ${page}` : ""}\n\n↩️ Отговори с „Reply“ на това съобщение – отговорът се появява в чата на клиента.`,
+  });
+  if (!msg?.message_id) return json({ error: "not_sent" }, 502);
+  await s.setJSON("tgmsg/" + msg.message_id, { cid, at: new Date().toISOString() });
+  return json({ ok: true, n: c.msgs.length });
+}
+
 export default async (req, context) => {
   const url = new URL(req.url);
   if (req.headers.has("x-admin-password")) return adminLog(req, url, context);
+  if (url.searchParams.has("live") || url.searchParams.has("livecheck"))
+    return live(req, url, context?.ip || req.headers.get("x-nf-client-connection-ip") || "unknown");
   if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405);
   if (!client) return json({ error: "not_configured" }, 503);
 

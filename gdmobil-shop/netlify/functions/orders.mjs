@@ -131,6 +131,51 @@ async function mailStatus(o, note) {
   });
 }
 
+// ⚠️ необичайни поръчки: голяма сума или няколко поръчки от един телефон за 24 часа
+const BIG_ORDER = Number(process.env.BIG_ORDER_EUR) || 2000;
+async function orderWarnings(o, index) {
+  const w = [];
+  if (o.total >= BIG_ORDER) w.push(`⚠️ Голяма поръчка: ${eur(o.total)} – потвърди по телефона преди изпращане.`);
+  const ph = digits(o.customer.phone).slice(-9);
+  const same = index.filter((x) => x.type === "order" && x.ref !== o.ref && digits(x.phone).slice(-9) === ph && Date.now() - Date.parse(x.createdAt) < 864e5).length;
+  if (same >= 2) w.push(`⚠️ ${same + 1} поръчки от телефон ${o.customer.phone} за последните 24 часа.`);
+  return w.length ? w.join("\n") + "\n\n" : "";
+}
+
+/** Нова или променена гаранционна карта. Връща { warranty } или { error }. Ползва се и от Telegram бота. */
+export async function saveWarranty(store, b = {}) {
+  const items = (Array.isArray(b.items) ? b.items : []).slice(0, 40).map((i) => ({
+    name: clean(i?.name, 200), variant: clean(i?.variant, 120), id: clean(i?.id, 40), imei: clean(i?.imei, 60),
+    months: Math.min(120, Math.max(1, Math.round(Number(i?.months) || 24))),
+  })).filter((i) => i.name);
+  const name = clean(b.customer?.name, 120);
+  if (!items.length || !name) return { error: "missing" };
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(b.date || "") ? b.date : new Date().toISOString().slice(0, 10);
+  let no = WNO_RX.test(b.no || "") ? b.no : "";
+  const old = no ? await store.get("w/" + no, { type: "json" }) : null;
+  if (no && !old) return { error: "not_found" };
+  if (!no) { // пореден номер за годината: GK-2026-00001
+    const y = date.slice(0, 4), seq = (Number(await store.get("wseq/" + y)) || 0) + 1;
+    await store.set("wseq/" + y, String(seq));
+    no = `GK-${y}-${String(seq).padStart(5, "0")}`;
+  }
+  const w = {
+    no, date, createdAt: old?.createdAt || new Date().toISOString(), updatedAt: new Date().toISOString(),
+    ref: clean(b.ref, 40), doc: clean(b.doc, 80), note: clean(b.note, 600),
+    customer: { name, phone: clean(b.customer?.phone, 40), email: clean(b.customer?.email, 120) }, items,
+  };
+  await store.setJSON("w/" + no, w);
+  const index = ((await store.get("windex", { type: "json" })) || []).filter((x) => x.no !== no);
+  index.unshift({ no, date, ref: w.ref, name, phone: w.customer.phone, items: items.map((i) => ({ name: i.name, imei: i.imei, months: i.months })) });
+  index.sort((a, c) => c.no.localeCompare(a.no));
+  await store.setJSON("windex", index.slice(0, 5000));
+  if (w.ref && w.ref !== old?.ref) { // връзка от поръчката към картата
+    const o = await store.get("o/" + w.ref, { type: "json" });
+    if (o) { o.warranties = [...new Set([...(o.warranties || []), no])]; await store.setJSON("o/" + w.ref, o); }
+  }
+  return { warranty: w };
+}
+
 /** Смяна на статус / товарителница / бележка. Връща { order, mailed } или null. Ползва се и от Telegram бота. */
 export async function updateOrder(store, ref, body = {}) {
   const o = await store.get("o/" + ref, { type: "json" });
@@ -217,37 +262,8 @@ export default async (req, context) => {
       return json({ ok: true });
     }
     if (req.method === "POST" && url.searchParams.has("warranty")) {
-      const b = await req.json().catch(() => ({}));
-      const items = (Array.isArray(b.items) ? b.items : []).slice(0, 40).map((i) => ({
-        name: clean(i?.name, 200), variant: clean(i?.variant, 120), id: clean(i?.id, 40), imei: clean(i?.imei, 60),
-        months: Math.min(120, Math.max(1, Math.round(Number(i?.months) || 24))),
-      })).filter((i) => i.name);
-      const name = clean(b.customer?.name, 120);
-      if (!items.length || !name) return json({ error: "missing" }, 400);
-      const date = /^\d{4}-\d{2}-\d{2}$/.test(b.date || "") ? b.date : new Date().toISOString().slice(0, 10);
-      let no = WNO_RX.test(b.no || "") ? b.no : "";
-      const old = no ? await store.get("w/" + no, { type: "json" }) : null;
-      if (no && !old) return json({ error: "not_found" }, 404);
-      if (!no) { // пореден номер за годината: GK-2026-00001
-        const y = date.slice(0, 4), seq = (Number(await store.get("wseq/" + y)) || 0) + 1;
-        await store.set("wseq/" + y, String(seq));
-        no = `GK-${y}-${String(seq).padStart(5, "0")}`;
-      }
-      const w = {
-        no, date, createdAt: old?.createdAt || new Date().toISOString(), updatedAt: new Date().toISOString(),
-        ref: clean(b.ref, 40), doc: clean(b.doc, 80), note: clean(b.note, 600),
-        customer: { name, phone: clean(b.customer?.phone, 40), email: clean(b.customer?.email, 120) }, items,
-      };
-      await store.setJSON("w/" + no, w);
-      const index = ((await store.get("windex", { type: "json" })) || []).filter((x) => x.no !== no);
-      index.unshift({ no, date, ref: w.ref, name, phone: w.customer.phone, items: items.map((i) => ({ name: i.name, imei: i.imei, months: i.months })) });
-      index.sort((a, c) => c.no.localeCompare(a.no));
-      await store.setJSON("windex", index.slice(0, 5000));
-      if (w.ref && w.ref !== old?.ref) { // връзка от поръчката към картата
-        const o = await store.get("o/" + w.ref, { type: "json" });
-        if (o) { o.warranties = [...new Set([...(o.warranties || []), no])]; await store.setJSON("o/" + w.ref, o); }
-      }
-      return json({ ok: true, warranty: w });
+      const r = await saveWarranty(store, await req.json().catch(() => ({})));
+      return r.error ? json({ error: r.error }, r.error === "missing" ? 400 : 404) : json({ ok: true, warranty: r.warranty });
     }
     if (req.method === "POST" && WNO_RX.test(url.searchParams.get("warranty_del") || "")) {
       const no = url.searchParams.get("warranty_del");
@@ -384,8 +400,9 @@ export default async (req, context) => {
   const index = (await store.get("index", { type: "json" })) || [];
   index.unshift(summary(o));
   await store.setJSON("index", index.slice(0, 5000));
+  const warn = o.type === "order" ? await orderWarnings(o, index) : "";
   const [notified] = await Promise.all([
-    notifyTelegram(`${appointment ? "📅 Записан час за сервиз" : TYPE_LABEL[o.type]} ${ref}\n\n${o.text}`, statusKeyboard(o, STATUSES[o.type] || {})),
+    notifyTelegram(warn + `${appointment ? "📅 Записан час за сервиз" : TYPE_LABEL[o.type]} ${ref}\n\n${o.text}`, statusKeyboard(o, STATUSES[o.type] || {})),
     mailNew(o),
   ]);
   return json({ ok: true, ref, notified });

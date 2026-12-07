@@ -101,8 +101,15 @@ export async function sendMail({ to, subject, html, replyTo }) {
       }),
       signal: AbortSignal.timeout(8000),
     });
+    if (!r.ok) await noteMailFail(r.status, (await r.json().catch(() => ({}))).message || r.statusText);
     return r.ok;
-  } catch {
+  } catch (e) {
+    await noteMailFail(0, String(e));
     return false;
   }
+}
+
+/** Последната грешка от Brevo – проверява се на всеки час и идва като предупреждение в Telegram. */
+async function noteMailFail(status, error) {
+  try { await getStore({ name: "gdmobil-orders", consistency: "strong" }).setJSON("health/mailfail", { at: new Date().toISOString(), status, error: String(error || "").slice(0, 300) }); } catch {}
 }
