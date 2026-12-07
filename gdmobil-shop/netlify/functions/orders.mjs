@@ -8,7 +8,7 @@ import { adminAuth } from "../lib/auth.mjs";
 import { createHash, randomInt, timingSafeEqual } from "node:crypto";
 import { runDaily } from "./daily.mjs";
 import { low30For } from "../lib/prices.mjs";
-import { sendMail, mailTest, mailEnabled, layout, rows, itemsTable, storeInfo, siteUrl, eur, when } from "../lib/mail.mjs";
+import { sendMail, mailTest, mailEnabled, brevoContact, newsListId, layout, rows, itemsTable, storeInfo, siteUrl, eur, when } from "../lib/mail.mjs";
 
 export const STATUSES = {
   order: { new: "Приета", confirmed: "Потвърдена", shipped: "Изпратена", ready: "Готова за вземане", done: "Завършена", cancelled: "Отказана" },
@@ -166,6 +166,17 @@ export default async (req, context) => {
     }
     if (req.method === "POST" && url.searchParams.has("rundaily")) return json(await runDaily());
     if (req.method === "POST" && url.searchParams.has("tgtest")) return json({ ok: await notifyTelegram("✅ GDMobil: Telegram известията работят. Тук ще идват новите поръчки, запитвания и записани часове.") });
+    if (req.method === "GET" && url.searchParams.has("newsletter")) {
+      const { blobs } = await store.list({ prefix: "newsletter/" });
+      const list = await Promise.all(blobs.map(async (b) => (await store.get(b.key, { type: "json" })) || { email: b.key.slice(11) }));
+      return json({ list: list.sort((a, b) => String(b.consentAt).localeCompare(String(a.consentAt))), brevoList: newsListId() });
+    }
+    if (req.method === "POST" && url.searchParams.has("newsletter_sync")) {
+      const { blobs } = await store.list({ prefix: "newsletter/" });
+      let ok = 0;
+      for (let i = 0; i < blobs.length; i += 5) ok += (await Promise.all(blobs.slice(i, i + 5).map((b) => brevoContact(b.key.slice(11), true)))).filter(Boolean).length;
+      return json({ ok, total: blobs.length });
+    }
     if (req.method === "POST" && url.searchParams.has("mailtest")) return json(await mailTest(await storeInfo()));
     if (req.method === "GET" && url.searchParams.has("mailcheck")) return json({ mail: mailEnabled(), telegram: !!(process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHAT_ID) });
     if (req.method === "GET" && url.searchParams.has("promouses")) {
@@ -317,6 +328,7 @@ export default async (req, context) => {
     const email = clean(b.email, 200).toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json({ error: "bad_request" }, 400);
     await store.delete("newsletter/" + email);
+    await brevoContact(email, false); // и от списъка за бюлетина в Brevo
     await store.setJSON("nomail/" + email, { at: new Date().toISOString() }); // и без писма след ремонт
     const { blobs } = await store.list({ prefix: "watch/" });
     for (const x of blobs) { const w = await store.get(x.key, { type: "json" }); if (w?.email === email) await store.delete(x.key); }
@@ -338,6 +350,7 @@ export default async (req, context) => {
     const email = clean(b.email, 200).toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !b.consent) return json({ error: "bad_request" }, 400);
     await store.setJSON("newsletter/" + email, { email, consentAt: new Date().toISOString() });
+    await brevoContact(email, true); // в списъка за бюлетина в Brevo (ако е настроен)
     await notifyTelegram(`${TYPE_LABEL.newsletter}\n${email}`);
     return json({ ok: true });
   }

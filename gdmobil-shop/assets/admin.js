@@ -923,6 +923,7 @@
         ${["facebook", "instagram", "messenger", "tiktok"].map((k) => `<label class="field"><span>${k[0].toUpperCase() + k.slice(1)}</span><input class="input" data-soc="${k}" type="url" value="${esc(social[k] || "")}" placeholder="https://…" /></label>`).join("")}</div></section>
       <section class="adm-box"><h2>AI асистент в чата</h2>
         <label class="check"><input type="checkbox" id="aiChat" ${st("aiChat") !== false ? "checked" : ""}><span>Включен (използва Claude, ако в Netlify е добавен ключ ANTHROPIC_API_KEY)</span></label></section>
+      <section class="adm-box" id="newsBox"><h2>Бюлетин</h2><p class="muted">Зареждане…</p></section>
       <section class="adm-box"><h2>Отзиви в Google</h2>
         <label class="field"><span>Връзка „Остави отзив“ (Google Business Profile → „Поискай отзиви“)</span><input class="input" id="revUrl" type="url" value="${esc(O.reviews.writeUrl || "")}" placeholder="https://g.page/r/CebpscEiju0iEBM/review" /></label>
         <p class="muted small">Празно = https://g.page/r/CebpscEiju0iEBM/review. Връзката е в долната част на сайта („Оцени ни в Google“) и в писмото след ремонт.</p>
@@ -935,6 +936,7 @@
       if (t.dataset.soc) { O.store.social = { ...(O.store.social || {}), [t.dataset.soc]: t.value.trim() }; change(); }
     });
     $("#aiChat").addEventListener("change", (e) => { O.store.aiChat = e.target.checked; change(); });
+    loadNews();
     $("#revUrl").addEventListener("input", (e) => { const v = e.target.value.trim(); if (v) O.reviews.writeUrl = v; else delete O.reviews.writeUrl; change(); });
     $("#revFollow").addEventListener("change", (e) => { O.reviews.followup = e.target.checked; change(); });
     $("#shipMode").addEventListener("change", (e) => { O.store.shipMode = e.target.value; change(); });
@@ -993,6 +995,28 @@
   }
 
   /* ===== ОТЗИВИ ===== */
+  // абонати за бюлетина: брой, CSV за Brevo, синхронизиране със списъка в Brevo
+  async function loadNews() {
+    const r = await fetch("/api/orders?newsletter=1", { cache: "no-store", headers: { "x-admin-password": pw() } }).then((x) => x.json()).catch(() => null);
+    const box = $("#newsBox"); if (!box || !r) return;
+    const list = r.list || [];
+    box.innerHTML = `<h2>Бюлетин (${list.length} ${list.length === 1 ? "абонат" : "абоната"})</h2>
+      <p class="muted">${r.brevoList ? `✓ Новите абонати отиват автоматично в списък №${r.brevoList} в Brevo, а отписаните се махат от него.`
+        : "Добави в Netlify променлива <b>BREVO_LIST_ID</b> (номерът на списъка в Brevo → Contacts → Lists), за да отиват абонатите автоматично в Brevo."}</p>
+      <div class="adm-row"><button class="btn btn--ghost btn--sm" id="newsCsv" ${list.length ? "" : "disabled"}>Изтегли CSV</button>
+        ${r.brevoList && list.length ? `<button class="btn btn--ghost btn--sm" id="newsSync">Прехвърли всички в Brevo</button>` : ""}<span class="muted small" id="newsMsg"></span></div>
+      <p class="muted small">Писмата до абонатите се пращат от Brevo → Campaigns. Готовият шаблон е във файла email/bulletin.html.</p>`;
+    $("#newsCsv")?.addEventListener("click", () => {
+      const csv = "EMAIL,CONSENT_AT\n" + list.map((x) => `${x.email},${x.consentAt || ""}`).join("\n");
+      const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" })); a.download = "gdmobil-abonati.csv"; a.click();
+    });
+    $("#newsSync")?.addEventListener("click", async (e) => {
+      e.target.disabled = true; $("#newsMsg").textContent = "Прехвърляне…";
+      const x = await fetch("/api/orders?newsletter_sync=1", { method: "POST", headers: { "x-admin-password": pw() } }).then((y) => y.json()).catch(() => null);
+      $("#newsMsg").textContent = x ? `✓ ${x.ok} от ${x.total} са в Brevo` : "Неуспешно"; e.target.disabled = false;
+    });
+  }
+
   /* ===== ПОРЪЧКИ, РЕМОНТИ, ЗАПИТВАНИЯ ===== */
   const TYPE = { order: "Поръчка", repair: "Ремонт", inquiry: "Запитване" };
   let OL = null, oFilter = "open", oType = "", oSel = null;

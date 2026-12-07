@@ -44,6 +44,26 @@ export const itemsTable = (items = [], total = null) => items.length ? `<table r
   .map((i) => `<tr><td style="padding:8px 0;border-bottom:1px solid #eee">${esc(i.name)}${i.variant ? `<br><span style="color:#777;font-size:12.5px">${esc(i.variant)}</span>` : ""}</td><td style="padding:8px 0;border-bottom:1px solid #eee;text-align:right;white-space:nowrap">${i.qty} × ${eur(i.price)}</td></tr>`)
   .join("")}${total != null ? `<tr><td style="padding:10px 0;font-weight:bold">Общо</td><td style="padding:10px 0;text-align:right;font-weight:bold;font-size:16px">${eur(total)}</td></tr>` : ""}</table>` : "";
 
+/** Списък в Brevo за бюлетина (BREVO_LIST_ID – номерът на списъка в Brevo → Contacts → Lists). */
+export const newsListId = () => (/^\d{1,9}$/.test(process.env.BREVO_LIST_ID || "") ? Number(process.env.BREVO_LIST_ID) : 0);
+/** Добавя (add=true) или маха абонат от списъка в Brevo. Връща true/false; никога не хвърля грешка. */
+export async function brevoContact(email, add) {
+  const id = newsListId();
+  if (!id || !process.env.BREVO_API_KEY || !email) return false;
+  const base = API.replace(/\/smtp\/email$/, "");
+  try {
+    const r = await fetch(add ? `${base}/contacts` : `${base}/contacts/lists/${id}/contacts/remove`, {
+      method: "POST",
+      headers: { "api-key": process.env.BREVO_API_KEY, "content-type": "application/json", accept: "application/json" },
+      body: JSON.stringify(add ? { email, listIds: [id], updateEnabled: true } : { emails: [email] }),
+      signal: AbortSignal.timeout(8000),
+    });
+    return r.ok || r.status === 204;
+  } catch {
+    return false;
+  }
+}
+
 /** Тестово писмо от админа: връща и причината от Brevo, ако бъде отказано (без ключа). */
 export async function mailTest(S) {
   if (!mailEnabled()) return { ok: false, error: "Липсват BREVO_API_KEY или MAIL_FROM" };
