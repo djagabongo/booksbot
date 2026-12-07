@@ -3,6 +3,8 @@
 // 1) Напомня по имейл за утрешните часове в сервиза.
 // 2) Пише на абонатите от „Кажи ми при намаление“, ако цената е паднала, и ги изтрива от списъка.
 // 3) Еднократно напомняне за незавършена поръчка (само ако клиентът го е поискал в поръчката); после записът се изтрива.
+// 4) Еднократно писмо 7–14 дни след завършен ремонт: „Всичко наред ли е?“ + връзка за отзив в Google
+//    (изключва се от админ панела → Отзиви; не се праща на отписани имейли).
 // Работи само ако са зададени BREVO_API_KEY и MAIL_FROM (виж netlify/lib/mail.mjs).
 import { getStore } from "@netlify/blobs";
 import { sendMail, mailEnabled, layout, rows, itemsTable, storeInfo, siteUrl, eur, when } from "../lib/mail.mjs";
@@ -11,7 +13,7 @@ import { snapshotPrices } from "../lib/prices.mjs";
 const sofiaDay = (d) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Sofia" }).format(d); // YYYY-MM-DD
 
 export async function runDaily() {
-  const report = { reminders: 0, priceAlerts: 0, carts: 0, cartsExpired: 0, skipped: !mailEnabled(), low30: 0 };
+  const report = { reminders: 0, priceAlerts: 0, carts: 0, cartsExpired: 0, followups: 0, skipped: !mailEnabled(), low30: 0 };
   const S = await storeInfo(), site = siteUrl(S);
   // ---------- 0) история на цените (за „най-ниска цена за 30 дни“) – винаги ----------
   try { report.low30 = await snapshotPrices(site); } catch (e) { report.priceError = String(e).slice(0, 120); }
@@ -91,7 +93,46 @@ export async function runDaily() {
       if (ok) { await store.delete(b.key); report.priceAlerts++; }
     }
   }
+
+  // ---------- 4) писмо след ремонт ----------
+  try { report.followups = await repairFollowups(store, S); } catch (e) { report.followupError = String(e).slice(0, 120); }
   return report;
+}
+
+// Ремонти със статус „Завършен“ отпреди 7–14 дни, с имейл, без изпратено писмо и без отписване.
+export async function repairFollowups(store, S, now = Date.now()) {
+  let ov = {};
+  try { ov = (await getStore({ name: "gdmobil-settings" }).get("overrides", { type: "json" })) || {}; } catch {}
+  const R = ov.reviews || {};
+  if (R.followup === false) return 0;
+  const review = /^https:\/\/[^\s"<>]+$/.test(R.writeUrl || "") ? R.writeUrl : "";
+  const index = (await store.get("index", { type: "json" })) || [];
+  let sent = 0;
+  for (const x of index.slice(0, 1500)) {
+    if (x.type !== "repair" || x.status !== "done") continue;
+    const o = await store.get("o/" + x.ref, { type: "json" });
+    if (!o || o.status !== "done" || o.followup || !o.customer?.email) continue;
+    const doneAt = Date.parse([...(o.history || [])].reverse().find((h) => h.status === "done")?.at || "");
+    const age = now - doneAt;
+    if (!(age >= 7 * 864e5)) continue;
+    if (age > 14 * 864e5) { o.followup = "skipped"; await store.setJSON("o/" + x.ref, o); continue; } // твърде старо – не пращаме
+    const email = String(o.customer.email).toLowerCase();
+    if (await store.get("nomail/" + email)) { o.followup = "optout"; await store.setJSON("o/" + x.ref, o); continue; }
+    const first = String(o.customer.name || "").split(" ")[0];
+    const ok = await sendMail({
+      to: { email, name: o.customer.name }, replyTo: S.email,
+      subject: "Как е устройството след ремонта?",
+      html: layout(S, {
+        title: `${first ? first + ", в" : "В"}сичко наред ли е?`,
+        intro: `Преди около седмица завършихме ремонта${o.device ? " на " + String(o.device).replace(/[&<>"]/g, "") : ""} (заявка ${o.ref}). Надяваме се всичко да работи както трябва. Ако забележиш проблем, отговори на това писмо или се обади на ${S.phone} – ще го прегледаме.`
+          + (review ? " Ако си доволен, ще се радваме на кратък отзив в Google – помага на други хора да ни намерят." : ""),
+        button: review ? { text: "Остави отзив в Google", url: review } : null,
+        footer: `Получаваш това писмо еднократно, след ремонта по заявка ${o.ref}. <a href="${siteUrl(S)}/unsubscribe/?email=${encodeURIComponent(email)}" style="color:#777">Не искам повече писма от GDMobil</a>`,
+      }),
+    });
+    if (ok) { o.followup = new Date().toISOString(); await store.setJSON("o/" + x.ref, o); sent++; }
+  }
+  return sent;
 }
 
 export default async () => {

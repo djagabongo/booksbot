@@ -982,7 +982,8 @@
         <label class="field"><span>Връзка „Остави отзив“</span><input class="input" data-r="writeUrl" type="url" value="${esc(R.writeUrl || "")}" placeholder="https://g.page/r/…/review" /></label>
         <label class="field"><span>Среден рейтинг</span><input class="input" data-r="rating" type="number" min="1" max="5" step="0.1" value="${esc(R.rating || "")}" placeholder="4.9" /></label>
         <label class="field"><span>Брой отзиви</span><input class="input" data-r="count" type="number" min="0" value="${esc(R.count || "")}" /></label></div>
-        <p class="muted small">Връзката за отзив се взима от Google Business Profile → „Поискай отзиви“. Рейтингът и броят се обновяват ръчно.</p></section>
+        <p class="muted small">Връзката за отзив се взима от Google Business Profile → „Поискай отзиви“. Рейтингът и броят се обновяват ръчно.</p>
+        <label class="check"><input type="checkbox" id="revFollow" ${R.followup === false ? "" : "checked"}><span><b>Писмо след ремонт</b> – 7 дни след статус „Завършен“ клиентът (ако е оставил имейл) получава еднократно „Всичко наред ли е?“ с бутона за отзив по-горе.</span></label></section>
       <section class="adm-box" id="pendingBox"><h2>Нови отзиви от клиенти</h2><p class="muted">Зареждане…</p></section>
       <section class="adm-box"><h2>Отзиви на началната страница (${(R.items || []).length})</h2>
         <p class="muted">Копирай истински отзиви от Google (с името, както е там). Показват се до 6.</p>
@@ -999,6 +1000,7 @@
       if (t.dataset.r) { R[t.dataset.r] = t.type === "number" ? (t.value === "" ? "" : Number(t.value)) : t.value.trim(); change(); }
       if (t.dataset.ri) { const i = +t.closest("[data-i]").dataset.i; R.items[i][t.dataset.ri] = t.dataset.ri === "rating" ? Number(t.value) : t.value; change(); }
     });
+    $("#revFollow").addEventListener("change", (e) => { R.followup = e.target.checked; change(); });
     $("#main").addEventListener("change", (e) => { if (e.target.dataset.ri === "rating") { R.items[+e.target.closest("[data-i]").dataset.i].rating = Number(e.target.value); change(); } });
     $("#main").addEventListener("click", (e) => {
       const box = e.target.closest("[data-i]"); const i = box ? +box.dataset.i : -1;
@@ -1647,15 +1649,17 @@
       ["umami", "Umami Cloud (има безплатен план)", "https://cloud.umami.is", [["websiteId", "Website ID", "xxxxxxxx-xxxx-…"]]],
       ["goatcounter", "GoatCounter", "https://www.goatcounter.com", [["code", "Код (поддомейн)", "gdmobil"]]],
       ["cloudflare", "Cloudflare Web Analytics (безплатна)", "https://www.cloudflare.com/web-analytics/", [["token", "Token", "…"]]],
+      ["ga4", "Google Analytics 4 (безплатна, с бисквитки)", "https://analytics.google.com", [["mid", "Measurement ID", "G-XXXXXXXXXX"]]],
     ];
     $("#main").innerHTML = `<div class="adm-page"><section class="adm-box"><h2>Статистика за посещенията</h2>
-      <p class="muted">Всички изброени услуги работят <b>без бисквитки</b> и не изискват банер за съгласие. Регистрирай се в избраната услуга, добави сайта и въведи данните тук. Текстът за бисквитките и поверителността се допълва автоматично.</p>
+      <p class="muted">Plausible, Umami, GoatCounter и Cloudflare работят <b>без бисквитки</b>. Google Analytics 4 показва повече (източници на трафик, връзка с Google Ads и Search Console), но ползва бисквитки. Всички се зареждат само ако посетителят разреши „Статистика“. Регистрирай се в избраната услуга, добави сайта и въведи данните тук. Текстът за бисквитките и поверителността се допълва автоматично.</p>
+      <p class="muted small">Google Analytics: analytics.google.com → Администриране → Потоци от данни → Уеб → копирай „Идентификатор на измерване“ (започва с G-).</p>
       <div class="adm-providers">${P.map(([k, n, url, fields]) => `<label class="adm-prov ${A.provider === k ? "on" : ""}"><input type="radio" name="prov" value="${k}" ${A.provider === k ? "checked" : ""}>
         <span><b>${n}</b>${url ? `<a href="${url}" target="_blank" rel="noopener">${url.replace("https://", "")}</a>` : ""}</span>
         ${fields.map(([f, l, ph]) => `<label class="field"><span>${l}</span><input class="input" data-a="${f}" value="${esc(A[f] || "")}" placeholder="${esc(ph)}" ${A.provider === k ? "" : "disabled"} /></label>`).join("")}</label>`).join("")}</div>
       <p class="muted small">Отчитат се и действия: добавяне в количката, изпратена заявка, запитване, абонамент, използване на чата.</p></section></div>`;
     $("#main").addEventListener("change", (e) => { if (e.target.name === "prov") { O.analytics = { provider: e.target.value }; change(); renderAnalytics(); } });
-    $("#main").addEventListener("input", (e) => { if (e.target.dataset.a) { O.analytics[e.target.dataset.a] = e.target.value.trim(); change(); } });
+    $("#main").addEventListener("input", (e) => { if (e.target.dataset.a) { O.analytics[e.target.dataset.a] = e.target.dataset.a === "mid" ? e.target.value.trim().toUpperCase() : e.target.value.trim(); change(); } });
   }
 
   /* ===== БЛОГ ===== */

@@ -326,6 +326,7 @@ export default async (req, context) => {
     const email = clean(b.email, 200).toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json({ error: "bad_request" }, 400);
     await store.delete("newsletter/" + email);
+    await store.setJSON("nomail/" + email, { at: new Date().toISOString() }); // и без писма след ремонт
     const { blobs } = await store.list({ prefix: "watch/" });
     for (const x of blobs) { const w = await store.get(x.key, { type: "json" }); if (w?.email === email) await store.delete(x.key); }
     const { blobs: carts } = await store.list({ prefix: "cart/" });

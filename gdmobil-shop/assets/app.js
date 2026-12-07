@@ -2120,14 +2120,14 @@ ${showPL ? plSection() : ""}
     const v = { v: CONSENT_V, at: Date.now(), prefs: !!c.prefs, stats: !!c.stats, ext: !!c.ext };
     try { localStorage.setItem("gdm2_consent", JSON.stringify(v)); } catch {}
     if (!v.prefs) PREF_KEYS.forEach((k) => { try { localStorage.removeItem("gdm2_" + k); } catch {} });
-    if (v.stats) initAnalytics();
+    if (v.stats) initAnalytics(); else stopAnalytics();
     $("#consentBar")?.remove(); closeModal();
     if (v.ext && $("[data-loadmap]")) $("[data-loadmap]").click();
   }
   function consentBar() {
     if (consent().v === CONSENT_V || $("#consentBar")) return;
     document.body.insertAdjacentHTML("beforeend", `<div class="consent" id="consentBar" role="dialog" aria-live="polite" aria-label="Бисквитки и локално хранилище">
-      <p><b>Бисквитки и данни в браузъра.</b> Ползваме само необходимото за количката, любимите и поръчката.<span class="consent__long"> С твое съгласие запомняме и последно разгледаните продукти и модела ти${AN.provider ? ", броим анонимно посещенията" : ""} и зареждаме картата на Google.</span><span class="consent__short"> Останалото – само с твое съгласие.</span> <a href="#/legal/cookies">Научи повече</a></p>
+      <p><b>Бисквитки и данни в браузъра.</b> Ползваме само необходимото за количката, любимите и поръчката.<span class="consent__long"> С твое съгласие запомняме и последно разгледаните продукти и модела ти${GA4 ? ", ползваме Google Analytics за статистика на посещенията" : AN.provider ? ", броим анонимно посещенията" : ""} и зареждаме картата на Google.</span><span class="consent__short"> Останалото – само с твое съгласие.</span> <a href="#/legal/cookies">Научи повече</a></p>
       <div class="consent__btns"><button class="btn btn--ghost btn--sm" data-cset>Настройки</button><button class="btn btn--ghost btn--sm" data-cnone>Само необходимите</button><button class="btn btn--primary btn--sm" data-call>Приемам всички</button></div></div>`);
     const bar = $("#consentBar");
     bar.addEventListener("click", (e) => {
@@ -2145,7 +2145,7 @@ ${showPL ? plSection() : ""}
         <p class="muted small">Сайтът не използва рекламни бисквитки. Тук избираш кои незадължителни данни да пазим в браузъра ти и коя външна услуга да зареждаме. Можеш да промениш избора по всяко време от „Настройки за бисквитки“ в долната част на сайта.</p>
         ${row("need", "Необходими", "Количка, любими, сравнение, избрана тема, номера на последните ти заявки, този избор и кешът на сайта. Без тях магазинът не работи.", true, true)}
         ${row("prefs", "Предпочитания", "Последно разгледани продукти, последни търсения и запомнен модел телефон.", c.prefs)}
-        ${AN.provider ? row("stats", "Статистика", "Анонимен брой посещения без бисквитки и без профил на посетителя.", c.stats) : ""}
+        ${AN.provider ? row("stats", "Статистика", GA4 ? "Google Analytics: посещения, разгледани страници и откъде идват посетителите. Използва бисквитки (_ga, до 2 години)." : "Анонимен брой посещения без бисквитки и без профил на посетителя.", c.stats) : ""}
         ${row("ext", "Външно съдържание", "Картата на Google Maps в „Контакти“ – Google получава техническа заявка от браузъра ти.", c.ext)}
         <div class="consent__btns"><button class="btn btn--ghost" data-cnone2>Само необходимите</button><button class="btn btn--ghost" data-csave>Запази избора</button><button class="btn btn--primary" data-call2>Приемам всички</button></div>
         <p class="small"><a class="link" href="#/legal/cookies">Подробно за бисквитките</a> · <a class="link" href="#/legal/privacy">Поверителност</a></p></div>`);
@@ -2305,6 +2305,11 @@ ${showPL ? plSection() : ""}
   function extraLegal(key) {
     const A = window.ANALYTICS || {}, out = [];
     const names = { plausible: "Plausible Analytics", umami: "Umami", goatcounter: "GoatCounter", cloudflare: "Cloudflare Web Analytics" };
+    if (GA4 && (key === "cookies" || key === "privacy")) {
+      out.push({ h: "Статистика с Google Analytics", p: [
+        "Само ако разрешите „Статистика“ в настройките за бисквитки, използваме Google Analytics 4 (Google Ireland Ltd.) за обобщена статистика: посещения, разгледани страници, вид устройство, приблизително местоположение (град/държава) и откъде идват посетителите. Отчитат се и действия като добавяне в количката, изпратена заявка или запитване, без име, телефон или имейл.",
+        "Google Analytics записва бисквитките _ga и _ga_<ID> (за разпознаване на повторни посещения, до 2 години). Сигналите на Google за реклами и персонализация са изключени. Данните могат да бъдат обработвани и извън ЕС при стандартните договорни клаузи на Google. Можете да оттеглите съгласието по всяко време от „Настройки за бисквитки“ – тогава бисквитките се изтриват и статистиката спира."] });
+    }
     if (A.provider && names[A.provider] && (key === "cookies" || key === "privacy")) {
       out.push({ h: "Анонимна статистика", p: [`Използваме ${names[A.provider]} за обобщена статистика на посещенията (брой разглеждания, страници, вид устройство и държава). Услугата не използва бисквитки и не създава профил на посетителя. Отчитат се и обобщени действия като добавяне в количката, изпратена заявка или запитване, без лични данни.`] });
     }
@@ -3038,8 +3043,18 @@ ${showPL ? plSection() : ""}
 
   /* ---------- анонимна статистика (без бисквитки) ---------- */
   const AN = window.ANALYTICS || {};
+  const GA4 = AN.provider === "ga4" && /^G-[A-Z0-9]{4,14}$/.test(AN.mid || "") ? AN.mid : "";
   let analyticsOn = false;
+  // оттеглено съгласие → GA спира да изпраща и бисквитките _ga се изтриват
+  function stopAnalytics() {
+    if (!GA4) return;
+    window["ga-disable-" + GA4] = true;
+    const host = location.hostname.split(".").slice(-2).join(".");
+    document.cookie.split(";").map((c) => c.split("=")[0].trim()).filter((n) => /^_ga/.test(n))
+      .forEach((n) => ["", "; domain=." + host, "; domain=" + location.hostname].forEach((d) => (document.cookie = `${n}=; Max-Age=0; path=/${d}`)));
+  }
   function initAnalytics() {
+    if (analyticsOn && GA4 && consent().stats) { window["ga-disable-" + GA4] = false; return; } // повторно съгласие
     if (analyticsOn || !AN.provider || !/^https?:$/.test(location.protocol) || !consent().stats) return;
     analyticsOn = true;
     const s = document.createElement("script");
@@ -3059,6 +3074,15 @@ ${showPL ? plSection() : ""}
     } else if (AN.provider === "cloudflare" && AN.token) {
       s.src = "https://static.cloudflareinsights.com/beacon.min.js";
       s.dataset.cfBeacon = JSON.stringify({ token: AN.token, spa: true });
+    } else if (GA4) {
+      // Google Analytics 4: зарежда се едва след съгласие; страниците се отчитат ръчно (приложението е с # адреси)
+      window["ga-disable-" + GA4] = false;
+      window.dataLayer = window.dataLayer || [];
+      window.gtag = function () { window.dataLayer.push(arguments); };
+      window.gtag("js", new Date());
+      window.gtag("config", GA4, { send_page_view: false, allow_google_signals: false, allow_ad_personalization_signals: false });
+      s.async = true;
+      s.src = "https://www.googletagmanager.com/gtag/js?id=" + GA4;
     } else return;
     document.head.appendChild(s);
   }
@@ -3072,6 +3096,9 @@ ${showPL ? plSection() : ""}
       } else if (AN.provider === "umami") {
         if (!window.umami) { trackQueue.push([name, path]); if (trackQueue.length === 1) setTimeout(flushTrack, 1500); return; }
         name === "pageview" ? window.umami.track((p) => ({ ...p, url: path })) : window.umami.track(name);
+      } else if (GA4) {
+        if (!window.gtag || window["ga-disable-" + GA4]) return;
+        name === "pageview" ? window.gtag("event", "page_view", { page_location: url, page_title: document.title }) : window.gtag("event", name);
       } else if (AN.provider === "goatcounter") {
         if (!window.goatcounter?.count) { trackQueue.push([name, path]); if (trackQueue.length === 1) setTimeout(flushTrack, 1500); return; }
         name === "pageview" ? window.goatcounter.count({ path }) : window.goatcounter.count({ path: name, title: name, event: true });
