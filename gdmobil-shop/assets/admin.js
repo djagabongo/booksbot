@@ -1238,7 +1238,7 @@
     }); }
     el.innerHTML = `<span class="adm-badge ${r.mail ? "adm-badge--ready" : "adm-badge--new"}">${r.mail ? "✓ Автоматични имейли: включени" : "Автоматични имейли: изключени"}</span>
       <span class="adm-badge ${r.telegram ? "adm-badge--ready" : ""}">${r.telegram ? "✓ Telegram: включен" : "Telegram: изключен"}</span>
-      ${r.mail ? `<button class="btn btn--ghost btn--sm" data-mailtest>Изпрати тестов имейл</button>` : ""}
+      <button class="btn btn--ghost btn--sm" data-mailtest>Изпрати тестов имейл</button>
       ${r.telegram ? `<button class="btn btn--ghost btn--sm" data-tgtest>Изпрати тестово съобщение</button>` : ""}
       ${r.mail && withRun ? `<button class="btn btn--ghost btn--sm" id="runDaily">Провери и изпрати сега</button><span class="muted small">Автоматично всеки ден в 17:05.</span>` : ""}
       ${r.mail ? "" : `<span class="muted small">Добави BREVO_API_KEY и MAIL_FROM в Netlify (виж README).</span>`}`;
