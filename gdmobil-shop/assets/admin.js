@@ -1228,6 +1228,29 @@
         m.textContent = x?.ok ? `✓ Изпратено до ${x.to} – виж пощата` : `Неуспешно: ${x?.error || "няма връзка"}`; m.disabled = false;
         return;
       }
+      const dg = e.target.closest("[data-tgdiag]");
+      if (dg) {
+        dg.disabled = true; dg.textContent = "Проверка…";
+        const x = await fetch("/api/telegram?diag=1", { headers: { "x-admin-password": pw() } }).then((y) => y.json()).catch(() => null);
+        const L = [];
+        if (!x) L.push("✖ Няма връзка със сървъра.");
+        else {
+          L.push(x.token ? `✓ Токен на бота${x.bot ? " – @" + x.bot : " – ✖ Telegram не го приема (провери TELEGRAM_BOT_TOKEN)"}` : "✖ Липсва TELEGRAM_BOT_TOKEN");
+          L.push(x.chat ? (x.chatOk === false ? "✖ TELEGRAM_CHAT_ID: ботът няма достъп до този чат (напиши му /start или го добави в групата)" : "✓ Чатът на магазина") : "✖ Липсва TELEGRAM_CHAT_ID");
+          if (x.webhook) {
+            L.push(x.webhook.ok ? "✓ Командите са свързани" : `✖ Командите не са свързани${x.webhook.url ? " (сочат към " + x.webhook.url + ")" : ""} – натисни „Свържи командите на бота“`);
+            if (x.webhook.lastError) L.push(`⚠ Последна грешка от Telegram (${new Date(x.webhook.lastErrorAt).toLocaleString("bg-BG")}): ${x.webhook.lastError}`);
+            if (x.webhook.pending) L.push(`⚠ Чакащи съобщения: ${x.webhook.pending}`);
+          }
+          L.push(!x.claudeKey ? "– AI агентите: няма ANTHROPIC_API_KEY" : x.claude === "ok" ? "✓ Ключът за Claude работи" : `✖ Ключът за Claude: ${x.claude}`);
+          if (x.claudeKey) L.push(x.agentStart ? "✓ Фоновите AI агенти стартират – в Telegram трябва да дойде „✅ Проверка…“" : "✖ Фоновите AI агенти не стартират");
+        }
+        let box = dg.parentElement.querySelector(".tg-diag");
+        if (!box) { box = document.createElement("div"); box.className = "tg-diag muted small"; box.style.cssText = "flex-basis:100%;white-space:pre-line;margin-top:6px"; dg.parentElement.appendChild(box); }
+        box.textContent = L.join("\n");
+        dg.textContent = "Провери бота"; dg.disabled = false;
+        return;
+      }
       const su = e.target.closest("[data-tgsetup],[data-tgmorning]");
       if (su) {
         su.disabled = true; const was = su.textContent; su.textContent = "Свързване…";
@@ -1245,7 +1268,7 @@
     el.innerHTML = `<span class="adm-badge ${r.mail ? "adm-badge--ready" : "adm-badge--new"}">${r.mail ? "✓ Автоматични имейли: включени" : "Автоматични имейли: изключени"}</span>
       <span class="adm-badge ${r.telegram ? "adm-badge--ready" : ""}">${r.telegram ? "✓ Telegram: включен" : "Telegram: изключен"}</span>
       <button class="btn btn--ghost btn--sm" data-mailtest>Изпрати тестов имейл</button>
-      ${r.telegram ? `<button class="btn btn--ghost btn--sm" data-tgtest>Изпрати тестово съобщение</button><button class="btn btn--ghost btn--sm" data-tgsetup>Свържи командите на бота</button><button class="btn btn--ghost btn--sm" data-tgmorning>Изпрати сутрешния отчет сега</button>` : ""}
+      ${r.telegram ? `<button class="btn btn--ghost btn--sm" data-tgtest>Изпрати тестово съобщение</button><button class="btn btn--ghost btn--sm" data-tgsetup>Свържи командите на бота</button><button class="btn btn--ghost btn--sm" data-tgmorning>Изпрати сутрешния отчет сега</button><button class="btn btn--ghost btn--sm" data-tgdiag>Провери бота</button>` : ""}
       ${r.mail && withRun ? `<button class="btn btn--ghost btn--sm" id="runDaily">Провери и изпрати сега</button><span class="muted small">Автоматично всеки ден в 17:05.</span>` : ""}
       ${r.mail ? "" : `<span class="muted small">Добави BREVO_API_KEY и MAIL_FROM в Netlify (виж README).</span>`}`;
   }

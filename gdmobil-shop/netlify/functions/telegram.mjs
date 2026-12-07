@@ -484,6 +484,25 @@ export default async (req, context) => {
     if (hook) await notify("🤖 Командите на бота са включени. Напиши /help, за да видиш какво може.");
     return json({ ok: !!hook && !!cmds, bot: me?.username || "" });
   }
+  // ---------- проверка на бота от админ панела ----------
+  if (url.searchParams.has("diag")) {
+    const deny = await adminAuth(req, context); if (deny) return deny;
+    const out = { token: !!process.env.TELEGRAM_BOT_TOKEN, chat: !!tgChat(), claudeKey: !!process.env.ANTHROPIC_API_KEY };
+    if (!out.token) return json(out);
+    const [me, info] = await Promise.all([tg("getMe", {}), tg("getWebhookInfo", {})]);
+    out.bot = me?.username || null;
+    out.webhook = info ? { ok: info.url === siteOf(req) + "/api/telegram", url: info.url || "", pending: info.pending_update_count || 0,
+      lastError: info.last_error_message || "", lastErrorAt: info.last_error_date ? new Date(info.last_error_date * 1000).toISOString() : null } : null;
+    if (out.chat) out.chatOk = !!(await tg("getChat", { chat_id: tgChat() }));
+    if (out.claudeKey) {
+      try {
+        const r = await fetch("https://api.anthropic.com/v1/models?limit=1", { headers: { "x-api-key": process.env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01" }, signal: AbortSignal.timeout(8000) });
+        out.claude = r.ok ? "ok" : "грешка " + r.status;
+      } catch { out.claude = "няма връзка"; }
+    }
+    out.agentStart = agentsOn() ? await startAgent({ task: "ping" }, context) : false;
+    return json(out);
+  }
   if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405);
   if (!tgOn() || req.headers.get("x-telegram-bot-api-secret-token") !== hookSecret()) return json({ error: "forbidden" }, 403);
   const u = await req.json().catch(() => null);
