@@ -64,7 +64,7 @@
   let sel = null; // избран продукт
   const blank = () => ({
     store: {}, labels: { new: [...(L0.new || [])], hot: [...(L0.hot || [])], sale: { ...(L0.sale || {}) }, newAdd: [], newRemove: [] },
-    prices: {}, stock: {}, hidden: [], deleted: [], reviews: {}, analytics: { provider: "" }, edits: {}, vedits: {}, vadd: {}, vdel: [], padd: {},
+    prices: {}, stock: {}, hidden: [], deleted: [], reviews: {}, checked: {}, analytics: { provider: "" }, edits: {}, vedits: {}, vadd: {}, vdel: [], padd: {},
   });
   function normalize(o) {
     const b = blank();
@@ -74,7 +74,7 @@
       store: { ...(o.store || {}) },
       labels: { ...b.labels, ...(o.labels || {}), sale: { ...((o.labels && o.labels.sale) || b.labels.sale) } },
       prices: { ...(o.prices || {}) }, stock: { ...(o.stock || {}) }, hidden: [...(o.hidden || [])], deleted: [...(o.deleted || [])],
-      reviews: { ...(o.reviews || {}) }, analytics: { provider: "", ...(o.analytics || {}) },
+      reviews: { ...(o.reviews || {}) }, checked: { ...(o.checked || {}) }, analytics: { provider: "", ...(o.analytics || {}) },
       edits: { ...(o.edits || {}) }, vedits: { ...(o.vedits || {}) }, vadd: { ...(o.vadd || {}) }, vdel: [...(o.vdel || [])], padd: { ...(o.padd || {}) },
     };
   }
@@ -271,7 +271,15 @@
   const liveVariants = (p) => [...p.variants, ...(O.vadd[p.slug] || []).map((x) => ({ ...x, price: null }))].filter((v) => !O.vdel.includes(String(v.id)));
   const prMin = (p) => { const l = liveVariants(p).map((v) => finalOf(p, v)).filter((x) => x != null); return l.length ? Math.min(...l) : null; };
   const prMax = (p) => { const l = liveVariants(p).map((v) => finalOf(p, v)).filter((x) => x != null); return l.length ? Math.max(...l) : null; };
+  // проверка на цените: телефони и таблети, непрегледани над 14 дни (начало – пускането на сайта)
+  const CHECK_BASE = "2026-12-07", STALE_DAYS = 14;
+  const todayISO = () => new Date().toISOString().slice(0, 10);
+  const checkedOn = (p) => O.checked[p.slug] || CHECK_BASE;
+  const daysSince = (iso) => Math.floor((Date.now() - Date.parse(iso)) / 864e5);
+  const isStale = (p) => (p.cat === "phones" || p.cat === "tablets") && !isDeleted(p) && !HID.has(p.slug) && prMin(p) != null && daysSince(checkedOn(p)) > STALE_DAYS;
+  const touch = (p) => { O.checked[p.slug] = todayISO(); };
   const STATUS = {
+    stale: [`Цени за проверка (над ${STALE_DAYS} дни)`, isStale],
     changed: ["Променени", isChanged],
     edited: ["С редактирано име/описание/снимки", isEdited],
     added: ["Добавени ръчно", (p) => !!p.isNewProduct],
@@ -538,8 +546,9 @@
             ${p.cat !== "accessories" && p.mk ? `<span><small>Модел</small><b>${esc(modelName(p.mk) || p.name)}</b></span>` : ""}
             ${p.cat === "accessories" ? `<span><small>Съвместим с</small><b>${p.models.length ? p.models.length + " модела" : "—"}</b></span>` : ""}
             <span><small>Адрес</small><b class="adm-slug">/p/${esc(p.slug)}/</b></span>
+            ${p.cat !== "accessories" ? `<span><small>Цени проверени</small><b id="pChkd" class="${isStale(p) ? "adm-warn-inline" : ""}">${new Date(checkedOn(p)).toLocaleDateString("bg-BG")}</b></span>` : ""}
           </div></div>
-        <div class="adm-edit__act"><a class="btn btn--ghost btn--sm" href="./#/p/${p.slug}" target="_blank" rel="noopener">Виж в магазина ↗</a>
+        <div class="adm-edit__act">${p.cat !== "accessories" ? `<button class="btn btn--ghost btn--sm" id="pCheck" title="Цените и наличността са сверени днес">✓ Цените са актуални</button>` : ""}<a class="btn btn--ghost btn--sm" href="./#/p/${p.slug}" target="_blank" rel="noopener">Виж в магазина ↗</a>
           ${O.deleted.includes(p.slug) ? `<button class="btn btn--ghost btn--sm" id="pRestore">Възстанови</button>` : `<button class="btn btn--sm adm-btn--danger" id="pDelete">Изтрий</button>`}</div></div>
       ${O.deleted.includes(p.slug) ? `<div class="adm-warn">Този продукт е <b>изтрит</b> – не се показва в сайта, търсенето, Google и фийда.</div>` : ""}
       <section class="adm-content">
@@ -622,7 +631,7 @@
       const id = tr.dataset.id, n = num(e.target.value);
       if (f === "price") n != null ? (O.prices[id] = n) : delete O.prices[id];
       if (f === "sale") n ? (O.labels.sale[id] = Math.min(90, n)) : delete O.labels.sale[id];
-      change(); refreshFinal();
+      touch(p); change(); refreshFinal();
     });
     // смяна на цвят/памет/модел – предлага същото за всички варианти със същата стойност
     box.addEventListener("change", (e) => {
@@ -640,7 +649,12 @@
       if (e.target.dataset.f !== "stock") return;
       const id = e.target.closest("tr").dataset.id;
       e.target.value === "0" ? (O.stock[id] = 0) : delete O.stock[id];
-      change();
+      touch(p); change();
+    });
+    $("#pCheck")?.addEventListener("click", () => {
+      touch(p); change();
+      const b = $("#pChkd"); if (b) { b.textContent = new Date().toLocaleDateString("bg-BG"); b.className = ""; }
+      toast("✓ Отбелязано като проверено – натисни „Запази“");
     });
     $("#pDelete")?.addEventListener("click", () => {
       if (!confirm(`Да изтрия ли „${nameOf(p)}“ от сайта?\n\nМожеш да го възстановиш от плочката „Изтрити“.`)) return;
@@ -1344,7 +1358,10 @@
       <div class="dash-two">
         <section class="adm-box"><div class="adm-box__head"><h3>Най-продавани</h3></div>${topList.length ? barsH(topList.map((t) => [t.name, t.rev, `${t.qty} бр.`]), (v) => eur(v), "var(--s1)") : `<p class="muted">Още няма продажби в този период.</p>`}</section>
         <section class="adm-box"><div class="adm-box__head"><h3>Предстоящи часове в сервиза</h3></div>${upcoming.length ? `<ul class="dash-list">${upcoming.map((o) => `<li><b>${new Date(o.appointment).toLocaleString("bg-BG", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</b><span>${esc(o.name)} · ${esc(o.title.replace(/^Час [\d. :]+– /, ""))}</span><a href="tel:${esc(o.phone)}">${esc(o.phone)}</a></li>`).join("")}</ul>` : `<p class="muted">Няма записани часове.</p>`}
-          <h3>Състояние</h3><div class="adm-row" id="mailState2"></div></section>
+          <h3>Състояние</h3><div class="adm-row" id="mailState2"></div>
+          ${(() => { syncSets(); const n = PRODUCTS.filter(isStale).length; return `<h3>Цени и наличност</h3><div class="adm-row">${n
+            ? `<span class="adm-badge adm-badge--new">${n} телефона/таблета с непроверени цени над ${STALE_DAYS} дни</span><button class="btn btn--ghost btn--sm" data-gostatus="stale">Прегледай →</button><button class="btn btn--ghost btn--sm" id="dAllChecked">Всички са актуални</button>`
+            : `<span class="adm-badge adm-badge--ready">✓ Цените на телефоните и таблетите са проверени</span>`}</div>`; })()}</section>
       </div>
       <div class="dash-two">
         <section class="adm-box"><div class="adm-box__head"><h3>Последни заявки</h3><button class="link-btn" data-go="orders">Всички →</button></div>
@@ -1381,6 +1398,11 @@
     m.addEventListener("click", (e) => {
       const d = e.target.closest("[data-days]"); if (d) { dashDays = +d.dataset.days; renderDash(); }
       if (e.target.id === "dReload") { OL = null; renderDash(); }
+      if (e.target.id === "dAllChecked") {
+        syncSets(); const l = PRODUCTS.filter(isStale);
+        if (!confirm(`Да отбележа ли цените и наличността на ${l.length} телефона/таблета като проверени днес?`)) return;
+        l.forEach(touch); change(); renderDash(); toast("✓ Отбелязани – натисни „Запази“");
+      }
       const go = e.target.closest("[data-go],[data-gostatus]");
       if (go) {
         if (go.dataset.gostatus) { Object.assign(F, { q: "", cat: "", brand: "", model: "", sub: "", status: go.dataset.gostatus, limit: 100 }); tab = "products"; }

@@ -360,6 +360,8 @@
       </div>
     </section>
 
+    ${whyBlock()}
+
     <section class="section section--brands">
       <div class="container section__head"><div><span class="eyebrow">Марки</span><h2>Пазарувай по марка</h2></div><a href="#/c/phones" class="link">Всички телефони ${icon("arrow")}</a></div>
       ${logoMarquee(brands.map(([b, n]) => ({ name: b, logo: C.logos[b], href: `#/c/phones?brand=${encodeURIComponent(b)}`, sub: plural(n, "модел", "модела") })))}
@@ -1458,6 +1460,20 @@ ${showPL ? plSection() : ""}
     return `<div class="mq ${cls}" style="--mq-dur:${Math.max(20, items.length * 4)}s"><div class="mq__track">${one}<div class="mq__dup" aria-hidden="true">${one.replace(/<a /g, '<a tabindex="-1" ')}</div></div></div>`;
   }
 
+  // „Защо GDMobil“ – само проверими факти за магазина (без измислени числа и отзиви)
+  function whyBlock() {
+    const it = (ic, t, d, href) => `<a class="why__item" href="${href}"><span class="why__ic">${icon(ic)}</span><b>${t}</b><small>${d}</small></a>`;
+    return `<section class="container section" aria-labelledby="whyH">
+      <div class="section__head"><div><span class="eyebrow">Защо GDMobil</span><h2 id="whyH">Истински магазин, не само сайт</h2></div></div>
+      <div class="why">
+        ${it("store", "Магазин в Гоце Делчев", `Ела да видиш и пробваш на ${esc(S.address)}. Вземането от магазина е без такса.`, "#/contact")}
+        ${it("wrench", "Сервиз на място", "Ремонтираме само след като потвърдиш цената и срока.", "#/service")}
+        ${it("shield", "Гаранция и 14 дни за отказ", "Законова гаранция и право на връщане при покупка онлайн.", "#/legal/returns")}
+        ${it("truck", "Еконт и Спиди", "До офис, автомат или адрес в цяла България, с наложен платеж.", "#/legal/delivery")}
+      </div>
+    </section>`;
+  }
+
   function openWatch(p, v) {
     openModal(`<button class="icon-btn modal__close" data-close aria-label="Затвори">${icon("close")}</button>
       <form class="review-form" id="watchForm">
@@ -2324,10 +2340,21 @@ ${showPL ? plSection() : ""}
     const mks = new Set(lines.map((l) => lineInfo(l).p.mk).filter(Boolean));
     const inCart = new Set(lines.map((l) => lineInfo(l).p));
     if (mks.size) {
-      const pool = PRODUCTS.filter((x) => x.min != null && !inCart.has(x) && (x.compat || []).some((k) => mks.has(k)));
+      // по един от вид (калъф, протектор, стойка…): първо наличните, после OG Premium и подреждането от страницата на продукта
+      const inSubs = new Set([...inCart].map((x) => x.sub).filter(Boolean));
+      const rank = (x) => (x.def.stock ? 0 : 10) + (x.brand === "OG Premium" ? 0 : 1) + accRank(x) / 100;
+      const pool = PRODUCTS.filter((x) => x.min != null && !inCart.has(x) && !inSubs.has(x.sub) && (x.compat || []).some((k) => mks.has(k)));
       const bySub = new Map();
-      pool.sort((a, b) => a.min - b.min).forEach((x) => { if (!bySub.has(x.sub)) bySub.set(x.sub, x); });
-      const picks = [...bySub.values()].slice(0, 6);
+      pool.sort((a, b) => rank(a) - rank(b) || a.min - b.min).forEach((x) => { if (!bySub.has(x.sub)) bySub.set(x.sub, x); });
+      // зарядно: универсално (без обвързване с модел), само ако е налично и в количката още няма
+      if (!inSubs.has("Зарядни")) {
+        // само стенно зарядно с USB-C (без безжични, MagSafe и за кола – не стават за всеки телефон)
+        const ch = PRODUCTS.filter((x) => x.sub === "Зарядни" && x.min != null && x.def.stock && !(x.compat || []).length
+          && /USB-C|Type-C|\bPD\b/i.test(x.name) && !/безжич|wireless|magsafe|qi\b|кола|авто|\bcar\b|lightning/i.test(x.name))
+          .sort((a, b) => accRank(a) - accRank(b) || a.min - b.min)[0];
+        if (ch) bySub.set("Зарядни", ch);
+      }
+      const picks = [...bySub.values()].slice(0, 4);
       if (picks.length) $("#cartItems").insertAdjacentHTML("beforeend", `<div class="xsell"><h4>Добави към поръчката</h4>
         <div class="xsell__list">${picks.map((x) => `<div class="xsell__item"><a href="#/p/${x.slug}" class="xsell__img" tabindex="-1" aria-hidden="true">${imgTag(x.img, "").replace(' loading="lazy"', "")}</a>
           <a href="#/p/${x.slug}" class="xsell__name">${esc(x.sub)}<small>${esc(x.name)}</small></a><b>${eur(x.min)}</b>

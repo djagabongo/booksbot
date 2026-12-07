@@ -18,6 +18,8 @@ export async function runDaily() {
   // ---------- 0) история на цените (за „най-ниска цена за 30 дни“) – винаги ----------
   try { report.low30 = await snapshotPrices(site); } catch (e) { report.priceError = String(e).slice(0, 120); }
   const store = getStore({ name: "gdmobil-orders", consistency: "strong" });
+  // ---------- 5) седмично напомняне за непроверени цени (Telegram) ----------
+  try { report.staleNotice = await staleNotice(store, site); } catch (e) { report.staleError = String(e).slice(0, 120); }
   // ---------- 3) незавършени поръчки ----------
   // Записите по-стари от 7 дни се изтриват винаги (и без имейли); иначе – напомняне след поне 2 часа.
   try {
@@ -97,6 +99,43 @@ export async function runDaily() {
   // ---------- 4) писмо след ремонт ----------
   try { report.followups = await repairFollowups(store, S); } catch (e) { report.followupError = String(e).slice(0, 120); }
   return report;
+}
+
+// 5) Всеки понеделник: Telegram напомняне, ако има телефони/таблети с непроверени цени над 14 дни.
+//    Проверката се отбелязва в админ панела (промяна на цена/наличност или „✓ Цените са актуални“).
+export async function staleNotice(store, site, now = new Date()) {
+  const weekday = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Sofia", weekday: "short" }).format(now);
+  if (weekday !== "Mon") return 0;
+  const key = "stalecheck/" + sofiaDay(now);
+  if (await store.get(key)) return 0; // вече е пратено днес
+  let o = {};
+  try { o = (await getStore({ name: "gdmobil-settings" }).get("overrides", { type: "json" })) || {}; } catch {}
+  const base = await (await fetch(site + "/feeds/base.json", { signal: AbortSignal.timeout(15000) })).json();
+  const off = new Set([...(o.hidden || []), ...(o.deleted || [])]), checked = o.checked || {};
+  const names = new Map();
+  for (const r of base.rows || []) {
+    if ((r.c !== "phones" && r.c !== "tablets") || off.has(r.s) || names.has(r.s)) continue;
+    const at = Date.parse(checked[r.s] || "2026-12-07");
+    if (now - at > 14 * 864e5) names.set(r.s, String(r.t || r.s).replace(/\s+\d+\s*[GT]B.*$/i, ""));
+  }
+  await store.setJSON(key, { n: names.size });
+  if (!names.size) return 0;
+  const list = [...names.values()].slice(0, 8).map((n) => "• " + n).join("\n");
+  await notifyTelegram(`🏷️ GDMobil: ${names.size} телефона/таблета с цени, непроверени над 14 дни.\n${list}${names.size > 8 ? "\n…" : ""}\n\nАдмин → Табло → „Цени и наличност“: ${site}/admin.html`);
+  return names.size;
+}
+
+async function notifyTelegram(text) {
+  const token = process.env.TELEGRAM_BOT_TOKEN, chat = process.env.TELEGRAM_CHAT_ID;
+  if (!token || !chat) return false;
+  try {
+    const r = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ chat_id: chat, text: text.slice(0, 3900), disable_web_page_preview: true }),
+      signal: AbortSignal.timeout(5000),
+    });
+    return r.ok;
+  } catch { return false; }
 }
 
 // Ремонти със статус „Завършен“ отпреди 7–14 дни, с имейл, без изпратено писмо и без отписване.
