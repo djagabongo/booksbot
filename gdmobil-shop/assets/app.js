@@ -394,7 +394,7 @@
       <div class="rail">${recent.slice(0, 8).map(card).join("")}</div></section>` : ""}
 
     <section class="container section section--brands-s">
-      <div class="brand-row">${brands.map(([b]) => `<a href="#/c/phones?brand=${encodeURIComponent(b)}" title="${esc(b)}"><img src="${esc(C.logos[b])}" alt="${esc(b)}" loading="lazy"></a>`).join("")}</div>
+      ${logoMarquee(brands.map(([b, n]) => ({ name: b, logo: C.logos[b], href: `#/c/phones?brand=${encodeURIComponent(b)}`, sub: `${n} ${n === 1 ? "модел" : "модела"}` })), "mq--brands")}
     </section>
 
     ${contactBlock()}`;
