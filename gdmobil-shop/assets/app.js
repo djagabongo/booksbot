@@ -499,7 +499,7 @@
     setTitle(title);
     $("#searchInput").value = cat.q;
 
-    view.innerHTML = `<section class="container page">
+    view.innerHTML = `<section class="container page page--cat">
       ${crumbs(catKey === "all" ? [["Каталог"]] : [["Каталог", "#/c/all"], [CAT_NAMES[catKey]]])}
       <div class="cat-head"><h1>${esc(title)}</h1><p class="muted" id="resCount"></p></div>
       <div id="myModel"></div>
@@ -1139,8 +1139,35 @@
         <tr><th>Цветове</th>${items.map((p) => `<td><div class="dots">${(p.opts.color || []).map((c) => `<i title="${esc(c)}" style="background:${colorHex(c)}"></i>`).join("")}</div></td>`).join("")}</tr>
         ${keys.map((k) => { const vals = items.map((p) => p.specs[k] || "—"); return `<tr ${new Set(vals).size === 1 ? 'data-same="1"' : ""}><th>${esc(k)}</th>${vals.map((v) => `<td>${esc(v)}</td>`).join("")}</tr>`; }).join("")}
         <tr><th></th>${items.map((p) => `<td><a class="btn btn--primary btn--sm" href="#/p/${p.slug}">Избери вариант</a></td>`).join("")}</tr>
-      </table></div>` : `<div class="empty"><p>Няма добавени модели за сравнение.</p><a class="btn btn--primary" href="#/c/phones">Към телефоните</a></div>`}
+      </table></div>` : cmpEmpty()}
     </section>`;
+    view.querySelectorAll("[data-cmppair]").forEach((b) => b.addEventListener("click", () => {
+      state.compare = b.dataset.cmppair.split(","); saveState("compare"); setCount("#cmpCount", state.compare.length);
+      track("Готово сравнение"); pageCompare(); scrollTo(0, 0);
+    }));
+  }
+  // готови сравнения – само модели, които ги има в каталога, с характеристики и цена
+  const CMP_PAIRS = [
+    ["Флагманите", "samsung-galaxy-s26-ultra-model-119473", "apple-iphone-18-pro-model-136292"],
+    ["Нов или миналогодишен iPhone", "apple-iphone-18-pro-model-136292", "apple-iphone-17-pro-model-103615"],
+    ["Ultra срещу Ultra", "samsung-galaxy-s26-ultra-model-119473", "xiaomi-17-ultra-model-119542"],
+    ["Голям или по-малък", "apple-iphone-18-pro-max-model-136316", "apple-iphone-18-pro-model-136292"],
+  ];
+  function cmpEmpty() {
+    const ok = (s) => { const p = BY_SLUG.get(s); return p && p.min != null && Object.keys(p.specs || {}).length >= 4; };
+    const pairs = CMP_PAIRS.filter(([, a, b]) => ok(a) && ok(b)).slice(0, 3);
+    const pop = FEATURED.filter((p) => canCompare(p)).slice(0, 8);
+    return `<div class="cmp-empty">
+      <p class="muted">Още не си избрал модели. Започни с готово сравнение или добави модели с бутона „Сравни“ от картите.</p>
+      ${pairs.length ? `<div class="cmp-pairs">${pairs.map(([t, a, b]) => { const A = BY_SLUG.get(a), B = BY_SLUG.get(b); return `<button type="button" class="cmp-pair" data-cmppair="${a},${b}">
+        <span class="cmp-pair__t">${esc(t)}</span>
+        <span class="cmp-pair__imgs"><span>${imgTag(A.img, "")}</span><i>vs</i><span>${imgTag(B.img, "")}</span></span>
+        <span class="cmp-pair__n"><b>${esc(A.name.replace(A.brand + " ", ""))}</b><small>от ${eur(A.min)}</small></span>
+        <span class="cmp-pair__n"><b>${esc(B.name.replace(B.brand + " ", ""))}</b><small>от ${eur(B.min)}</small></span>
+        <span class="cmp-pair__go">Сравни ${icon("arrow")}</span></button>`; }).join("")}</div>` : ""}
+      <div class="cmp-empty__alt"><a class="btn btn--ghost" href="#/nameri">Не знаеш какво да сравниш? 3 въпроса ${icon("arrow")}</a></div>
+      ${pop.length ? `<div class="section"><div class="section__head"><div><span class="eyebrow">Популярни</span><h2>Добави модели за сравнение</h2></div></div><div class="rail">${pop.map(card).join("")}</div></div>` : ""}
+    </div>`;
   }
 
   document.addEventListener("change", (e) => { if (e.target.id === "diffOnly") $(".cmp")?.classList.toggle("diff", e.target.checked); });
@@ -1194,9 +1221,9 @@
       <div class="svc-hero">
         <div>
           <span class="eyebrow eyebrow--dark">Сервиз GDMobil · Гоце Делчев</span>
-          <h1>Ремонт на телефони и таблети – с ясна цена преди започване.</h1>
-          <p class="muted">Смяна на дисплеи и батерии, ремонт на букси за зареждане, камери и бутони, софтуер и диагностика на платки. Избери проблема за ориентировъчна цена или ни пиши.</p>
-          <div class="hero__cta"><a class="btn btn--primary" href="#/service#book">${icon("clock")} Запази час</a><a class="btn btn--ghost" href="#/service#estimate">Снимай и виж цена</a></div>
+          <h1>Ремонт на телефони и таблети с ясна цена</h1>
+          <p class="muted svc-hero__lead">Дисплеи, батерии, букси, камери, софтуер и платки. Цената казваме преди да започнем.</p>
+          <div class="hero__cta"><a class="btn btn--primary" href="#/service#estimate">${icon("camera")} Снимай и виж цена</a><a class="btn btn--ghost" href="#/service#book">${icon("clock")} Запази час</a></div>
           <ul class="svc-facts">
             <li><b>8</b><span>вида ремонти</span></li>
             <li><b>от 15 €</b><span>ориентировъчно</span></li>
@@ -1205,6 +1232,8 @@
         </div>
         <figure class="svc-art"><img src="assets/img/service-hero.svg" alt="Отворен смартфон в сервиза с батерия, платка и инструменти"></figure>
       </div>
+
+${estimateSection()}
 
       <div class="svc-brands">
         <span>Ремонтираме устройства на</span>
@@ -1224,8 +1253,6 @@
       </div>
 
 ${showPL ? plSection() : ""}
-
-${estimateSection()}
 
       <div class="section" id="calc">
         <div class="calc">
@@ -1968,6 +1995,10 @@ ${estimateSection()}
         </form>
         <p class="chat__note">Асистентът работи във вашия браузър – въпросите не се изпращат никъде. За поръчки и сложни въпроси ще ви свърже с човек.</p>
       </section>`);
+    const chatNew = (on) => {
+      $("#chatFab")?.classList.toggle("has-new", on); $("#chatBtn")?.classList.toggle("has-new", on);
+      const d = $("#tabChat .tabbar__dot"); if (d) d.hidden = !on;
+    };
     const fab = $("#chatFab"), box = $("#chat"), log = $("#chatLog"), chipsEl = $("#chatChips"), inp = $("#chatInput");
     let started = false, misses = 0, lastQ = "";
     // --- разговор с колега (отговорите идват от Telegram бота на магазина) ---
@@ -2120,7 +2151,7 @@ ${estimateSection()}
         const d = await fetch("/api/chat?live=" + L.cid, { cache: "no-store" }).then((r) => r.json());
         const msgs = d.msgs || [];
         if (showAll) msgs.forEach((m) => (m.who === "s" ? staffSay(m.text) : say(esc(m.text), "me")));
-        else msgs.forEach((m, i) => { if (m.who === "s" && i >= (L.seen || 0)) { if (started) staffSay(m.text); if (box.hidden) fab.classList.add("has-new"); } });
+        else msgs.forEach((m, i) => { if (m.who === "s" && i >= (L.seen || 0)) { if (started) staffSay(m.text); if (box.hidden) chatNew(true); } });
         if (started || showAll) lset({ seen: msgs.length });
       } catch {}
       pollT = setTimeout(() => poll(), !box.hidden && liveMode ? 8000 : 30000);
@@ -2193,7 +2224,7 @@ ${estimateSection()}
     const open = () => {
       track("Чат – отворен");
       box.hidden = false; fab.setAttribute("aria-expanded", "true"); document.body.classList.add("chat-open");
-      fab.classList.remove("has-new");
+      chatNew(false);
       if (!started) {
         started = true;
         if (liveOn && liveFresh()) { // продължаване на разговора с колега
@@ -2750,7 +2781,20 @@ ${estimateSection()}
 
   function pageNotFound() {
     setTitle("Страницата не е намерена");
-    view.innerHTML = `<section class="container page"><div class="empty"><h1>404</h1><p>Страницата не е намерена.</p><a class="btn btn--primary" href="#/">Към началото</a></div></section>`;
+    const pop = FEATURED.slice(0, 8);
+    view.innerHTML = `<section class="container page nf">
+      <div class="nf__box">
+        <span class="nf__code" aria-hidden="true">404</span>
+        <h1>Тази страница я няма</h1>
+        <p class="muted">Може адресът да е стар или продуктът вече да не се продава. Потърси го или избери от тук:</p>
+        <form class="search search--inline nf__search" id="nfSearch" role="search">${icon("search")}<input type="search" name="q" placeholder="Търси iPhone, Galaxy, калъф…" aria-label="Търсене"></form>
+        <div class="nf__links">
+          <a class="chip" href="#/c/phones">Телефони</a><a class="chip" href="#/c/accessories">Аксесоари</a><a class="chip" href="#/service">Сервиз</a><a class="chip" href="#/nameri">Намери телефон</a><a class="chip" href="#/">Начало</a>
+        </div>
+      </div>
+      ${pop.length ? `<div class="section"><div class="section__head"><div><span class="eyebrow">Най-търсени</span><h2>Може би търсиш</h2></div></div><div class="rail">${pop.map(card).join("")}</div></div>` : ""}
+    </section>`;
+    $("#nfSearch").addEventListener("submit", (e) => { e.preventDefault(); const q = e.target.q.value.trim(); go(q ? `#/c/all?q=${encodeURIComponent(q)}` : "#/c/all"); });
   }
 
   /* ================= КОЛИЧКА ================= */
@@ -3337,7 +3381,9 @@ ${estimateSection()}
       const q = inp.value.trim();
       if (q) saveSearch(q);
       closeSearch();
-      go(q ? `#/c/all?q=${encodeURIComponent(q)}` : "#/c/all");
+      // в каталога търси в текущата категория (на телефон там няма второ поле за търсене)
+      const rp = parseRoute(), ck = rp.parts[0] === "c" && CAT_NAMES[rp.parts[1]] ? rp.parts[1] : "all";
+      go(q ? `#/c/${ck}?q=${encodeURIComponent(q)}` : `#/c/${ck}`);
     });
   }
 
