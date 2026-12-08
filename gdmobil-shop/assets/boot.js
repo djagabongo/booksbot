@@ -63,6 +63,10 @@
       if (st.social && typeof st.social === "object") S.social = { ...S.social, ...st.social };
       if (Array.isArray(st.repairPrices) && st.repairPrices.length) { window.REPAIR_PRICES = st.repairPrices.filter((r) => r && r.m && Array.isArray(r.p)); window.syncRepairRanges?.(); }
       if (typeof st.aiChat === "boolean") S.aiChat = st.aiChat;
+      if (st.maintenance && typeof st.maintenance === "object") {
+        const m = st.maintenance, u = Date.parse(m.until);
+        S.maintenance = { on: m.on === true, until: Number.isFinite(u) ? u : 0, text: typeof m.text === "string" ? m.text.slice(0, 400) : "" };
+      }
       if (st.heroImage === "auto" || (st.heroSlug && st.heroSlug !== "samsung-galaxy-s26-ultra-model-119473")) S.heroImage = "";
       if (st.phone) S.phoneIntl = "+359" + st.phone.replace(/\D/g, "").replace(/^0/, "");
     }
@@ -109,8 +113,55 @@
     if (o.analytics && typeof o.analytics === "object") window.ANALYTICS = o.analytics;
   }
 
+  // ---------- „Сайтът се обновява“ с обратно броене (включва се от админ панела) ----------
+  function maintenance() {
+    const m = window.STORE.maintenance;
+    if (!m || !m.on || (m.until && Date.now() >= m.until)) return false;
+    // админът (влязъл в панела в този браузър през последните 12 ч.) вижда сайта нормално
+    let admin = 0; try { admin = +localStorage.getItem("gdm_admin_seen") || 0; } catch {}
+    if (Date.now() - admin < 12 * 3600e3) { window.GDM_MNT_PREVIEW = m; return false; }
+    const S = window.STORE, e = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+    const tel = (S.phone || "").replace(/\s/g, "");
+    const box = document.createElement("div");
+    box.className = "mnt"; box.setAttribute("role", "dialog"); box.setAttribute("aria-modal", "true"); box.setAttribute("aria-labelledby", "mntH");
+    const when = m.until ? new Date(m.until).toLocaleString("bg-BG", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }) : "";
+    box.innerHTML = `<div class="mnt__card">
+      <img class="mnt__logo" src="assets/img/logo-h.webp" alt="GDMobil" height="34">
+      <div class="mnt__gear" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/></svg></div>
+      <h1 id="mntH">Обновяваме сайта</h1>
+      <p class="mnt__txt">${e(m.text || "Подготвяме нещо ново и по-удобно за теб. Магазинът и сервизът работят както обикновено.")}</p>
+      ${m.until ? `<div class="mnt__cd" aria-live="off">${["дни", "часа", "мин", "сек"].map((l, i) => `<div><b data-cd="${i}">00</b><span>${l}</span></div>`).join("")}</div>
+      <p class="mnt__when">Отваряме: <b>${e(when)}</b></p>` : `<p class="mnt__when"><b>Връщаме се съвсем скоро.</b></p>`}
+      <div class="mnt__contact">
+        ${tel ? `<a class="mnt__btn" href="tel:${e(tel)}">📞 ${e(S.phone)}</a>` : ""}
+        ${S.email ? `<a class="mnt__btn mnt__btn--ghost" href="mailto:${e(S.email)}">✉️ ${e(S.email)}</a>` : ""}
+      </div>
+      ${S.address ? `<p class="mnt__addr">📍 ${e(S.address)}</p>` : ""}
+    </div>`;
+    const put = () => { document.body.appendChild(box); document.documentElement.classList.add("mnt-on"); };
+    document.body ? put() : addEventListener("DOMContentLoaded", put);
+    document.title = "Обновяваме сайта | GDMobil";
+    if (m.until) {
+      const tick = () => {
+        let s = Math.max(0, Math.round((m.until - Date.now()) / 1000));
+        if (!s) { clearInterval(t); setTimeout(() => location.reload(), 1500); }
+        const v = [Math.floor(s / 86400), Math.floor(s / 3600) % 24, Math.floor(s / 60) % 60, s % 60];
+        v.forEach((n, i) => { const el = box.querySelector(`[data-cd="${i}"]`); if (el) el.textContent = String(n).padStart(2, "0"); });
+        box.querySelector(".mnt__cd > div").hidden = v[0] === 0;
+      };
+      const t = setInterval(tick, 1000); tick();
+    }
+    // ако админът отвори сайта по-рано – страницата се презарежда сама
+    setInterval(() => fetch("/api/settings", { cache: "no-cache" }).then((r) => r.ok && r.json()).then((o) => {
+      const n = o && o.store && o.store.maintenance;
+      if (!n || n.on !== true || (Date.parse(n.until) || 0) !== (m.until || 0)) { try { localStorage.removeItem("gdm2_overrides"); } catch {} location.reload(); }
+    }).catch(() => {}), 60000);
+    return true;
+  }
+
   function start(o) {
     apply(o);
+    if (maintenance()) return;
     const base = document.querySelector("base") ? "/" : "";
     const s = document.createElement("script");
     s.src = base + "assets/app.js";

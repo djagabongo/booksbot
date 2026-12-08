@@ -516,3 +516,17 @@ tr[hidden] { display: none; }
 .adm-blog-cover.is-prod, .adm-blog-thumb.is-prod { object-fit: contain; background: #f7f2ed; padding: 6px; }
 .adm-blog-thumb--none { display: grid; place-items: center; font-size: .72rem; color: var(--muted); background: var(--bg); }
 .adm-blog-coverrow { align-items: center; }
+/* „Обновяване“ – затваряне на сайта с таймер */
+.adm-mnt { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--text); font: inherit; font-size: .84rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.adm-mnt svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
+.adm-mnt:hover { border-color: var(--brand, #ff5a1f); }
+.adm-mnt--on { background: #d92d20; border-color: #d92d20; color: #fff; animation: admPulse 2s infinite; }
+@keyframes admPulse { 50% { box-shadow: 0 0 0 5px rgba(217,45,32,.2); } }
+.adm-modal { position: fixed; inset: 0; z-index: 200; background: rgba(10,10,12,.55); display: grid; place-items: center; padding: 16px; }
+.adm-modal__card { width: min(520px, 100%); max-height: calc(100vh - 32px); overflow: auto; background: var(--surface, #fff); color: var(--text); border-radius: 22px; padding: 24px; display: grid; gap: 12px; box-shadow: 0 30px 80px -20px rgba(0,0,0,.5); }
+.adm-modal__card h2 { margin: 0; font-size: 1.25rem; }
+.adm-modal__card .muted { margin: 0; }
+.adm-mnt__now { margin: 0; padding: 10px 14px; border-radius: 12px; background: #e9f7ef; color: #146c2e; font-size: .9rem; }
+.adm-mnt__now.is-on { background: #fdecea; color: #b42318; }
+.adm-mnt__quick, .adm-mnt__act { display: flex; flex-wrap: wrap; gap: 8px; }
+@media (max-width: 700px) { .adm-mnt span { display: none; } .adm-mnt { padding: 0 9px; } }

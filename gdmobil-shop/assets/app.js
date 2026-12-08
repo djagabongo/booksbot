@@ -254,7 +254,7 @@
       const st = p.opts.storage || [];
       const cols = p.opts.color || [];
       opts = `<div class="card__opts">
-        ${cols.length ? `<span class="dots" title="${esc(cols.join(", "))}">${cols.slice(0, 5).map((c) => `<i style="background:${colorHex(c)}"></i>`).join("")}${cols.length > 5 ? `<em>+${cols.length - 5}</em>` : ""}</span>` : ""}
+        ${cols.length ? cardDots(p, cols) : ""}
         ${st.length ? `<span class="card__mem">${esc(st[0])}${st.length > 1 ? ` – ${esc(st[st.length - 1])}` : ""}</span>` : ""}
       </div>${p.cat === "accessories" ? `<div class="card__sub">${esc(p.sub || "")}${accModelsTxt(p)}</div>` : ""}`;
     } else {
@@ -285,6 +285,41 @@
     </article>`;
   }
 
+  // цветни точки: с натискане (или посочване с мишката) снимката на картата сменя цвета на място
+  function cardDots(p, cols) {
+    const byCol = cols.slice(0, 5).map((c) => [c, p.variants.find((v) => v.color === c && v.img)]);
+    const live = p.cat !== "accessories" && byCol.filter(([, v]) => v).length > 1;
+    if (!live) return `<span class="dots" title="${esc(cols.join(", "))}">${cols.slice(0, 5).map((c) => `<i style="background:${colorHex(c)}"></i>`).join("")}${cols.length > 5 ? `<em>+${cols.length - 5}</em>` : ""}</span>`;
+    return `<span class="dots dots--live" role="group" aria-label="Цветове">${byCol.map(([c, v]) => v
+      ? `<button type="button" class="dot${v.img === p.img ? " on" : ""}" data-cdot="${p.slug}" data-vid="${v.id}" aria-label="Цвят ${esc(c)}" aria-pressed="${v.img === p.img}" title="${esc(c)}"><i style="background:${colorHex(c)}"></i></button>`
+      : `<i style="background:${colorHex(c)}" title="${esc(c)}"></i>`).join("")}${cols.length > 5 ? `<em>+${cols.length - 5}</em>` : ""}</span>`;
+  }
+  function cardColor(btn, keep) {
+    const p = BY_SLUG.get(btn.dataset.cdot), v = p && p.variants.find((x) => x.id === +btn.dataset.vid), cardEl = btn.closest(".card");
+    if (!v || !cardEl) return;
+    const media = cardEl.querySelector(".card__media");
+    if (media && media.dataset.img !== v.img) {
+      media.dataset.img = v.img;
+      const im = media.querySelector("img"), next = document.createElement("span");
+      next.innerHTML = imgTag(v.img, `${p.name} – ${v.color || ""}`);
+      const ni = next.firstChild; ni.classList.add("card__swap");
+      if (im) im.replaceWith(ni); else media.prepend(ni);
+    }
+    if (!keep) return;
+    cardEl.querySelectorAll("[data-cdot]").forEach((b) => { const on = b === btn; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
+    cardEl.dataset.vid = v.id;
+    cardEl.querySelectorAll("a.card__media, a.card__title, a.card__pick").forEach((a) => { a.href = `#/p/${p.slug}${v === p.def ? "" : `?v=${v.id}`}`; });
+  }
+  document.addEventListener("click", (e) => { const b = e.target.closest("[data-cdot]"); if (b) { e.preventDefault(); cardColor(b, true); } });
+  if (matchMedia("(hover: hover)").matches) {
+    document.addEventListener("mouseover", (e) => { const b = e.target.closest?.("[data-cdot]"); if (b) cardColor(b, false); });
+    document.addEventListener("mouseout", (e) => {
+      const b = e.target.closest?.("[data-cdot]"); if (!b || b.contains(e.relatedTarget)) return;
+      const c = b.closest(".card"), sel = c && (c.querySelector("[data-cdot].on") || c.querySelector("[data-cdot]"));
+      if (sel && !(e.relatedTarget && e.relatedTarget.closest?.("[data-cdot]") && c.contains(e.relatedTarget))) cardColor(sel, false);
+    });
+  }
+
   function accModelsTxt(p) {
     const ms = p.opts.model || [];
     if (ms.length > 1) return ` · ${cardModel && MODEL_NAMES[cardModel] ? esc(MODEL_NAMES[cardModel].replace(/^\S+\s/, "")) + " и още " + (ms.length - 1) : ms.length + " модела"}`;
@@ -296,6 +331,13 @@
     `<nav class="crumbs" aria-label="Навигация"><a href="#/">Начало</a>${items.map(([t, h]) => ` <span>/</span> ${h ? `<a href="${h}">${esc(t)}</a>` : `<span aria-current="page">${esc(t)}</span>`}`).join("")}</nav>`;
 
   const view = $("#view");
+  // админът вижда сайта, докато за клиентите е затворен („Обновяване“ в админ панела)
+  if (window.GDM_MNT_PREVIEW) {
+    const m = window.GDM_MNT_PREVIEW, bar = document.createElement("div");
+    bar.className = "mnt-preview";
+    bar.innerHTML = `🛠 За клиентите сайтът е затворен${m.until ? " до " + esc(new Date(m.until).toLocaleString("bg-BG", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })) : ""}. Виждаш го, защото си влязъл в <a href="admin.html">админ панела</a>.`;
+    document.body.prepend(bar);
+  }
   function setTitle(t) { document.title = t ? `${t} | GDMobil` : "GDMobil — Телефони, аксесоари и сервиз в Гоце Делчев"; }
 
   /* ================= НАЧАЛО ================= */
@@ -3230,34 +3272,96 @@ ${showPL ? plSection() : ""}
     const f = $("#trackForm");
     f.addEventListener("submit", (e) => { e.preventDefault(); lookup(); });
     if (q.get("ref") && q.get("phone")) lookup();
-    async function lookup() {
+    let poll = 0, lastSig = "";
+    async function lookup(silent) {
       const ref = f.ref.value.trim().toUpperCase(), phone = f.phone.value.replace(/\D/g, "");
       const out = $("#trackRes");
+      if (!out) return;
       if (!ref || phone.length !== 4) { out.innerHTML = `<p class="muted">Въведи номера и 4 цифри от телефона.</p>`; return; }
-      out.innerHTML = `<p class="muted">Проверка…</p>`;
+      if (!silent) out.innerHTML = `<p class="muted">Проверка…</p>`;
       let res, data;
       try { res = await fetch(`/api/orders?ref=${encodeURIComponent(ref)}&phone=${phone}`); data = await res.json(); } catch {}
       if (!res || !res.ok) {
+        if (silent) return;
         out.innerHTML = `<div class="form-card"><p><b>${res?.status === 404 ? "Не открихме заявка с тези данни." : res?.status === 429 ? "Твърде много опити. Опитай пак след малко." : "Проследяването не е достъпно в момента."}</b></p>
           <p class="muted small">Провери номера и цифрите или се обади на <a href="tel:${tel}">${esc(S.phone)}</a>.</p></div>`;
         return;
       }
-      track("Проследяване");
+      const sig = data.status + "|" + data.history.length + "|" + data.tracking;
+      if (silent && sig === lastSig) return;
+      lastSig = sig;
+      if (!silent) track("Проследяване");
       const d = (s) => new Date(s).toLocaleString("bg-BG", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
       const kind = data.type === "order" ? "Поръчка" : data.type === "repair" ? "Ремонт" : "Запитване";
       const done = ["done", "cancelled"].includes(data.status);
       out.innerHTML = `<div class="form-card track-card">
         <div class="track-card__head"><span class="muted small">${kind} ${esc(data.ref)}</span>
           <span class="track-status track-status--${esc(data.status)}">${esc(data.statusLabel)}</span></div>
+        ${data.steps ? `<ol class="tl" style="--n:${data.steps.labels.length}" aria-label="Етапи">${data.steps.labels.map((l, i) => `<li class="${i < data.steps.at || (i === data.steps.at && done) ? "done" : i === data.steps.at ? "now" : ""}"${i === data.steps.at ? ' aria-current="step"' : ""}><i aria-hidden="true">${i < data.steps.at || done ? "✓" : i + 1}</i><span>${esc(l)}</span></li>`).join("")}</ol>` : ""}
+        ${!done ? `<div class="push-box" id="pushBox"></div>` : ""}
         ${data.items?.length ? `<ul class="track-items">${data.items.map((i) => `<li>${esc(i.name)}${i.variant ? ` <span class="muted">(${esc(i.variant)})</span>` : ""} × ${i.qty}</li>`).join("")}</ul>` : ""}
         ${data.appointment ? `<p class="small"><span class="muted">Час в сервиза:</span> <b>${esc(new Date(data.appointment).toLocaleString("bg-BG", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }))}</b></p>` : ""}
         ${data.device ? `<p class="small"><span class="muted">Устройство:</span> ${esc(data.device)}</p>` : ""}
         ${data.total != null ? `<p class="small"><span class="muted">Сума:</span> <b>${eur(data.total, true)}</b></p>` : ""}
         ${data.delivery ? `<p class="small"><span class="muted">Получаване:</span> ${esc(data.delivery)}</p>` : ""}
         ${data.tracking ? `<p class="small"><span class="muted">Товарителница:</span> <b>${esc(data.tracking)}</b></p>` : ""}
+        <h3 class="track-h">История</h3>
         <ol class="track-steps">${data.history.slice().reverse().map((h, i) => `<li class="${i === 0 && !done ? "now" : ""}"><b>${esc(h.label)}</b><span class="muted small">${d(h.at)}</span>${h.note ? `<p class="small">${esc(h.note)}</p>` : ""}</li>`).join("")}</ol>
+        ${!done ? `<p class="muted small track-live">Страницата се обновява сама на всяка минута.</p>` : ""}
       </div>`;
+      if (silent) toast("Има ново по заявката: " + data.statusLabel);
+      if (!done) pushUi($("#pushBox"), ref, phone);
+      clearInterval(poll);
+      if (!done) poll = setInterval(() => { if (!view.contains(out) || !document.body.contains(out)) return clearInterval(poll); if (!document.hidden) lookup(true); }, 60000);
     }
+  }
+
+  // ---------- push известия за статуса на заявка ----------
+  const pushRefs = () => store.get("pushrefs", []);
+  const b64u = (s) => { const p = "=".repeat((4 - (s.length % 4)) % 4), b = atob((s + p).replace(/-/g, "+").replace(/_/g, "/")); return Uint8Array.from(b, (c) => c.charCodeAt(0)); };
+  async function pushUi(box, ref, phone) {
+    if (!box) return;
+    const ios = /iP(hone|ad|od)/.test(navigator.userAgent), standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+    const can = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window && /^https?:$/.test(location.protocol);
+    if (!can) {
+      box.innerHTML = ios && !standalone
+        ? `<p class="small">${icon("bell")} <b>Известия на iPhone:</b> натисни „Сподели“ → „Добави към началния екран“, отвори GDMobil от иконата и провери заявката оттам.</p>`
+        : `<p class="small muted">${icon("bell")} Този браузър не поддържа известия. Ще ти се обадим, когато е готово.</p>`;
+      return;
+    }
+    const on = pushRefs().includes(ref) && Notification.permission === "granted";
+    box.innerHTML = on
+      ? `<p class="small"><b>${icon("bell")} Известията са включени</b> – ще ти пишем на това устройство при всяка промяна.</p><button type="button" class="link-btn small" id="pushOff">Спри известията</button>`
+      : Notification.permission === "denied"
+        ? `<p class="small muted">${icon("bell")} Известията за сайта са забранени в браузъра. Разреши ги от настройките на сайта (иконата до адреса), за да получаваш новини по заявката.</p>`
+        : `<button type="button" class="btn btn--primary btn--block" id="pushOn">${icon("bell")} Извести ме, когато има промяна</button><p class="small muted">Например „Готов за вземане“. Без имейл и без регистрация.</p>`;
+    $("#pushOn", box)?.addEventListener("click", async (e) => {
+      const b = e.currentTarget; b.disabled = true; b.textContent = "Включване…";
+      try {
+        if ((await Notification.requestPermission()) !== "granted") throw new Error("denied");
+        const limit = (pr) => Promise.race([pr, new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 15000))]);
+        const reg = await limit((await navigator.serviceWorker.getRegistration()) ? navigator.serviceWorker.ready : navigator.serviceWorker.register("sw.js").then(() => navigator.serviceWorker.ready));
+        const { key } = await (await fetch("/api/orders?vapid=1")).json();
+        const sub = await limit((async () => (await reg.pushManager.getSubscription()) || reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(key) }))());
+        const r = await fetch("/api/orders?push=1", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ref, phone, sub: sub.toJSON(), test: true }) });
+        if (!r.ok) throw new Error("save");
+        store.set("pushrefs", [...new Set([...pushRefs(), ref])].slice(-10));
+        track("Push известия");
+        toast("🔔 Известията са включени");
+      } catch (err) {
+        toast(err.message === "denied" ? "Известията не са разрешени в браузъра" : "Не успяхме да включим известията. Опитай пак.");
+      }
+      pushUi(box, ref, phone);
+    });
+    $("#pushOff", box)?.addEventListener("click", async () => {
+      try {
+        const reg = await navigator.serviceWorker.ready, sub = await reg.pushManager.getSubscription();
+        if (sub) await fetch("/api/orders?push=1", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ref, phone, off: true, endpoint: sub.endpoint }) });
+      } catch {}
+      store.set("pushrefs", pushRefs().filter((x) => x !== ref));
+      toast("Известията за " + ref + " са спрени");
+      pushUi(box, ref, phone);
+    });
   }
 
   const mailto = (subject, text) => `mailto:${S.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(text)}`;

@@ -133,7 +133,8 @@
     Object.keys(O.padd).forEach(registerNew);
     $("#login").hidden = true; $("#app").hidden = false;
     if (O._savedAt) { $("#status").textContent = "Запазено " + new Date(O._savedAt).toLocaleString("bg-BG", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); }
-    render(); badges(); setInterval(badges, 120000);
+    try { localStorage.setItem("gdm_admin_seen", Date.now()); } catch {} // този браузър вижда сайта и в режим „Обновяване“
+    render(); badges(); setInterval(badges, 120000); mntState();
     // връзка от Telegram: admin.html#w=GK-2026-00001 → печат на гаранционната карта
     const wm = location.hash.match(/^#w=(GK-\d{4}-\d{5})$/);
     if (wm) { tab = "warranty"; sessionStorage.setItem("gdm_admin_tab", tab); render(); history.replaceState(null, "", location.pathname); setTimeout(() => wPrintNo(wm[1]), 400); }
@@ -180,6 +181,63 @@
     }
   }
   $("#saveBtn").addEventListener("click", save);
+
+  /* ---------- „Сайтът се обновява“ с таймер до откриването ---------- */
+  const mntOf = () => O.store.maintenance || { on: false, until: "", text: "" };
+  const mntActive = (m = mntOf()) => m.on && (!m.until || Date.parse(m.until) > Date.now());
+  const pad = (n) => String(n).padStart(2, "0");
+  const localDT = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  function mntState() {
+    const b = $("#mntBtn"), m = mntOf(); if (!b) return;
+    const on = mntActive(m);
+    b.classList.toggle("adm-mnt--on", on);
+    b.querySelector("span").textContent = on ? (m.until ? "Затворен до " + new Date(m.until).toLocaleString("bg-BG", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "Сайтът е затворен") : "Обновяване";
+  }
+  setInterval(mntState, 30000);
+  $("#mntBtn").addEventListener("click", () => {
+    const m = mntOf(), on = mntActive(m);
+    const def = m.until && Date.parse(m.until) > Date.now() ? new Date(m.until) : new Date(Date.now() + 2 * 3600e3);
+    const wrap = document.createElement("div");
+    wrap.className = "adm-modal"; wrap.innerHTML = `<div class="adm-modal__card" role="dialog" aria-modal="true" aria-labelledby="mntT">
+      <h2 id="mntT">Сайтът в процес на обновяване</h2>
+      <p class="muted small">Клиентите виждат екран „Обновяваме сайта“ с таймер до откриването. Когато времето изтече, сайтът се отваря сам. Ти (в този браузър) виждаш сайта нормално, с надпис отгоре.</p>
+      <p class="adm-mnt__now ${on ? "is-on" : ""}">${on ? "● В момента сайтът е <b>затворен</b> за клиентите." : "● В момента сайтът е <b>отворен</b>."}</p>
+      <label class="field"><span>Отваряме на</span><input class="input" type="datetime-local" id="mntUntil" value="${localDT(def)}" min="${localDT(new Date())}"></label>
+      <div class="adm-mnt__quick">${[["+30 мин", 0.5], ["+1 час", 1], ["+2 часа", 2], ["+6 часа", 6], ["Утре 09:00", "t"]].map(([l, h]) => `<button type="button" class="btn btn--ghost btn--sm" data-h="${h}">${l}</button>`).join("")}</div>
+      <label class="check"><input type="checkbox" id="mntNoTimer"><span>Без таймер (отварям ръчно)</span></label>
+      <label class="field"><span>Текст за клиентите</span><textarea class="input" id="mntText" rows="3" maxlength="400" placeholder="Подготвяме нещо ново и по-удобно за теб. Магазинът и сервизът работят както обикновено.">${esc(m.text || "")}</textarea></label>
+      <div class="adm-mnt__act">
+        <button type="button" class="btn btn--primary" id="mntGo">${on ? "Запази новото време" : "Затвори сайта сега"}</button>
+        ${on ? `<button type="button" class="btn btn--ghost" id="mntOff">Отвори сайта сега</button>` : ""}
+        <button type="button" class="btn btn--ghost" id="mntX">Отказ</button>
+      </div>
+      <p class="muted small">Записва се веднага (заедно с другите незапазени промени, ако има такива). Клиентите го виждат до минута.</p></div>`;
+    document.body.appendChild(wrap);
+    const close = () => wrap.remove();
+    wrap.addEventListener("click", (e) => { if (e.target === wrap) close(); });
+    wrap.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
+    $("#mntX").addEventListener("click", close);
+    $("#mntNoTimer").addEventListener("change", (e) => { $("#mntUntil").disabled = e.target.checked; });
+    if (on && !m.until) { $("#mntNoTimer").checked = true; $("#mntUntil").disabled = true; }
+    wrap.querySelector(".adm-mnt__quick").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-h]"); if (!b) return;
+      let d; if (b.dataset.h === "t") { d = new Date(); d.setDate(d.getDate() + 1); d.setHours(9, 0, 0, 0); } else d = new Date(Date.now() + Number(b.dataset.h) * 3600e3);
+      $("#mntUntil").value = localDT(d); $("#mntNoTimer").checked = false; $("#mntUntil").disabled = false;
+    });
+    const apply = async (val) => {
+      O.store.maintenance = val; change(); await save();
+      try { const b = JSON.parse(localStorage.getItem("gdm2_overrides") || "null"); if (b) { b.admin = false; localStorage.setItem("gdm2_overrides", JSON.stringify(b)); } } catch {}
+      mntState(); close();
+    };
+    $("#mntGo").addEventListener("click", () => {
+      const noT = $("#mntNoTimer").checked, d = new Date($("#mntUntil").value);
+      if (!noT && !(d > new Date())) { toast("Избери бъдещ час за откриване"); return; }
+      if (!confirm(noT ? "Да затворя ли сайта за клиентите, докато не го отвориш ръчно?" : "Да затворя ли сайта за клиентите до " + d.toLocaleString("bg-BG", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }) + "?")) return;
+      apply({ on: true, until: noT ? "" : d.toISOString(), text: $("#mntText").value.trim().slice(0, 400), since: new Date().toISOString() });
+    });
+    $("#mntOff")?.addEventListener("click", () => apply({ ...m, on: false, until: "" }));
+    setTimeout(() => $("#mntUntil").focus(), 50);
+  });
   addEventListener("beforeunload", (e) => { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
   document.addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && e.key === "s") { e.preventDefault(); if (dirty) save(); } });
 

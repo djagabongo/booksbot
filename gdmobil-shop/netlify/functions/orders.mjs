@@ -10,6 +10,7 @@ import { runDaily } from "./daily.mjs";
 import { morningReport } from "./morning.mjs";
 import { low30For } from "../lib/prices.mjs";
 import { notify, statusKeyboard } from "../lib/telegram.mjs";
+import { vapidKeys, cleanSub, pushOrder } from "../lib/push.mjs";
 import { startAgent, agentsOn, agentConfig } from "../lib/agentstart.mjs";
 import { issueInvoice, getInvoice, invoiceIndex, proformaOf, invoicePdf, invoicePdfBase64, pdfName, sellerInfo, invoicesReady } from "../lib/invoice.mjs";
 import { sendMail, mailTest, mailEnabled, brevoContact, newsListId, layout, rows, itemsTable, storeInfo, siteUrl, eur, when } from "../lib/mail.mjs";
@@ -56,6 +57,7 @@ const publicView = (o) => ({
   history: (o.history || []).map((h) => ({ status: h.status, label: STATUSES[o.type]?.[h.status] || h.status, at: h.at, note: h.note || "" })),
   items: (o.items || []).map((i) => ({ name: i.name, variant: i.variant, qty: i.qty })), total: o.total ?? null,
   delivery: o.delivery || "", tracking: o.tracking || "", device: o.device || "", appointment: o.appointment || "",
+  steps: stepsOf(o), push: Array.isArray(o.push) && o.push.length > 0,
 });
 const SLOT_RX = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
 const WNO_RX = /^GK-\d{4}-\d{5}$/;
@@ -226,7 +228,21 @@ export async function updateOrder(store, ref, body = {}) {
   await store.setJSON("index", index);
   const changed = before.status !== o.status || before.tracking !== o.tracking || !!clean(body.note, 1200);
   const mailed = changed && body.notify !== false ? await mailStatus(o, clean(body.note, 1200)) : false;
-  return { order: o, mailed };
+  let pushed = 0;
+  if (changed && body.notify !== false && o.push?.length) {
+    try {
+      const n = o.push.length, label = STATUSES[o.type]?.[o.status] || o.status;
+      const kind = o.type === "order" ? "Поръчка" : o.type === "repair" ? "Ремонт" : "Заявка";
+      const note = clean(body.note, 1200);
+      pushed = await pushOrder(store, o, {
+        title: `${kind} ${o.ref}: ${label}`,
+        body: note ? note.slice(0, 180) : o.status === "ready" ? "Можеш да минеш да го вземеш – ул. „Солун“ 21, Гоце Делчев." : o.tracking && before.tracking !== o.tracking ? "Товарителница: " + o.tracking : "Натисни за подробности.",
+        url: `/#/track?ref=${encodeURIComponent(o.ref)}&phone=${digits(o.customer?.phone).slice(-4)}`,
+      });
+      if (o.push.length !== n) await store.setJSON("o/" + ref, o); // изтрити изтекли абонаменти
+    } catch (e) { console.error("push", e?.message); }
+  }
+  return { order: o, mailed, pushed };
 }
 export const statusLabels = (type) => STATUSES[type] || {};
 
@@ -367,6 +383,35 @@ export default async (req, context) => {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return json({ error: "bad_request" }, 400);
     const { blobs } = await store.list({ prefix: "slot/" + day });
     return json({ taken: blobs.map((b) => b.key.slice(-5)) });
+  }
+
+  // ---------- push известия за статуса (публично, с номер + 4 цифри от телефона) ----------
+  if (req.method === "GET" && url.searchParams.has("vapid")) {
+    const k = await vapidKeys(store);
+    return json({ key: k.publicKey }, 200, { "cache-control": "public, max-age=3600" });
+  }
+  if (req.method === "POST" && url.searchParams.has("push")) {
+    if (limited("push:" + ip, 20)) return json({ error: "rate_limited" }, 429);
+    const b = await req.json().catch(() => null);
+    const ref = clean(b?.ref, 40).toUpperCase(), phone = digits(b?.phone);
+    if (!ref || phone.length < 4) return json({ error: "bad_request" }, 400);
+    const o = await store.get("o/" + ref, { type: "json" });
+    if (!o || digits(o.customer?.phone).slice(-4) !== phone.slice(-4)) { await wait(400); return json({ error: "not_found" }, 404); }
+    const ep = typeof b.endpoint === "string" ? b.endpoint : "";
+    const list = (Array.isArray(o.push) ? o.push : []);
+    if (b.off) {
+      o.push = list.filter((s) => s.endpoint !== ep);
+    } else {
+      const sub = cleanSub(b.sub);
+      if (!sub) return json({ error: "bad_request" }, 400);
+      o.push = [...list.filter((s) => s.endpoint !== sub.endpoint), sub].slice(-5);
+    }
+    await store.setJSON("o/" + ref, o);
+    if (!b.off && b.test) {
+      try { await pushOrder(store, o, { title: `Известията са включени ✓`, body: `Ще ти пишем тук при всяка промяна по ${ref}.`, url: `/#/track?ref=${encodeURIComponent(ref)}&phone=${phone.slice(-4)}` }); } catch {}
+      if ((o.push || []).length !== (await store.get("o/" + ref, { type: "json" }))?.push?.length) await store.setJSON("o/" + ref, o);
+    }
+    return json({ ok: true, on: !b.off });
   }
 
   // ---------- проследяване (публично) ----------
