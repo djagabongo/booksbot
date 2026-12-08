@@ -4,6 +4,7 @@
 import { getStore } from "@netlify/blobs";
 import { notify, tgOn } from "../lib/telegram.mjs";
 import { startAgent } from "../lib/agentstart.mjs";
+import { statsSummary, cleanupStats } from "./stats.mjs";
 import { sofiaDay, periodReport, pendingReport, appointmentsReport, loadBase, loadOverrides, compareReport, staleRepairs } from "../lib/shopbot.mjs";
 
 export async function morningReport(site, { force = false } = {}) {
@@ -37,7 +38,10 @@ export async function morningReport(site, { force = false } = {}) {
   // седмичен (понеделник) и месечен (1-во число) отчет със сравнение
   const D = (n) => sofiaDay(new Date(Date.now() - n * 864e5));
   const weekday = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Sofia", weekday: "short" }).format(new Date());
-  if (weekday === "Mon" || force) await notify(compareReport(index, `Миналата седмица (${D(7).slice(8)}.${D(7).slice(5, 7)} – ${D(1).slice(8)}.${D(1).slice(5, 7)})`, D(7), D(1), D(14), D(8), "Седмицата преди това"));
+  if (weekday === "Mon" || force) {
+    await notify(compareReport(index, `Миналата седмица (${D(7).slice(8)}.${D(7).slice(5, 7)} – ${D(1).slice(8)}.${D(1).slice(5, 7)})`, D(7), D(1), D(14), D(8), "Седмицата преди това"));
+    try { await notify(await weeklyInterest(site, store, index, force ? today : D(1))); } catch (e) { console.log("weekly interest", String(e).slice(0, 200)); }
+  }
   if (today.endsWith("-01") || force) {
     const end = D(1), start = end.slice(0, 8) + "01";
     const pEnd = sofiaDay(new Date(Date.parse(start + "T12:00:00Z") - 864e5)), pStart = pEnd.slice(0, 8) + "01";
@@ -59,12 +63,39 @@ export async function morningReport(site, { force = false } = {}) {
       for (const b of blobs) { const c = await chat.get(b.key, { type: "json" }); if (!c || Date.now() - Date.parse(c.at) > 30 * 864e5) await chat.delete(b.key); }
     }
   } catch {}
+  try { await cleanupStats(); } catch {}
   // изтекли бутони
   try {
     const { blobs } = await store.list({ prefix: "tgact/" });
     for (const b of blobs) { const a = await store.get(b.key, { type: "json" }); if (!a || Date.now() - Date.parse(a.at) > 2 * 864e5) await store.delete(b.key); }
   } catch {}
   return { ok };
+}
+
+/** Седмичен отчет „какво интересува клиентите“: най-гледани модели, търсения (и без резултат), приключени ремонти. */
+export async function weeklyInterest(site, store, index, endDay) {
+  const st = await statsSummary(7, endDay);
+  const [base, o] = await Promise.all([loadBase(site), loadOverrides()]);
+  const names = new Map();
+  for (const r of base.rows || []) if (!names.has(r.s)) names.set(r.s, r.t.replace(/\s+\d+\s*[GT]B.*$/i, ""));
+  for (const [slug, e] of Object.entries(o.edits || {})) if (e && e.n) names.set(slug, e.n);
+  // ремонти, завършени през последните 7 дни
+  const from = Date.now() - 7 * 864e5;
+  let done = 0, ready = 0;
+  for (const x of index.slice(0, 600)) {
+    if (x.type !== "repair" || !["done", "ready"].includes(x.status)) continue;
+    const r = await store.get("o/" + x.ref, { type: "json" }).catch(() => null);
+    const h = [...(r?.history || [])].reverse().find((y) => y.status === x.status);
+    if (h && Date.parse(h.at) >= from) x.status === "done" ? done++ : ready++;
+  }
+  const line = (a, f) => a.map(([k, n], i) => `${i + 1}. ${f(k)} – ${n}`).join("\n");
+  const parts = ["🔎 Какво интересуваше клиентите (последните 7 дни)"];
+  parts.push(st.views.length ? `👀 Най-разглеждани модели:\n${line(st.views.slice(0, 8), (k) => names.get(k) || k)}` : "👀 Още няма данни за разглежданията.");
+  if (st.searches.length) parts.push(`🔍 Най-търсено в сайта:\n${line(st.searches.slice(0, 8), (k) => `„${k}“`)}`);
+  parts.push(st.zero.length ? `❗ Търсени, но ги няма (0 резултата):\n${line(st.zero.slice(0, 10), (k) => `„${k}“`)}\nПомисли дали да ги заредиш или да добавиш думата в описанието.` : "✅ Няма търсения без резултат.");
+  parts.push(`🔧 Ремонти: завършени ${done}, готови за вземане ${ready}.`);
+  parts.push("Подробно: админ панел → Статистика.");
+  return parts.join("\n\n");
 }
 
 export default async () => {

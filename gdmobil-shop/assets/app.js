@@ -320,6 +320,15 @@
     });
   }
 
+  // анонимна статистика за магазина: разгледани модели и търсения (само бройки, без лични данни; веднъж на посещение)
+  const statSeen = new Set();
+  function stat(e, data) {
+    if (!/^https?:$/.test(location.protocol) || window.GDM_MNT_PREVIEW || /bot|crawl|spider|lighthouse|headless/i.test(navigator.userAgent)) return;
+    const k = e + ":" + (data.s || String(data.q || "").toLowerCase().trim());
+    if (statSeen.has(k)) return; statSeen.add(k);
+    try { fetch("/api/stats", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ e, ...data }), keepalive: true }).catch(() => {}); } catch {}
+  }
+
   function accModelsTxt(p) {
     const ms = p.opts.model || [];
     if (ms.length > 1) return ` · ${cardModel && MODEL_NAMES[cardModel] ? esc(MODEL_NAMES[cardModel].replace(/^\S+\s/, "")) + " и още " + (ms.length - 1) : ms.length + " модела"}`;
@@ -686,6 +695,7 @@
     $("#filtersAside").innerHTML = fh;
     $("#filterBody").innerHTML = fh.replaceAll('name="fsub"', 'name="fsub2"');
     $("#resCount").textContent = plural(list.length, "продукт", "продукта");
+    if (cat.q) { const q = cat.q, toks = tokens(q); clearTimeout(refreshCatalog.st); refreshCatalog.st = setTimeout(() => { if (cat && cat.q === q) stat("search", { q, n: PRODUCTS.filter((x) => matches(x, toks)).length }); }, 1500); }
     if (cat.model) setMyModel(cat.model);
     const my = myModel();
     $("#myModel").innerHTML = cat.key === "accessories" && !cat.model && my && MODEL_NAMES[my]
@@ -913,6 +923,7 @@
     let cur = p.variants.find((v) => v.id === +q.get("v")) || p.def;
     let gi = 0;
     setTitle(p.name);
+    stat("view", { s: slug });
     state.recent = [slug, ...state.recent.filter((s) => s !== slug)].slice(0, 12);
     saveState("recent");
     setProductLd(p);

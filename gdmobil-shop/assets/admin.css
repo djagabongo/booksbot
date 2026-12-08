@@ -530,3 +530,12 @@ tr[hidden] { display: none; }
 .adm-mnt__now.is-on { background: #fdecea; color: #b42318; }
 .adm-mnt__quick, .adm-mnt__act { display: flex; flex-wrap: wrap; gap: 8px; }
 @media (max-width: 700px) { .adm-mnt span { display: none; } .adm-mnt { padding: 0 9px; } }
+/* „Какво търсят клиентите“ */
+.adm-int { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 20px; margin-top: 14px; }
+.adm-int h3 { margin: 0 0 4px; font-size: 1rem; }
+.adm-int__list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; }
+.adm-int__list li { position: relative; display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 8px; font-size: .88rem; overflow: hidden; }
+.adm-int__bar { position: absolute; inset: 0 auto 0 0; width: var(--w); background: var(--surface-2, rgba(0,0,0,.05)); z-index: 0; }
+.adm-int__k { position: relative; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.adm-int__k a { color: inherit; }
+.adm-int__list b { position: relative; font-variant-numeric: tabular-nums; }

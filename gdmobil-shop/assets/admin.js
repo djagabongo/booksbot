@@ -161,6 +161,7 @@
         if (e.op === "price") O.prices[e.id] = Number(e.value);
         if (e.op === "stock") Number(e.value) === 0 ? (O.stock[e.id] = 0) : delete O.stock[e.id];
         if (e.op === "checked") O.checked[e.id] = e.value;
+        if (e.op === "maintenance" && e.value) { O.store.maintenance = e.value; mntState(); }
         if (e.op === "sale") Number(e.value) > 0 ? (O.labels.sale[e.id] = Math.min(90, Number(e.value))) : delete O.labels.sale[e.id];
         if (e.op === "promo" && e.value?.code) {
           O.promos = O.promos || [];
@@ -1822,7 +1823,11 @@
       ["cloudflare", "Cloudflare Web Analytics (безплатна)", "https://www.cloudflare.com/web-analytics/", [["token", "Token", "…"]]],
       ["ga4", "Google Analytics 4 (безплатна, с бисквитки)", "https://analytics.google.com", [["mid", "Measurement ID", "G-XXXXXXXXXX"]]],
     ];
-    $("#main").innerHTML = `<div class="adm-page"><section class="adm-box"><h2>Статистика за посещенията</h2>
+    $("#main").innerHTML = `<div class="adm-page"><section class="adm-box" id="interest"><h2>Какво търсят клиентите</h2>
+      <p class="muted small">Собствена анонимна статистика на сайта – само бройки, без бисквитки и без лични данни. Всеки модел и всяко търсене се броят веднъж на посещение. Обобщение идва и в Telegram всеки понеделник.</p>
+      <div class="adm-seg" id="intDays">${[[7, "7 дни"], [30, "30 дни"], [90, "90 дни"]].map(([d, l], i) => `<button type="button" data-days="${d}" class="${i === 0 ? "on" : ""}">${l}</button>`).join("")}</div>
+      <div class="adm-int" id="intBody"><p class="muted">Зареждане…</p></div></section>
+      <section class="adm-box"><h2>Статистика за посещенията</h2>
       <p class="muted">Plausible, Umami, GoatCounter и Cloudflare работят <b>без бисквитки</b>. Google Analytics 4 показва повече (източници на трафик, връзка с Google Ads и Search Console), но ползва бисквитки. Всички се зареждат само ако посетителят разреши „Статистика“. Регистрирай се в избраната услуга, добави сайта и въведи данните тук. Текстът за бисквитките и поверителността се допълва автоматично.</p>
       <p class="muted small">Google Analytics: analytics.google.com → Администриране → Потоци от данни → Уеб → копирай „Идентификатор на измерване“ (започва с G-).</p>
       <div class="adm-providers">${P.map(([k, n, url, fields]) => `<label class="adm-prov ${A.provider === k ? "on" : ""}"><input type="radio" name="prov" value="${k}" ${A.provider === k ? "checked" : ""}>
@@ -1832,8 +1837,25 @@
       <section class="adm-box"><h2>Google Analytics 4 (заедно с горната услуга)</h2>
         <p class="muted">Работи едновременно с избраната по-горе услуга, само при посетители, разрешили „Статистика“. Остави полето празно, за да го изключиш.</p>
         <label class="field"><span>Measurement ID</span><input class="input" data-a="ga4" value="${esc(A.provider === "ga4" ? "" : A.ga4 ?? "G-C3V9T01LLS")}" placeholder="G-XXXXXXXXXX" ${A.provider === "ga4" ? "disabled" : ""} /></label></section></div>`;
+    loadInterest(7);
+    $("#intDays").addEventListener("click", (e) => { const b = e.target.closest("[data-days]"); if (!b) return; $$("#intDays button").forEach((x) => x.classList.toggle("on", x === b)); loadInterest(+b.dataset.days); });
     $("#main").addEventListener("change", (e) => { if (e.target.name === "prov") { O.analytics = { provider: e.target.value, ...("ga4" in A ? { ga4: A.ga4 } : {}) }; change(); renderAnalytics(); } });
     $("#main").addEventListener("input", (e) => { if (e.target.dataset.a) { O.analytics[e.target.dataset.a] = /^(mid|ga4)$/.test(e.target.dataset.a) ? e.target.value.trim().toUpperCase() : e.target.value.trim(); change(); } });
+  }
+
+  async function loadInterest(days) {
+    const box = $("#intBody"); if (!box) return;
+    box.innerHTML = `<p class="muted">Зареждане…</p>`;
+    const r = await fetch("/api/stats?days=" + days, { headers: { "x-admin-password": pw() }, cache: "no-store" }).catch(() => null);
+    const d = r && r.ok ? await r.json().catch(() => null) : null;
+    if (!d) { box.innerHTML = `<p class="muted">Статистиката не е достъпна в момента.</p>`; return; }
+    const max = (a) => Math.max(1, ...a.map((x) => x[1]));
+    const list = (a, name, empty, act) => a.length ? `<ol class="adm-int__list">${a.slice(0, 15).map(([k, n]) => `<li><span class="adm-int__bar" style="--w:${Math.round(n / max(a) * 100)}%"></span><span class="adm-int__k">${name(k)}</span><b>${n}</b>${act ? act(k) : ""}</li>`).join("")}</ol>` : `<p class="muted small">${empty}</p>`;
+    const pname = (k) => { const p = BY_SLUG.get(k); return p ? `<a href="./#/p/${esc(k)}" target="_blank" rel="noopener">${esc(p.name)}</a>` : esc(k); };
+    const q = (k) => `<a href="./#/c/all?q=${encodeURIComponent(k)}" target="_blank" rel="noopener">„${esc(k)}“</a>`;
+    box.innerHTML = `<div><h3>❗ Търсени, но ги няма</h3><p class="muted small">Търсения с 0 резултата – идеи какво да заредиш или каква дума да добавиш в описанието.</p>${list(d.zero, q, "Няма търсения без резултат за периода.")}</div>
+      <div><h3>👀 Най-разглеждани модели</h3>${list(d.views, pname, "Още няма данни.")}</div>
+      <div><h3>🔍 Най-търсено</h3>${list(d.searches, q, "Още няма данни.")}</div>`;
   }
 
   /* ===== БЛОГ ===== */

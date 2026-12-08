@@ -26,6 +26,12 @@ export default async (req, context) => {
   const edits = o.edits || {};
   const okImg = (u) => typeof u === "string" && /^(media\/[a-z0-9]+\.(webp|jpg|png)|https:\/\/\S+)$/.test(u);
 
+  // марка за аксесоари без марка: само ако името съдържа позната марка от каталога (не се измисля)
+  const reEsc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const BRANDS = [...new Set(base.rows.map((r) => r.b).filter(Boolean))].sort((a, b) => b.length - a.length)
+    .map((k) => [k, new RegExp("(^|[\\s(,/])" + reEsc(k) + "($|[\\s),/])", "i")]);
+  const brandOf = (it) => it.b || (BRANDS.find(([, re]) => re.test(it.t)) || [])[0] || "";
+
   const items = [];
   for (const it of base.rows) {
     if (hidden.has(it.s)) continue;
@@ -54,7 +60,7 @@ ${gal.slice(0, 10).map((u) => `<g:additional_image_link>${X(abs(u))}</g:addition
 <g:price>${money(regular)}</g:price>
 ${salePrice ? `<g:sale_price>${money(salePrice)}</g:sale_price>` : ""}
 <g:condition>new</g:condition>
-${it.b ? `<g:brand>${X(it.b)}</g:brand>` : ""}
+${brandOf(it) ? `<g:brand>${X(brandOf(it))}</g:brand>` : ""}
 <g:identifier_exists>no</g:identifier_exists>
 <g:google_product_category>${base.gcat[it.c] || "264"}</g:google_product_category>
 <g:product_type>${X([base.cats[it.c], it.sub].filter(Boolean).join(" > "))}</g:product_type>

@@ -181,6 +181,7 @@ export function applyEntry(o, e) {
   if (e.op === "price") { o.prices ||= {}; o.prices[e.id] = Number(e.value); }
   if (e.op === "stock") { o.stock ||= {}; if (Number(e.value) === 0) o.stock[e.id] = 0; else delete o.stock[e.id]; }
   if (e.op === "checked") { o.checked ||= {}; o.checked[e.id] = e.value; }
+  if (e.op === "maintenance" && e.value && typeof e.value === "object") { o.store ||= {}; o.store.maintenance = e.value; } // „Обновяване“ от Telegram
   if (e.op === "sale") { // намаление в % за целия модел (ключ = адресът на модела)
     o.labels ||= {}; o.labels.sale ||= {};
     if (Number(e.value) > 0) o.labels.sale[e.id] = Math.min(90, Number(e.value)); else delete o.labels.sale[e.id];

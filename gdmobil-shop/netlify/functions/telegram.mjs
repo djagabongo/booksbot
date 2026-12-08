@@ -29,13 +29,14 @@ const COMMANDS = [
   ["price", "Нова цена: /price s26 ultra 1199"], ["stock", "В наличност: /stock a56"], ["nostock", "По заявка: /nostock a56"],
   ["quote", "Оферта за ремонт: /quote R-… 89 2 дни"], ["note", "Бележка към клиента: /note GD-… текст"],
   ["sale", "Намаление: /sale s26 ultra 10"], ["promo", "Промо код: /promo KOLEDA10 10% до 31.12"], ["promos", "Промо кодовете и използванията"],
-  ["watching", "Кой чака намаление"], ["warranty", "Гаранционна карта: /warranty GD-… IMEI 24"],
+  ["watching", "Кой чака намаление"], ["close", "Затвори сайта: /close 2ч · /close до 18:30"], ["open", "Отвори сайта веднага"], ["site", "Сайтът отворен ли е"], ["warranty", "Гаранционна карта: /warranty GD-… IMEI 24"],
   ["ai", "Въпрос към AI асистента (или просто пиши)"], ["posts", "AI: публикации за мрежите"], ["analyze", "AI: анализ на седмицата"],
   ["review", "AI: отговор на отзив: /review текст"], ["newsletter", "AI: месечен бюлетин за абонатите"], ["agents", "Настройки на AI агентите"], ["help", "Всички команди"],
 ];
 const ALIAS = { днес: "today", вчера: "yesterday", седмица: "week", месец: "month", чакащи: "pending", часове: "appointments", час: "appointments", поръчка: "order", ттн: "ttn", търси: "find", цена: "price", има: "stock", наличност: "stock", няма: "nostock", помощ: "help", start: "start", меню: "menu",
   оферта: "quote", бележка: "note", намаление: "sale", промо: "promo", кодове: "promos", следят: "watching", гаранция: "warranty",
-  аи: "ai", агент: "ai", асистент: "ai", публикации: "posts", постове: "posts", анализ: "analyze", отзив: "review", агенти: "agents", бюлетин: "newsletter" };
+  аи: "ai", агент: "ai", асистент: "ai", публикации: "posts", постове: "posts", анализ: "analyze", отзив: "review", агенти: "agents", бюлетин: "newsletter",
+  затвори: "close", затворисайта: "close", обновяване: "close", отвори: "open", отворисайта: "open", сайт: "site", сайта: "site" };
 const HELP = `🤖 Команди на GDMobil бота
 📋 /menu – меню с бутони за всичко (или бутонът „📋 Меню“ отдолу)
 
@@ -62,6 +63,11 @@ const HELP = `🤖 Команди на GDMobil бота
 /stock a56 – в наличност · /nostock a56 – по заявка
 /sale s26 ultra 10 – намаление 10% за модела (0 = без намаление)
 /watching – кой чака намаление
+
+🛠 Сайтът в процес на обновяване
+/close 2ч – затвори сайта за 2 часа (може „30мин“, „до 18:30“, „до 10.12 09:00“; без време – докато не го отвориш)
+/open – отвори сайта веднага · /site – отворен ли е
+Клиентите виждат екран с таймер до откриването; сайтът се отваря сам, когато времето изтече.
 
 🎟️ Промо кодове
 /promo KOLEDA10 10% до 31.12 – нов код (може и „15€“, „над 100“, „телефони“, „50 пъти“)
@@ -209,11 +215,17 @@ const MENUS = {
     [B("⬅️ Назад", "m|main")],
   ]],
   set: ["⚙️ Настройки", [
+    [B("🛠 Затвори сайта", "m|mnt"), B("🔓 Отвори сайта", "c|open")],
     [B("🧠 AI агенти – вкл./изкл.", "c|agents"), B("☀️ Сутрешен отчет сега", "c|morning")],
     [B("⌨️ Покажи долните бутони", "c|showkb"), B("🙈 Скрий долните бутони", "c|hidekb")],
     [B("❓ Всички команди", "c|help"), B("⬅️ Назад", "m|main")],
   ]],
 };
+MENUS.mnt = ["🛠 Затвори сайта за обновяване\nКлиентите виждат екран с таймер; сайтът се отваря сам след това.", [
+  [B("30 мин", "x|30m"), B("1 час", "x|1h"), B("2 часа", "x|2h")],
+  [B("6 часа", "x|6h"), B("До утре 09:00", "x|tm"), B("Без таймер", "x|none")],
+  [B("📊 Сега отворен ли е?", "c|site"), B("⬅️ Назад", "m|set")],
+]];
 // команди, които искат още данни: бот пита, ти отговаряш в полето
 const PROMPTS = {
   order: ["Номер на поръчката", "GD-261207-1850"], ttn: ["Номер на поръчката и товарителницата", "GD-261207-1850 1055123456"],
@@ -300,6 +312,21 @@ async function command(store, req, chat, text, context) {
   }
   if (cmd === "agents") return agentsMenu(store, chat);
   if (cmd === "help") return reply(chat, HELP);
+  if (cmd === "site") return reply(chat, await siteState(), mntKb(await siteOn()));
+  if (cmd === "open") {
+    const was = await siteOn();
+    await applyChange({ entries: [{ op: "maintenance", id: "site", value: { on: false, until: "", text: "" } }] });
+    return reply(chat, was ? "🔓 Сайтът е отворен за клиентите (до минута се вижда навсякъде)." : "🔓 Сайтът вече е отворен.");
+  }
+  if (cmd === "close") {
+    const until = parseUntil(arg);
+    if (until === null) return reply(chat, "Не разбрах времето. Пример: /close 2ч · /close 30мин · /close до 18:30 · /close до 10.12 09:00 · /close (без таймер)");
+    if (until && until <= Date.now()) return reply(chat, "Това време вече е минало. Пример: /close до 18:30");
+    if (until && until - Date.now() > 31 * 864e5) return reply(chat, "Най-много 31 дни напред.");
+    const cur = (await loadOverrides()).store?.maintenance || {};
+    await applyChange({ entries: [{ op: "maintenance", id: "site", value: { on: true, until: until ? new Date(until).toISOString() : "", text: cur.text || "", since: new Date().toISOString() } }] });
+    return reply(chat, `🛠 Сайтът е затворен за клиентите${until ? " до " + sofiaWhen(until) + ".\nОтваря се сам, когато времето изтече." : " (без таймер)."}\nТи (в браузъра с админ панела) го виждаш нормално.`, mntKb(true));
+  }
   if (cmd === "menu") return sendMenu(chat);
   if (raw.toLowerCase() === "start" || cmd === "start") {
     await tg("sendMessage", { chat_id: chat, text: "👋 Здравей! Бутоните отдолу са винаги под ръка, а „📋 Меню“ отваря всичко.", reply_markup: bottomKb() });
@@ -593,6 +620,12 @@ async function callback(store, req, q, context) {
     await answer(cfg[a] ? "Включено" : "Изключено");
     return tg("editMessageReplyMarkup", { chat_id: chat, message_id: q.message.message_id, reply_markup: { inline_keyboard: agentsKb(cfg) } });
   }
+  if (kind === "x") { // затваряне на сайта от менюто
+    await answer();
+    const arg = { "30m": "30мин", "1h": "1ч", "2h": "2ч", "6h": "6ч", tm: "до утре 09:00", none: "" }[a];
+    if (arg === undefined) return;
+    return command(store, req, chat, "close " + arg, context);
+  }
   if (kind === "f") return docCallback(store, q, chat, a, b, answer);
   if (kind === "n") return newsCallback(store, req, q, chat, a, b, answer, context);
   if (kind === "o") { // покажи поръчка
@@ -714,3 +747,42 @@ export default async (req, context) => {
 };
 
 export const config = { path: "/api/telegram" };
+
+// ---------- режим „Обновяване“ ----------
+const sofiaWhen = (t) => new Intl.DateTimeFormat("bg-BG", { timeZone: "Europe/Sofia", weekday: "short", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }).format(new Date(t));
+/** Час по българско време → UTC милисекунди. */
+function sofiaTime(y, mo, d, h, mi) {
+  const guess = Date.UTC(y, mo - 1, d, h, mi);
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Sofia", hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).formatToParts(new Date(guess)).map((x) => [x.type, x.value]));
+  const shown = Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute);
+  return guess - (shown - guess);
+}
+/** „2ч“, „30мин“, „1.5 часа“, „до 18:30“, „до утре 9“, „до 10.12 09:00“ → време; празно → 0 (без таймер); неразбрано → null. */
+export function parseUntil(arg) {
+  const t = String(arg || "").trim().toLowerCase().replace(",", ".");
+  if (!t) return 0;
+  let m = t.match(/^(\d+(?:\.\d+)?)\s*(мин|минути|m|min|ч|час|часа|h)\.?$/);
+  if (m) return Date.now() + Number(m[1]) * (/^(мин|минути|m|min)$/.test(m[2]) ? 60e3 : 3600e3);
+  m = t.match(/^до\s+(?:(утре)\s+)?(?:(\d{1,2})\.(\d{1,2})(?:\.(\d{4}))?\s+)?(\d{1,2})(?::(\d{2}))?(?:\s*ч\.?)?$/);
+  if (!m) return null;
+  const now = new Date(), today = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Sofia" }).format(now).split("-").map(Number);
+  let [y, mo, d] = today;
+  const h = Number(m[5]), mi = Number(m[6] || 0);
+  if (h > 23 || mi > 59) return null;
+  if (m[2]) { d = Number(m[3] ? m[2] : d); mo = Number(m[3]); y = Number(m[4] || y); }
+  let ts = sofiaTime(y, mo, d, h, mi);
+  if (m[1]) ts = sofiaTime(y, mo, d + 1, h, mi);
+  else if (!m[2] && ts <= Date.now()) ts = sofiaTime(y, mo, d + 1, h, mi); // „до 09:00“ след 9 ч. = утре
+  else if (m[2] && !m[4] && ts <= Date.now() - 864e5) ts = sofiaTime(y + 1, mo, d, h, mi); // дата без година в миналото = догодина
+  return ts;
+}
+async function siteOn() {
+  const m = (await loadOverrides()).store?.maintenance;
+  return !!(m && m.on && (!m.until || Date.parse(m.until) > Date.now()));
+}
+async function siteState() {
+  const m = (await loadOverrides()).store?.maintenance;
+  if (m && m.on && (!m.until || Date.parse(m.until) > Date.now())) return `🛠 Сайтът е ЗАТВОРЕН за клиентите${m.until ? " до " + sofiaWhen(Date.parse(m.until)) : " (без таймер)"}.`;
+  return "✅ Сайтът е отворен за клиентите.";
+}
+const mntKb = (on) => (on ? [[B("🔓 Отвори сега", "c|open"), B("⏱ Смени времето", "m|mnt")]] : [[B("🛠 Затвори сайта", "m|mnt")]]);
