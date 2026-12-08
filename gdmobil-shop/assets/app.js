@@ -199,6 +199,7 @@
     bag: '<path d="M6 7h12l-1 13H7L6 7z"/><path d="M9 7a3 3 0 0 1 6 0"/>',
     chevL: '<path d="m15 18-6-6 6-6"/>',
     chat: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/>',
+    search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',
     chevR: '<path d="m9 18 6-6-6-6"/>',
     history: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>',
     trend: '<path d="m3 17 6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
@@ -233,6 +234,11 @@
     return b ? `<div class="${cls}">${b}</div>` : "";
   }
   // кратки характеристики за картата: екран и батерия (от каталога), иначе памет
+  const keyVal = (k, v) => {
+    v = String(v || "");
+    if (k === "Процесор") { const m = v.match(/(Snapdragon|Dimensity|Exynos|Helio|Tensor|Kirin|Unisoc|Apple)\s[^(,]*/i); return (m ? m[0] : v).replace(/\s*\(.*$/, "").trim(); }
+    return v;
+  };
   const shortSpec = (v) => String(v || "").replace(/\s*\(.*$/, "").replace(/mAh.*/, "mAh").trim();
   function specChips(p) {
     if (p.cat !== "phones" && p.cat !== "tablets") return "";
@@ -427,7 +433,7 @@
   function modelSelect(id, sel, attrs = "") {
     const byBrand = {};
     C.models.forEach((m) => (byBrand[m.brand] = byBrand[m.brand] || []).push(m));
-    return `<select class="select" id="${id}" name="model" ${attrs}><option value="">Избери устройство</option>
+    return `<select class="select" ${id ? `id="${id}"` : ""} name="model" ${attrs}><option value="">Избери устройство</option>
       ${Object.entries(byBrand).map(([b, ms]) => `<optgroup label="${esc(b)}">${ms.map((m) => `<option value="${m.key}" ${m.key === sel ? "selected" : ""}>${esc(m.brand)} ${esc(m.name)} (${m.count})</option>`).join("")}</optgroup>`).join("")}
     </select>`;
   }
@@ -918,7 +924,7 @@
           ${badgesHtml(p, "pd__badges")}
           <h1>${esc(p.name)}</h1>
           <p class="muted pd__codes" id="pdCodes"></p>
-          ${keySpecs.length ? `<div class="keyspecs"><h2 class="keyspecs__t">Накратко</h2>${keySpecs.map((k) => `<div><small>${esc(k)}</small><b>${esc(p.specs[k])}</b></div>`).join("")}${dims(p) ? `<button type="button" class="keyspecs__size" data-size="${p.slug}">${icon("swap")} Сравни размера</button>` : ""}</div>` : ""}
+          ${keySpecs.length ? `<div class="keyspecs"><h2 class="keyspecs__t">Накратко</h2>${keySpecs.map((k) => `<div><small>${esc(k)}</small><b>${esc(keyVal(k, p.specs[k]))}</b></div>`).join("")}${dims(p) ? `<button type="button" class="keyspecs__size" data-size="${p.slug}">${icon("swap")} Сравни размера</button>` : ""}</div>` : ""}
           ${p.desc ? `<div class="pd__desc pd__desc--own">${esc(p.desc).split(/\n{2,}/).map((x) => `<p>${x.replace(/\n/g, "<br>")}</p>`).join("")}</div>` : p.cat === "accessories" ? `<p class="pd__desc">${esc(accDesc(p))}</p>` : ""}
           <div class="config" id="config"></div>
           <div class="pd__buy" id="pdBuy"></div>
@@ -3430,7 +3436,10 @@ ${estimateSection()}
     // плавен преход между страниците (View Transitions), където браузърът го поддържа
     if (e !== "soft" && !inVT && navCount && document.startViewTransition && !RM.matches && location.hash.startsWith("#/") && routeKey() !== lastPath) {
       inVT = true;
-      try { document.startViewTransition(() => { try { router(e); } finally { inVT = false; } }); } catch { inVT = false; router(e); }
+      try {
+        const vt = document.startViewTransition(() => { try { router(e); } finally { inVT = false; } });
+        const quiet = () => {}; vt.ready?.catch(quiet); vt.finished?.catch(quiet); vt.updateCallbackDone?.catch(quiet);
+      } catch { inVT = false; router(e); }
       return;
     }
     const soft = e === "soft";
