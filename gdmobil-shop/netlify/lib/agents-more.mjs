@@ -43,6 +43,7 @@ function publicUrl(u) {
   try {
     const x = new URL(u);
     if (!/^https?:$/.test(x.protocol)) return null;
+    if (process.env.ALLOW_LOCAL_FETCH === "1") return x; // само за локални тестове
     if (/^(localhost|127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|0\.|\[)/i.test(x.hostname) || !x.hostname.includes(".")) return null;
     return x;
   } catch { return null; }

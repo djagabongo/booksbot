@@ -1047,6 +1047,12 @@
           <div class="adm-row"><input class="input" id="svQ" type="search" placeholder="Търси модел…" style="width:200px"><button class="btn btn--primary btn--sm" id="svAdd">+ Нов модел</button></div></div>
         <div class="adm-table-wrap"><table class="adm-table adm-svc"><thead><tr><th>Марка</th><th>Модел</th>${COLS.map((c) => `<th>${esc(c.name)} €</th>`).join("")}<th></th></tr></thead><tbody id="svBody"></tbody></table></div>
         <div class="adm-row" style="margin-top:12px"><button class="btn btn--ghost btn--sm" id="svSort">Подреди по марка и модел</button><button class="btn btn--ghost btn--sm" id="svReset">Върни цените по подразбиране</button><span class="muted small" id="svCount"></span></div>
+      </section>
+      <section class="adm-box">
+        <div class="adm-row adm-row--between"><div><h2>Изкупни цени (trade-in)</h2>
+          <p class="muted small">Колко даваш за стар телефон при покупка на нов. Сайтът (страница „Trade-in“) показва „до X €“ според състоянието, а AI агентът предлага оферта САМО от тази таблица. Празно = „след преглед“. Модел без ред = оферта по твоя преценка.</p></div>
+          <button class="btn btn--primary btn--sm" id="tiAdd">+ Модел</button></div>
+        <div class="adm-table-wrap"><table class="adm-table adm-svc"><thead><tr><th>Марка</th><th>Модел</th><th>Отлично €</th><th>Добро €</th><th>Със забележки €</th><th></th></tr></thead><tbody id="tiBody"></tbody></table></div>
       </section></div>`;
     const draw = () => {
       const all = rows(), t = norm(fq);
@@ -1082,6 +1088,27 @@
     $("#svAdd").addEventListener("click", () => { setRows([{ b: "", m: "", p: COLS.map(() => "") }, ...rows()]); fq = ""; $("#svQ").value = ""; draw(); $("#svBody input")?.focus(); });
     $("#svSort").addEventListener("click", () => { setRows([...rows()].sort((a, b) => a.b.localeCompare(b.b) || a.m.localeCompare(b.m, "bg", { numeric: true }))); draw(); });
     $("#svReset").addEventListener("click", () => { if (!confirm("Да върна ли ценоразписа по подразбиране? Твоите промени ще се изгубят след „Запази“.")) return; delete O.store.repairPrices; change(); draw(); });
+    // ---------- изкупни цени (trade-in) ----------
+    const ti = () => (O.store.tradeIn || []).map((r) => ({ b: r.b || "", m: r.m || "", p: [0, 1, 2].map((i) => r.p?.[i] || "") }));
+    const tiDraw = () => {
+      $("#tiBody").innerHTML = ti().map((r, i) => `<tr data-ti="${i}"><td><input class="input input--sm" data-tf="b" value="${esc(r.b)}" style="width:110px" placeholder="Apple"></td>
+        <td><input class="input input--sm" data-tf="m" value="${esc(r.m)}" style="min-width:170px" placeholder="iPhone 13"></td>
+        ${[0, 1, 2].map((j) => `<td><input class="input input--sm" type="number" min="0" step="1" data-tp="${j}" value="${esc(r.p[j])}" placeholder="—" style="width:90px"></td>`).join("")}
+        <td><button class="link-btn" data-tdel="${i}">Изтрий</button></td></tr>`).join("") || `<tr><td colspan="6" class="muted small">Още няма модели – натисни „+ Модел“.</td></tr>`;
+    };
+    tiDraw();
+    $("#tiBody").addEventListener("input", (e) => {
+      const tr = e.target.closest("tr[data-ti]"); if (!tr) return;
+      const r = ti(), it = r[+tr.dataset.ti];
+      if (e.target.dataset.tf) it[e.target.dataset.tf] = e.target.value.trim();
+      if (e.target.dataset.tp) it.p[+e.target.dataset.tp] = e.target.value === "" ? "" : Math.max(0, Math.round(Number(e.target.value)));
+      O.store.tradeIn = r.map((x) => ({ b: x.b, m: x.m, p: x.p.map((v) => Number(v) || 0) })); change();
+    });
+    $("#tiBody").addEventListener("click", (e) => {
+      const d = e.target.closest("[data-tdel]"); if (!d) return;
+      O.store.tradeIn = ti().filter((_, i) => i !== +d.dataset.tdel).map((x) => ({ b: x.b, m: x.m, p: x.p.map((v) => Number(v) || 0) })); change(); tiDraw();
+    });
+    $("#tiAdd").addEventListener("click", () => { O.store.tradeIn = [{ b: "", m: "", p: [0, 0, 0] }, ...(O.store.tradeIn || [])]; change(); tiDraw(); $("#tiBody input")?.focus(); });
   }
 
   /* ===== ОТЗИВИ ===== */
