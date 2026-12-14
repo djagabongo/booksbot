@@ -41,7 +41,7 @@ export async function siteCheck(site, store) {
       const ps = rows.map(price);
       rows.forEach((r, i) => {
         if (!(ps[i] > 0)) zero.push(r.t);
-        else if (r.c !== "accessories" && ps[i] < 30) cheap.push(`${r.t} – ${eur(ps[i])}`);
+        else if (r.c !== "accessories" && ps[i] < 15) cheap.push(`${r.t} – ${eur(ps[i])}`);
         if (!r.im) noImg.push(r.t);
       });
       const md = median(ps.filter((p) => p > 0));
@@ -51,7 +51,7 @@ export async function siteCheck(site, store) {
     }
     const list = (title, arr) => arr.length && issues.push(`${title} (${arr.length}):\n${arr.slice(0, 6).map((x) => "• " + x).join("\n")}${arr.length > 6 ? "\n• …" : ""}`);
     list("💶 Цена 0 или празна", zero);
-    list("💶 Телефон/таблет под 30 €", cheap);
+    list("💶 Телефон/таблет под 15 €", cheap);
     list("💶 Цена, много различна от другите варианти", odd);
     if (noImg.length > 20) notes.push(`🖼 ${noImg.length} артикула без снимка в каталога.`);
   }
