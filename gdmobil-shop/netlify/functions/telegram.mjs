@@ -719,7 +719,7 @@ async function callback(store, req, q, context) {
     const act = await store.get("tgact/" + a, { type: "json" });
     if (!act || Date.now() - Date.parse(act.at) > 2 * 864e5) return answer("Бутонът е изтекъл – напиши командата отново");
     if (act.kind === "askprice") { await answer(); return reply(chat, `Напиши новата цена така:\n/price ${act.name} 999`); }
-    if (["agent", "agentall", "livesend", "notesend", "repost"].includes(act.kind)) return agentCallback(store, req, q, chat, a, act, answer, context);
+    if (["agent", "agentall", "livesend", "notesend", "repost", "again", "npprice", "npdrop", "nppub"].includes(act.kind)) return agentCallback(store, req, q, chat, a, act, answer, context);
     const [base, o] = await Promise.all([loadBase(siteOf(req)), loadOverrides()]);
     const rows = (base.rows || []).filter((r) => gkey(r) === act.g);
     if (!rows.length) return answer("Продуктът не е намерен");
@@ -794,9 +794,9 @@ export default async (req, context) => {
       if (chat !== tgChat()) return json({ ok: true });
       const cap = String(u.message.caption || "").trim();
       const fileId = u.message.photo?.length ? u.message.photo[u.message.photo.length - 1].file_id : u.message.document.file_id;
-      if (cap && !/^\/?(newproduct|нов\s*продукт|нов)\b|^\d/i.test(cap)) await reply(chat, "📷 Снимката е получена. За нов продукт изпрати я с надпис „нов продукт 24.99“.");
+      if (cap && !/^\/?(newproduct|нов\s*продукт|нов)(?=\s|$)|^\d/i.test(cap)) await reply(chat, "📷 Снимката е получена. За нов продукт изпрати я с надпис „нов продукт 24.99“.");
       else {
-        const rest = cap.replace(/^\/?(newproduct|нов\s*продукт|нов)\b/i, "").trim();
+        const rest = cap.replace(/^\/?(newproduct|нов\s*продукт|нов)(?=\s|$)/i, "").trim();
         const pm = rest.match(/(?:^|\s)(\d{1,5}(?:[.,]\d{1,2})?)\s*(?:€|eur|евро)?\s*$/i);
         await toAgent(chat, { task: "newproduct", photo: fileId, text: rest.replace(pm?.[0] || "", "").trim(), price: pm ? Number(pm[1].replace(",", ".")) : null }, context, "🆕 Разглеждам снимката и правя картата на продукта… (до минута)");
       }

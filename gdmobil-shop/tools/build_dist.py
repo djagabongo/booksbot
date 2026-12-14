@@ -990,7 +990,7 @@ def main():
     # старият адрес на Netlify пренасочва към основния домейн
     # нови статии от админ панела работят веднага (приложението ги показва) – до следващото публикуване
     rd = f"https://gdmobil.netlify.app/* {site}/:splat 301!\n" if "netlify.app" not in site else ""
-    open(os.path.join(DIST, "_redirects"), "w").write(rd + "/blog/* /index.html 200\n")
+    open(os.path.join(DIST, "_redirects"), "w").write(rd + "/blog/* /index.html 200\n/p/* /index.html 200\n")
     print(f"dist: {len(urls)} страници (продукти: {len(products)}), sitemap.xml, robots.txt · сайт: {site}")
 
 

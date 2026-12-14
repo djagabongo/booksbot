@@ -110,7 +110,7 @@ export function findProducts(base, o, query) {
   const groups = new Map();
   for (const r of base.rows || []) {
     if (off.has(gkey(r)) || off.has(r.s)) continue;
-    const hay = " " + norm(r.t) + " ";
+    const hay = " " + norm(r.t + " " + (r.sub || "") + " " + (r.b || "")) + " "; // подкатегорията: „калъф“ намира и „Кейс …“
     if (!words.every((w) => hay.includes(w))) continue;
     if (!groups.has(gkey(r))) groups.set(gkey(r), []);
     groups.get(gkey(r)).push(r);

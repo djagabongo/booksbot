@@ -347,7 +347,10 @@
     bar.innerHTML = `🛠 За клиентите сайтът е затворен${m.until ? " до " + esc(new Date(m.until).toLocaleString("bg-BG", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })) : ""}. Виждаш го, защото си влязъл в <a href="admin.html">админ панела</a>.`;
     document.body.prepend(bar);
   }
-  function setTitle(t) { document.title = t ? `${t} | GDMobil` : "GDMobil — Телефони, аксесоари и сервиз в Гоце Делчев"; }
+  function setTitle(t) {
+    document.title = t ? `${t} | GDMobil` : "GDMobil — Телефони, аксесоари и сервиз в Гоце Делчев";
+    document.querySelector('meta[name="robots"][data-nf]')?.remove();
+  }
 
   /* ================= НАЧАЛО ================= */
   function pageHome(scrollTo) {
@@ -2836,6 +2839,7 @@ ${showPL ? plSection() : ""}
 
   function pageNotFound() {
     setTitle("Страницата не е намерена");
+    const nr = document.createElement("meta"); nr.name = "robots"; nr.content = "noindex"; nr.dataset.nf = "1"; document.head.appendChild(nr);
     const pop = FEATURED.slice(0, 8);
     view.innerHTML = `<section class="container page nf">
       <div class="nf__box">

@@ -80,9 +80,7 @@ export async function hourly() {
       await store.set("check/last", day);
       const r = await siteCheck(site, store);
       report.check = r.issues.length;
-      if (r.issues.length) await notify(r.text + "
-
-(Нощна проверка · /check за нова · изключване от /agents)");
+      if (r.issues.length) await notify(r.text + "\n\n(Нощна проверка · /check за нова · изключване от /agents)");
     }
   } catch (e) { report.checkError = String(e).slice(0, 120); }
   return report;
