@@ -882,6 +882,8 @@ def main():
     # ---------- отказ от договора и отписване (формите се показват от сайта) ----------
     urls.append(page("/withdraw/", "Отказ от договора | GDMobil", "Функция за отказ от договор за покупка от разстояние в 14-дневния срок – с потвърждение за дата и час.",
         f'''<section class="container page seo-pre">{crumbs([("Отказ от договора", None)])}<h1>Отказ от договора</h1><p>Като потребител можеш да се откажеш от покупка от разстояние в срок от 14 дни от получаването на стоката, без да посочваш причина. Попълни формата и потвърди с бутона „Потвърждавам отказа от договора“.</p><p><a class="btn btn--primary" href="#/withdraw">Към формата за отказ</a></p></section>'''))
+    urls.append(page("/trade-in/", "Trade-in на стар телефон | GDMobil Гоце Делчев", "Дай стария си телефон при покупка на нов от GDMobil в Гоце Делчев: опиши го, добави снимки и получи ориентировъчна оферта.",
+        f'''<section class="container page seo-pre">{crumbs([("Trade-in", None)])}<h1>Trade-in: стария телефон при покупка на нов</h1><p>Опиши стария си телефон и добави снимки – ще получиш ориентировъчна оферта, която приспадаме от цената на новия телефон. Крайната сума е след преглед в магазина на ул. „Солун“ 21, Гоце Делчев.</p><p><a class="btn btn--primary" href="#/trade-in">Към формата за оферта</a></p></section>'''))
     # директни адреси на страниците, които иначе съществуват само вътре в магазина
     hrs = "".join(f"<li>{E(d)}: {E(h)}</li>" for d, h in store.get("hours", []))
     urls.append(page("/contact/", "Контакти – GDMobil, ул. „Солун“ 21, Гоце Делчев", f'GDMobil – магазин и сервиз за телефони: {store.get("address", "")}, тел. {store.get("phone", "")}, {store.get("email", "")}. Работно време и упътване.',
@@ -954,6 +956,8 @@ def main():
     os.makedirs(os.path.join(DIST, "feeds"), exist_ok=True)
     json.dump({"site": site, "gcat": gcat, "cats": cat_names, "rows": rows}, open(os.path.join(DIST, "feeds", "base.json"), "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
     print(f"feeds/base.json: {len(rows)} артикула за Google Shopping / Facebook / Instagram")
+    # модели за съвместимост на аксесоарите (за AI агента „Нов продукт“)
+    json.dump([{"key": m["key"], "name": m["name"], "brand": m["brand"]} for m in catalog.get("models", [])], open(os.path.join(DIST, "feeds", "models.json"), "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
 
     # ---------- sitemap и robots ----------
     today = date.today().isoformat()

@@ -63,6 +63,7 @@
       if (st.social && typeof st.social === "object") S.social = { ...S.social, ...st.social };
       if (Array.isArray(st.repairPrices) && st.repairPrices.length) { window.REPAIR_PRICES = st.repairPrices.filter((r) => r && r.m && Array.isArray(r.p)); window.syncRepairRanges?.(); }
       if (typeof st.aiChat === "boolean") S.aiChat = st.aiChat;
+      if (Array.isArray(st.tradeIn)) S.tradeIn = st.tradeIn.filter((r) => r && typeof r.m === "string" && Array.isArray(r.p)).map((r) => ({ b: String(r.b || "").slice(0, 30), m: r.m.slice(0, 60), p: r.p.slice(0, 3).map((x) => Number(x) || 0) }));
       if (st.maintenance && typeof st.maintenance === "object") {
         const m = st.maintenance, u = Date.parse(m.until);
         S.maintenance = { on: m.on === true, until: Number.isFinite(u) ? u : 0, text: typeof m.text === "string" ? m.text.slice(0, 400) : "" };

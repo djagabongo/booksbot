@@ -10,8 +10,30 @@ import { getStore } from "@netlify/blobs";
 import { sendMail, mailEnabled, layout, rows, itemsTable, storeInfo, siteUrl, eur, when } from "../lib/mail.mjs";
 import { snapshotPrices } from "../lib/prices.mjs";
 import { notify } from "../lib/telegram.mjs";
+import { startAgent, agentsOn } from "../lib/agentstart.mjs";
 
 const sofiaDay = (d) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Sofia" }).format(d); // YYYY-MM-DD
+
+
+/** Писмото за незавършена поръчка. extra = { intro, picks: [{ name, url, img, price }] } от AI агента (по желание). */
+export async function sendCartMail(x, S, site, extra = {}) {
+  const total = Math.round(x.items.reduce((a, i) => a + (Number(i.price) || 0) * i.qty, 0) * 100) / 100;
+  const e = (t) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const picks = (extra.picks || []).slice(0, 2);
+  const more = picks.length ? `<p style="font-size:14px;margin:18px 0 8px"><b>Може да ти потрябва и:</b></p>` + picks.map((p) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 10px"><tr>
+${p.img ? `<td width="72" valign="middle"><img src="${e(p.img)}" width="64" height="64" alt="" style="width:64px;height:64px;object-fit:contain;border-radius:10px;background:#f4f2ee"></td>` : ""}
+<td valign="middle" style="font-size:14px;line-height:1.4"><a href="${e(p.url)}" style="color:#0f0f12;font-weight:700;text-decoration:none">${e(p.name)}</a><br><span style="color:#ff5a1f;font-weight:700">${p.from ? "от " : ""}${eur(p.price)}</span></td></tr></table>`).join("") : "";
+  return sendMail({
+    to: x.email, replyTo: S.email, subject: "Поръчката ти в GDMobil не е завършена",
+    html: layout(S, {
+      title: "Забрави ли нещо?", kicker: "Твоята количка",
+      intro: (extra.intro ? e(extra.intro) + " " : "Започна поръчка в GDMobil, но не я изпрати. ") + "Продуктите са по-долу – цените и наличността се потвърждават от магазина при поръчка. Ако имаш въпрос, обади се или отговори на това писмо.",
+      body: itemsTable(x.items, total) + `<p style="font-size:13.5px;margin:0 0 6px">${x.items.filter((i) => i.slug).slice(0, 5).map((i) => `<a href="${site}/p/${i.slug}/" style="color:#ff5a1f">${e(i.name)}</a>`).join(" · ")}</p>` + more,
+      button: { text: "Към количката", url: `${site}/#cart` },
+      footer: `Получаваш това писмо еднократно, защото го поиска при поръчката. Имейлът ти е изтрит от този списък. <a href="${site}/unsubscribe/?email=${encodeURIComponent(x.email)}" style="color:#777">Отписване от всички известия</a>`,
+    }),
+  });
+}
 
 export async function runDaily() {
   const report = { reminders: 0, priceAlerts: 0, carts: 0, cartsExpired: 0, followups: 0, skipped: !mailEnabled(), low30: 0 };
@@ -21,6 +43,14 @@ export async function runDaily() {
   const store = getStore({ name: "gdmobil-orders", consistency: "strong" });
   // ---------- 5) седмично напомняне за непроверени цени (Telegram) ----------
   try { report.staleNotice = await staleNotice(store, site); } catch (e) { report.staleError = String(e).slice(0, 120); }
+  // ---------- снимките от trade-in заявките се пазят 60 дни ----------
+  try {
+    const { blobs } = await store.list({ prefix: "tp/" });
+    for (const b of blobs) {
+      const m = b.key.match(/^tp\/Z-(\d\d)(\d\d)(\d\d)-/);
+      if (m && Date.now() - Date.parse(`20${m[1]}-${m[2]}-${m[3]}T00:00:00Z`) > 60 * 864e5) await store.delete(b.key);
+    }
+  } catch {}
   // ---------- 3) незавършени поръчки ----------
   // Записите по-стари от 7 дни се изтриват винаги (и без имейли); иначе – напомняне след поне 2 часа.
   try {
@@ -30,16 +60,13 @@ export async function runDaily() {
       const age = x?.at ? Date.now() - Date.parse(x.at) : Infinity;
       if (!x || !(age < 7 * 864e5)) { await store.delete(c.key); report.cartsExpired++; continue; }
       if (!mailEnabled() || age < 2 * 3600e3 || !x.email || !x.items?.length) continue;
-      const total = Math.round(x.items.reduce((a, i) => a + (Number(i.price) || 0) * i.qty, 0) * 100) / 100;
-      const ok = await sendMail({
-        to: x.email, replyTo: S.email, subject: "Поръчката ти в GDMobil не е завършена",
-        html: layout(S, {
-          title: "Забрави ли нещо?", kicker: "Твоята количка", intro: "Започна поръчка в GDMobil, но не я изпрати. Продуктите са по-долу – цените и наличността се потвърждават от магазина при поръчка. Ако имаш въпрос, обади се или отговори на това писмо.",
-          body: itemsTable(x.items, total) + `<p style="font-size:13.5px;margin:0 0 6px">${x.items.filter((i) => i.slug).slice(0, 5).map((i) => `<a href="${site}/p/${i.slug}/" style="color:#ff5a1f">${String(i.name).replace(/[&<>"]/g, "")}</a>`).join(" · ")}</p>`,
-          button: { text: "Към количката", url: `${site}/#cart` },
-          footer: `Получаваш това писмо еднократно, защото го поиска при поръчката. Имейлът ти е изтрит от този списък. <a href="${site}/unsubscribe/?email=${encodeURIComponent(x.email)}" style="color:#777">Отписване от всички известия</a>`,
-        }),
-      });
+      // AI агентът пише лично писмо (с подходящи аксесоари); ако не стане до ден – обикновеното писмо
+      if (agentsOn() && !x.ai) {
+        x.ai = new Date().toISOString(); await store.setJSON(c.key, x);
+        if (await startAgent({ task: "cart_mail", cid: c.key.slice(5) })) { report.cartsAi = (report.cartsAi || 0) + 1; continue; }
+      }
+      if (x.ai && Date.now() - Date.parse(x.ai) < 20 * 3600e3) continue;
+      const ok = await sendCartMail(x, S, site);
       if (ok) { await store.delete(c.key); report.carts++; }
     }
   } catch (e) { report.cartError = String(e).slice(0, 120); }

@@ -992,6 +992,7 @@
             <div>${icon("store")}<span><b>Вземи от магазина</b><small>Без такса · ${esc(S.address)}</small></span></div>
             <div>${icon("truck")}<span><b>Еконт или Спиди</b><small>До офис, автомат или адрес · наложен платеж · <button type="button" class="link-btn" id="pdShip">Изчисли доставката</button></small></span></div>
             <div>${icon("shield")}<span><b>Гаранция и 14 дни за отказ</b><small><a href="#/legal/returns">Условия</a></small></span></div>
+            ${isPhone(p) ? `<div>${icon("swap")}<span><b>Имаш стар телефон?</b><small><a href="#/trade-in">Trade-in – приспадаме го от цената</a></small></span></div>` : ""}
             ${chatApps().length ? `<div>${socIcon("viber")}<span><b>Въпрос за продукта?</b><small class="msg-apps">${chatBtns(`Здравейте, интересувам се от ${p.name} – ${(S.siteUrl || location.origin).replace(/\/$/, "")}/p/${p.slug}/`)}</small></span></div>` : ""}
           </div>
         </div>
@@ -1277,6 +1278,7 @@
           <h1>Ремонт на телефони и таблети с ясна цена</h1>
           <p class="muted svc-hero__lead">Дисплеи, батерии, букси, камери, софтуер и платки. Цената казваме преди да започнем.</p>
           <div class="hero__cta"><a class="btn btn--primary" href="#/service#estimate">${icon("camera")} Снимай и виж цена</a><a class="btn btn--ghost" href="#/service#book">${icon("clock")} Запази час</a></div>
+          <p class="small muted svc-ti">Сменяш телефона? <a class="link" href="#/trade-in">Дай стария при покупка на нов (trade-in)</a></p>
           <ul class="svc-facts">
             <li><b>8</b><span>вида ремонти</span></li>
             <li><b>от 15 €</b><span>ориентировъчно</span></li>
@@ -3560,6 +3562,103 @@ ${showPL ? plSection() : ""}
     });
   }
 
+
+  /* ================= TRADE-IN: СТАРИЯТ ТЕЛЕФОН ПРИ ПОКУПКА НА НОВ ================= */
+  // Ориентировъчната сума е САМО от таблицата на магазина (Админ → Сервиз → Изкупни цени); без ред в таблицата – „след преглед“.
+  const TI_COND = [["excellent", "Отлично", "без драскотини, всичко работи"], ["good", "Добро", "леки следи от употреба, всичко работи"], ["fair", "Със забележки", "драскотини или удари, износена батерия"], ["broken", "Счупен / не работи", "счупен екран или капак, нещо не работи"]];
+  const tiRows = () => (Array.isArray(S.tradeIn) ? S.tradeIn : []).filter((r) => r && r.m);
+  const tiName = (r) => `${r.b ? r.b + " " : ""}${r.m}`;
+  const tiNorm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9а-я]/g, "");
+  const tiRow = (model) => { const t = tiNorm(model); return t ? tiRows().find((r) => tiNorm(tiName(r)) === t || tiNorm(r.m) === t) : null; };
+  function pageTradeIn(q) {
+    setTitle("Trade-in – дай стария телефон при покупка на нов");
+    const models = [...new Set([...tiRows().map(tiName), ...C.models.filter((m) => !/watch|airpods|buds|band|pad|tab/i.test(m.name)).map((m) => MODEL_NAMES[m.key])])];
+    view.innerHTML = `<section class="container page">
+      ${crumbs([["Trade-in"]])}
+      <div class="svc-grid">
+        <div>
+          <h1>Trade-in: стария телефон при покупка на нов</h1>
+          <p class="muted">Опиши стария си телефон и добави снимки. Ще получиш ориентировъчна оферта, която приспадаме от цената на новия телефон от GDMobil. Крайната сума е след преглед на телефона в магазина.</p>
+          <ol class="ti-steps">
+            <li><b>Опиши и снимай</b><span class="muted">Модел, състояние и до 3 снимки – отпред, отзад и отстрани.</span></li>
+            <li><b>Получаваш оферта</b><span class="muted">По имейл и в „Проследяване“ с номера на заявката.</span></li>
+            <li><b>Носиш телефона</b><span class="muted">В магазина на ${esc(S.address)} го преглеждаме и сумата се приспада от новия.</span></li>
+          </ol>
+          <p class="small muted">Преди да го донесеш: направи резервно копие, излез от iCloud / Google акаунта и извади SIM и SD картата.</p>
+        </div>
+        <form class="form-card" id="tiForm" novalidate>
+          <h2>Твоят стар телефон</h2>
+          <label class="field"><span>Модел *</span><input class="input" name="model" list="tiModels" required placeholder="напр. Apple iPhone 13" value="${esc(q.get("model") || "")}" autocomplete="off"><datalist id="tiModels">${models.map((m) => `<option value="${esc(m)}"></option>`).join("")}</datalist></label>
+          <div class="two">
+            <label class="field"><span>Памет</span><select class="select" name="storage"><option value="">—</option>${["64 GB", "128 GB", "256 GB", "512 GB", "1 TB"].map((x) => `<option>${x}</option>`).join("")}</select></label>
+            <label class="field"><span>Батерия (%) <small class="muted">по желание</small></span><input class="input" name="battery" type="number" min="1" max="100" inputmode="numeric" placeholder="напр. 86"></label>
+          </div>
+          <fieldset class="ti-cond"><legend>Състояние *</legend>${TI_COND.map(([v, t, d], i) => `<label class="ti-opt"><input type="radio" name="condition" value="${v}" ${i === 1 ? "checked" : ""}><span><b>${t}</b><small class="muted">${d}</small></span></label>`).join("")}</fieldset>
+          <label class="check"><input type="checkbox" name="works" checked><span>Всичко работи (екран, камери, зареждане, Face ID / пръстов отпечатък)</span></label>
+          <label class="check"><input type="checkbox" name="box"><span>Имам кутията</span></label>
+          <label class="field"><span>Снимки <small class="muted">(до 3)</small></span><input class="input" type="file" name="photos" accept="image/*" multiple id="tiFiles"></label>
+          <div class="ti-thumbs" id="tiThumbs"></div>
+          <label class="field"><span>Бележка <small class="muted">по желание</small></span><input class="input" name="note" placeholder="напр. сменян дисплей, леко надраскан капак"></label>
+          <div class="ti-est" id="tiEst" aria-live="polite"></div>
+          <div class="two">
+            <label class="field"><span>Име *</span><input class="input" name="name" required autocomplete="name"></label>
+            <label class="field"><span>Телефон *</span><input class="input" name="phone" type="tel" required pattern="\\+?[0-9 ]{6,}" autocomplete="tel"></label>
+          </div>
+          <label class="field"><span>Имейл <small class="muted">(за офертата)</small></span><input class="input" name="email" type="email" autocomplete="email"></label>
+          <label class="check check--consent"><input type="checkbox" name="ok" required><span>Прочетох <a href="#/legal/privacy" target="_blank">информацията за личните данни</a> – снимките се пазят до 60 дни. *</span></label>
+          <button class="btn btn--primary btn--block btn--lg" type="submit">${icon("mail")} Изпрати за оферта</button>
+          <p class="small book__msg" aria-live="polite"></p>
+        </form>
+      </div>
+    </section>`;
+    const f = $("#tiForm"), est = $("#tiEst");
+    const photos = [];
+    const draw = () => {
+      const r = tiRow(f.model.value), c = f.condition.value, i = ["excellent", "good", "fair"].indexOf(c);
+      const v = r && i > -1 ? Number(r.p?.[i]) || 0 : 0;
+      est.innerHTML = !f.model.value.trim() ? "" : v ? `<p><span class="muted small">Ориентировъчно за ${esc(tiName(r))}</span><br><b class="ti-est__v">до ${eur(v)}</b><br><small class="muted">Окончателно след преглед в магазина.</small></p>`
+        : `<p class="muted small">${c === "broken" ? "За счупен телефон офертата е след преглед." : r ? "За това състояние офертата е след преглед." : "Ще получиш оферта след като видим описанието и снимките."}</p>`;
+    };
+    f.addEventListener("input", draw); f.addEventListener("change", draw); draw();
+    const shrink = (file) => new Promise((ok, bad) => {
+      const img = new Image();
+      img.onload = () => {
+        const k = Math.min(1, 1024 / Math.max(img.width, img.height));
+        const c = document.createElement("canvas"); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(img.src); ok(c.toDataURL("image/jpeg", 0.8));
+      };
+      img.onerror = bad; img.src = URL.createObjectURL(file);
+    });
+    const thumbs = () => { $("#tiThumbs").innerHTML = photos.map((u, i) => `<span class="ti-thumb"><img src="${u}" alt="Снимка ${i + 1}"><button type="button" data-tirm="${i}" aria-label="Махни снимката">×</button></span>`).join(""); };
+    $("#tiFiles").addEventListener("change", async (e) => {
+      for (const file of [...e.target.files]) { if (photos.length >= 3) { toast("Най-много 3 снимки"); break; } try { photos.push(await shrink(file)); } catch { toast("Снимката не можа да се отвори"); } }
+      e.target.value = ""; thumbs();
+    });
+    $("#tiThumbs").addEventListener("click", (e) => { const b = e.target.closest("[data-tirm]"); if (b) { photos.splice(+b.dataset.tirm, 1); thumbs(); } });
+    f.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!f.reportValidity()) return;
+      const fd = Object.fromEntries(new FormData(f));
+      const cond = TI_COND.find((x) => x[0] === fd.condition)?.[1] || "";
+      const text = [`Trade-in: ${fd.model}${fd.storage ? " " + fd.storage : ""}`, `Състояние: ${cond}`, fd.battery ? `Батерия: ${fd.battery}%` : "", `Всичко работи: ${fd.works ? "да" : "не"}`, `Кутия: ${fd.box ? "да" : "не"}`, fd.note ? `Бележка: ${fd.note}` : "", `Снимки: ${photos.length}`, est.textContent.trim() ? `На сайта: ${est.textContent.trim().replace(/\s+/g, " ")}` : ""].filter(Boolean).join("\n");
+      const btn = f.querySelector("[type=submit]"); btn.disabled = true; btn.textContent = "Изпращане…";
+      let ref = "";
+      try {
+        const r = await fetch("/api/orders", { method: "POST", headers: { "Content-Type": "application/json" }, signal: AbortSignal.timeout?.(40000),
+          body: JSON.stringify({ type: "inquiry", kind: "tradein", title: `Trade-in: ${fd.model}`.slice(0, 200), text, device: fd.model, customer: { name: fd.name, phone: fd.phone, email: fd.email || "" },
+            tradein: { model: fd.model, storage: fd.storage, condition: fd.condition, battery: fd.battery, works: !!fd.works, box: !!fd.box, note: fd.note }, photos: photos.map((u) => u.split(",")[1]) }) });
+        const j = r.ok ? await r.json() : null; ref = j?.ok ? j.ref : "";
+      } catch {}
+      track("Trade-in заявка");
+      if (!ref) { btn.disabled = false; btn.innerHTML = `${icon("mail")} Изпрати за оферта`; f.querySelector(".book__msg").innerHTML = `Не успяхме да изпратим заявката. Опитай пак или се обади на <a href="tel:${esc(S.phoneIntl)}">${esc(S.phone)}</a>.`; return; }
+      store.set("orders", [...store.get("orders", []), { num: ref, phone: fd.phone, date: new Date().toISOString(), text }].slice(-20));
+      f.outerHTML = `<div class="form-card success"><div class="success__check">${icon("check")}</div><h2>Заявката е изпратена</h2>
+        <p>Номер: <b>${esc(ref)}</b>. Ще получиш оферта${fd.email ? " по имейл" : ""} – обикновено в работното време до няколко часа.</p>
+        <a class="btn btn--ghost" href="${trackLink(ref, fd.phone)}">${icon("search")} Проследи заявката</a> <a class="btn btn--primary" href="#/c/phones">Разгледай новите телефони</a></div>`;
+    });
+  }
+
   /* ---------- рутер ---------- */
   function parseRoute() {
     let h = location.hash.slice(1);
@@ -3571,7 +3670,7 @@ ${showPL ? plSection() : ""}
       else if (ms) h = isRep(ms[1]) ? `/service#prices?rp=${ms[1]}` : `/service#prices?pl=${ms[1]}`;
       const mb = location.pathname.match(/^\/c\/(phones|tablets|accessories)\/([\w-]+)\/?$/);
       if (mb) { const b = PRODUCTS.find((p) => p.cat === mb[1] && p.brand && slugify(p.brand) === mb[2])?.brand; h = `/c/${mb[1]}` + (b ? `?brand=${encodeURIComponent(b)}` : ""); }
-      const m = h ? null : location.pathname.match(/^\/(p|c|legal|guides|blog|grad)\/([\w-]+)\/?$/) || location.pathname.match(/^\/(service|inquiries|compare|contact|track|about|faq|guides|blog|withdraw|unsubscribe)\/?$/);
+      const m = h ? null : location.pathname.match(/^\/(p|c|legal|guides|blog|grad)\/([\w-]+)\/?$/) || location.pathname.match(/^\/(service|inquiries|compare|contact|track|about|faq|guides|blog|withdraw|unsubscribe|trade-in)\/?$/);
       if (m) h = "/" + m[1] + (m[2] ? "/" + m[2] : "") + location.search; // /p/slug/?v=123 от фийда
     }
     const [pathA, qs] = (h.startsWith("/") ? h : "/").split("?");
@@ -3629,6 +3728,7 @@ ${showPL ? plSection() : ""}
       case "about": pageAbout(); break;
       case "grad": pageTown(parts[1]); break;
       case "withdraw": pageWithdraw(q); break;
+      case "trade-in": pageTradeIn(q); break;
       case "unsubscribe": pageUnsubscribe(q); break;
       case "faq": pageFaq(); break;
       case "moyat-telefon": pageMyPhone(); break;

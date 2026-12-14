@@ -182,6 +182,11 @@ export function applyEntry(o, e) {
   if (e.op === "stock") { o.stock ||= {}; if (Number(e.value) === 0) o.stock[e.id] = 0; else delete o.stock[e.id]; }
   if (e.op === "checked") { o.checked ||= {}; o.checked[e.id] = e.value; }
   if (e.op === "maintenance" && e.value && typeof e.value === "object") { o.store ||= {}; o.store.maintenance = e.value; } // „Обновяване“ от Telegram
+  // нов продукт от AI агента „Нов продукт“ (същите полета като „+ Нов продукт“ в админ панела)
+  if (e.op === "padd" && e.value && typeof e.value === "object") { o.padd ||= {}; o.padd[e.id] = e.value; }
+  if (e.op === "vadd" && Array.isArray(e.value)) { o.vadd ||= {}; o.vadd[e.id] = e.value; }
+  if (e.op === "edits" && e.value && typeof e.value === "object") { o.edits ||= {}; o.edits[e.id] = { ...(o.edits[e.id] || {}), ...e.value }; }
+  if (e.op === "newAdd") { o.labels ||= {}; o.labels.newAdd = [...new Set([...(o.labels.newAdd || []), e.id])]; }
   if (e.op === "sale") { // намаление в % за целия модел (ключ = адресът на модела)
     o.labels ||= {}; o.labels.sale ||= {};
     if (Number(e.value) > 0) o.labels.sale[e.id] = Math.min(90, Number(e.value)); else delete o.labels.sale[e.id];

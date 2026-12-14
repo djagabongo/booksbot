@@ -163,6 +163,10 @@
         if (e.op === "checked") O.checked[e.id] = e.value;
         if (e.op === "maintenance" && e.value) { O.store.maintenance = e.value; mntState(); }
         if (e.op === "sale") Number(e.value) > 0 ? (O.labels.sale[e.id] = Math.min(90, Number(e.value))) : delete O.labels.sale[e.id];
+        if (e.op === "padd" && e.value) { O.padd[e.id] = e.value; registerNew(e.id); }
+        if (e.op === "vadd" && Array.isArray(e.value)) O.vadd[e.id] = e.value;
+        if (e.op === "edits" && e.value) O.edits[e.id] = { ...(O.edits[e.id] || {}), ...e.value };
+        if (e.op === "newAdd") { O.labels.newAdd = [...new Set([...(O.labels.newAdd || []), e.id])]; }
         if (e.op === "promo" && e.value?.code) {
           O.promos = O.promos || [];
           const i = O.promos.findIndex((x) => String(x.code || "").toUpperCase() === e.value.code);

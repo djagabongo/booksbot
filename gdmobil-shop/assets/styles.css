@@ -2062,3 +2062,24 @@ html.mnt-on, html.mnt-on body { overflow: hidden; }
 .push-box .ic { width: 16px; height: 16px; vertical-align: -3px; }
 .track-h { font-size: .95rem; margin: 18px 0 0; }
 .track-live { margin: 14px 0 0; }
+
+/* ===== Trade-in ===== */
+.ti-steps { list-style: none; counter-reset: ti; padding: 0; margin: 18px 0; display: grid; gap: 10px; }
+.ti-steps li { counter-increment: ti; position: relative; padding: 12px 14px 12px 52px; border-radius: 16px; background: var(--surface-2); display: grid; gap: 2px; }
+.ti-steps li::before { content: counter(ti); position: absolute; left: 14px; top: 12px; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: .85rem; color: #fff; background: linear-gradient(150deg, #ff5a1f, #ffa04a); }
+.ti-cond { border: 0; padding: 0; margin: 4px 0 10px; display: grid; gap: 8px; }
+.ti-cond legend { font-weight: 600; font-size: .9rem; margin-bottom: 6px; }
+.ti-opt { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--line, rgba(127,127,127,.25)); border-radius: 14px; cursor: pointer; }
+.ti-opt:has(input:checked) { border-color: #ff5a1f; background: rgba(255,90,31,.06); }
+.ti-opt input { margin-top: 3px; accent-color: #ff5a1f; }
+.ti-opt span { display: grid; gap: 1px; }
+.ti-thumbs { display: flex; gap: 8px; flex-wrap: wrap; }
+.ti-thumbs:empty { display: none; }
+.ti-thumb { position: relative; width: 76px; height: 76px; border-radius: 12px; overflow: hidden; background: var(--surface-2); }
+.ti-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.ti-thumb button { position: absolute; top: 4px; right: 4px; width: 24px; height: 24px; border-radius: 50%; border: 0; background: rgba(0,0,0,.6); color: #fff; font-size: 16px; line-height: 1; cursor: pointer; }
+.ti-est:empty { display: none; }
+.ti-est { margin: 6px 0 12px; padding: 12px 14px; border-radius: 14px; background: var(--surface-2); }
+.ti-est p { margin: 0; }
+.ti-est__v { font-size: 1.5rem; color: #ff5a1f; }
+.svc-ti { margin: 10px 0 0; }

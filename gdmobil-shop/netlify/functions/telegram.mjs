@@ -11,6 +11,7 @@ import { issueInvoice, getInvoice, proformaOf, invoicePdf, pdfName, sellerInfo, 
 import { updateOrder, statusLabels, saveWarranty, mailDocument } from "./orders.mjs";
 import { startAgent, agentsOn, agentConfig } from "../lib/agentstart.mjs";
 import { newsletterTest, newsletterSend } from "../lib/newsletter.mjs";
+import { showDraft, publishDraft } from "../lib/agents-more.mjs";
 import { newsListId } from "../lib/mail.mjs";
 import { morningReport } from "./morning.mjs";
 import {
@@ -31,11 +32,14 @@ const COMMANDS = [
   ["sale", "Намаление: /sale s26 ultra 10"], ["promo", "Промо код: /promo KOLEDA10 10% до 31.12"], ["promos", "Промо кодовете и използванията"],
   ["watching", "Кой чака намаление"], ["close", "Затвори сайта: /close 2ч · /close до 18:30"], ["open", "Отвори сайта веднага"], ["site", "Сайтът отворен ли е"], ["warranty", "Гаранционна карта: /warranty GD-… IMEI 24"],
   ["ai", "Въпрос към AI асистента (или просто пиши)"], ["posts", "AI: публикации за мрежите"], ["analyze", "AI: анализ на седмицата"],
-  ["review", "AI: отговор на отзив: /review текст"], ["newsletter", "AI: месечен бюлетин за абонатите"], ["agents", "Настройки на AI агентите"], ["help", "Всички команди"],
+  ["review", "AI: отговор на отзив: /review текст"], ["newsletter", "AI: месечен бюлетин за абонатите"],
+  ["newproduct", "AI: нов продукт от линк или снимка"], ["olx", "AI: обява за OLX / Marketplace"], ["gbp", "AI: пост за Google Business"],
+  ["tech", "AI: помощ за ремонт: /tech модел симптом"], ["check", "Проверка на сайта за грешки"], ["agents", "Настройки на AI агентите"], ["help", "Всички команди"],
 ];
 const ALIAS = { днес: "today", вчера: "yesterday", седмица: "week", месец: "month", чакащи: "pending", часове: "appointments", час: "appointments", поръчка: "order", ттн: "ttn", търси: "find", цена: "price", има: "stock", наличност: "stock", няма: "nostock", помощ: "help", start: "start", меню: "menu",
   оферта: "quote", бележка: "note", намаление: "sale", промо: "promo", кодове: "promos", следят: "watching", гаранция: "warranty",
   аи: "ai", агент: "ai", асистент: "ai", публикации: "posts", постове: "posts", анализ: "analyze", отзив: "review", агенти: "agents", бюлетин: "newsletter",
+  нов: "newproduct", новпродукт: "newproduct", обява: "olx", олх: "olx", google: "gbp", гугъл: "gbp", техник: "tech", ремонт: "tech", проверка: "check", провери: "check",
   затвори: "close", затворисайта: "close", обновяване: "close", отвори: "open", отворисайта: "open", сайт: "site", сайта: "site" };
 const HELP = `🤖 Команди на GDMobil бота
 📋 /menu – меню с бутони за всичко (или бутонът „📋 Меню“ отдолу)
@@ -80,6 +84,11 @@ const HELP = `🤖 Команди на GDMobil бота
 /analyze – анализ на седмицата с препоръки
 /review текст на отзива – отговор на отзив в Google
 /newsletter [тема] – месечен бюлетин: преглед, тест до теб и изпращане до абонатите с бутон
+/newproduct линк 24.99 – нов продукт от страницата на доставчика (или снимка с надпис „нов продукт 24.99“)
+/olx iphone 16 128gb – обява за OLX / Marketplace (и за употребяван: /olx употребяван iPhone 13 128GB батерия 86% 650€)
+/gbp [тема] – пост за Google Business (Google Maps)
+/tech galaxy a55 не зарежда R-… – помощ за диагностика и вътрешна бележка към ремонта
+/check – проверка на сайта (страници, цени, снимки, затворен сайт); пуска се и всяка нощ
 /ai нов – започни нов разговор · /agents – настройки
 Към „Пиши на колега“ и новите запитвания идва чернова на отговор с бутон „Изпрати“. В понеделник сутрин – анализ и публикации, на 1-во число – чернова на бюлетина.
 Агентите не променят нищо сами – само след твоя бутон.
@@ -212,7 +221,9 @@ const MENUS = {
     [B("📣 Публикации за седмицата", "c|posts"), B("📣 Публикации по тема", "p|posts")],
     [B("📈 Анализ на седмицата", "c|analyze"), B("⭐ Отговор на отзив", "p|review")],
     [B("✉️ Бюлетин за месеца", "c|newsletter"), B("✉️ Бюлетин по тема", "p|newsletter")],
-    [B("⬅️ Назад", "m|main")],
+    [B("🆕 Нов продукт", "p|newproduct"), B("📋 Обява OLX", "p|olx")],
+    [B("📍 Пост Google Business", "c|gbp"), B("🔧 Помощ за ремонт", "p|tech")],
+    [B("🔍 Проверка на сайта", "c|check"), B("⬅️ Назад", "m|main")],
   ]],
   set: ["⚙️ Настройки", [
     [B("🛠 Затвори сайта", "m|mnt"), B("🔓 Отвори сайта", "c|open")],
@@ -233,7 +244,9 @@ const PROMPTS = {
   warranty: ["Номер, IMEI и месеци", "GD-261207-1850 356789012345678 24"], find: ["Модел", "galaxy a56"], price: ["Модел и нова цена", "s26 ultra 1149"],
   stock: ["Модел, който е в наличност", "a56"], nostock: ["Модел, който е по заявка", "a56"], sale: ["Модел и % намаление (0 = махни)", "s26 ultra 10"],
   promo: ["Код, отстъпка и по желание срок, минимум, брой", "KOLEDA10 10% до 31.12"], promooff: ["Кой код да изключа", "KOLEDA10"], promoon: ["Кой код да включа", "KOLEDA10"],
-  ai: ["Въпрос към асистента", "колко продадохме тази седмица?"], posts: ["Тема на публикациите", "коледни подаръци"], newsletter: ["Тема на бюлетина", "подаръци за празниците"], review: ["Текстът на отзива", "Много бързо ми смениха екрана!"],
+  ai: ["Въпрос към асистента", "колко продадохме тази седмица?"],
+  newproduct: ["Линк към продукта при доставчика и цена в €", "https://… 24.99"], olx: ["Продукт от сайта или описание на употребяван телефон", "iphone 16 128gb"],
+  tech: ["Модел и симптом (и номер R-…, ако има)", "galaxy a55 не зарежда, ток 0.1A"], posts: ["Тема на публикациите", "коледни подаръци"], newsletter: ["Тема на бюлетина", "подаръци за празниците"], review: ["Текстът на отзива", "Много бързо ми смениха екрана!"],
 };
 const BOTTOM = { "📋 Меню": "menu", "📊 Днес": "today", "⏳ Чакащи": "pending", "🧠 Питай AI": "?ai" };
 const bottomKb = () => ({ keyboard: [[{ text: "📋 Меню" }, { text: "📊 Днес" }], [{ text: "⏳ Чакащи" }, { text: "🧠 Питай AI" }]], resize_keyboard: true, is_persistent: true });
@@ -246,6 +259,8 @@ function askFor(chat, cmd) {
 /** Отговор на въпрос от менюто („✏️ /команда – …“). */
 function promptAnswer(m) {
   const head = String(m.reply_to_message?.text || "");
+  const np = head.match(/^✏️ \/npprice ([a-f0-9]{10}) – /);
+  if (np) return `npprice ${np[1]} ${String(m.text || "").trim()}`;
   const c = (head.match(/^✏️ \/(\w+) – /) || [])[1];
   if (!c || !PROMPTS[c]) return null;
   const t = String(m.text || "").trim();
@@ -286,6 +301,15 @@ async function command(store, req, chat, text, context) {
   const index = () => store.get("index", { type: "json" }).then((x) => x || []);
   const today = sofiaDay(new Date());
 
+  if (cmd === "npprice") { // цена за чернова на нов продукт
+    const m = arg.match(/^([a-f0-9]{10})\s+(\d+(?:[.,]\d{1,2})?)/);
+    const np = m && (await store.get("np/" + m[1], { type: "json" }));
+    if (!np) return reply(chat, "Не намерих черновата. Напиши цената като число, напр. 24.99.");
+    const price = Math.round(Number(m[2].replace(",", ".")) * 100) / 100;
+    if (!(price > 0) || price > 20000) return reply(chat, "Цената не изглежда вярна.");
+    np.price = price; await store.setJSON("np/" + np.id, np);
+    return showDraft(store, siteOf(req), np);
+  }
   if (!COMMANDS.some(([c]) => c === cmd)) {
     const m = raw.match(REF_RX); // само номер на поръчка
     if (m && raw.length < 20) return command(store, req, chat, "order " + m[1], context);
@@ -377,6 +401,18 @@ async function command(store, req, chat, text, context) {
   }
   if (cmd === "warranty") return warrantyCmd(store, req, chat, arg);
   if (cmd === "watching") return reply(chat, await watchingReport(store));
+  // ---------- нови AI агенти ----------
+  if (cmd === "newproduct") {
+    const url = (arg.match(/https?:\/\/\S+/i) || [])[0] || "";
+    const rest = arg.replace(url, " ").trim();
+    const pm = rest.match(/(?:^|\s)(\d{1,5}(?:[.,]\d{1,2})?)\s*(?:€|eur|евро)?\s*$/i);
+    if (!url) return askFor(chat, "newproduct");
+    return toAgent(chat, { task: "newproduct", url, text: rest.replace(pm?.[0] || "", "").trim(), price: pm ? Number(pm[1].replace(",", ".")) : null }, context, "🆕 Чета страницата и правя картата на продукта… (до минута)");
+  }
+  if (cmd === "olx") return arg ? toAgent(chat, { task: "olx", text: arg }, context) : askFor(chat, "olx");
+  if (cmd === "gbp") return toAgent(chat, { task: "gbp", topic: arg }, context);
+  if (cmd === "tech") return arg ? toAgent(chat, { task: "tech", text: arg }, context) : askFor(chat, "tech");
+  if (cmd === "check") return toAgent(chat, { task: "check" }, context, "🔍 Проверявам сайта… (до минута)");
   if (cmd === "promos") return promosList(store, chat);
   if (cmd === "promo") return promoCmd(store, chat, arg);
   // ---------- продукти ----------
@@ -443,6 +479,9 @@ const agentsKb = (cfg) => [
   [{ text: `${cfg.drafts ? "✅" : "⬜"} Чернови на отговори (чат и запитвания)`, callback_data: "g|drafts" }],
   [{ text: `${cfg.weekly ? "✅" : "⬜"} Понеделник: анализ и публикации`, callback_data: "g|weekly" }],
   [{ text: `${cfg.newsletter ? "✅" : "⬜"} 1-во число: чернова на бюлетина`, callback_data: "g|newsletter" }],
+  [{ text: `${cfg.cartai ? "✅" : "⬜"} Лично писмо за незавършена поръчка`, callback_data: "g|cartai" }],
+  [{ text: `${cfg.gbp ? "✅" : "⬜"} Понеделник: пост за Google Business`, callback_data: "g|gbp" }],
+  [{ text: `${cfg.check ? "✅" : "⬜"} Нощна проверка на сайта (03:00)`, callback_data: "g|check" }],
 ];
 async function agentsMenu(store, chat) {
   if (!agentsOn()) return reply(chat, "AI агентите са изключени – липсва ANTHROPIC_API_KEY в Netlify.");
@@ -453,6 +492,13 @@ async function agentsMenu(store, chat) {
 
 /** Изпълнява едно потвърдено предложение на агент. Връща ред за отчета. */
 async function execAgent(store, req, act) {
+  if (act.op === "inote") {
+    const o = await store.get("o/" + act.ref, { type: "json" });
+    if (!o) return `✖️ ${act.ref}: няма такава заявка`;
+    const day = new Intl.DateTimeFormat("bg-BG", { timeZone: "Europe/Sofia", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).format(new Date());
+    await updateOrder(store, act.ref, { internalNote: `${o.internalNote ? o.internalNote + "\n" : ""}[${day}] ${act.note}`.slice(-2000), notify: false });
+    return `✅ ${act.label} (вижда се само в админ панела)`;
+  }
   if (act.op === "order") {
     const r = await updateOrder(store, act.ref, { status: act.status, note: act.note, tracking: act.tracking });
     if (!r) return `✖️ ${act.ref}: няма такава заявка`;
@@ -474,6 +520,17 @@ async function agentCallback(store, req, q, chat, key, act, answer, context) {
     return tg("editMessageReplyMarkup", { chat_id: chat, message_id: q.message.message_id, reply_markup: { inline_keyboard: kbd } });
   };
   if (act.kind === "repost") { await answer("Пиша нов вариант…"); return startAgent({ task: "post_again", topic: act.topic || "", text: act.text }, context); }
+  if (act.kind === "again") { await answer("Пиша нов вариант…"); return startAgent({ task: act.task, text: act.text, topic: act.text, previous: act.prev }, context); }
+  if (act.kind === "npprice") { await answer(); return tg("sendMessage", { chat_id: chat, text: `✏️ /npprice ${act.id} – Цена в € за „${String(act.name).slice(0, 80)}“\nНапиши я в полето отдолу. Пример: 24.99`, reply_markup: { force_reply: true, input_field_placeholder: "24.99" } }); }
+  if (act.kind === "npdrop" || act.kind === "nppub") {
+    const np = await store.get("np/" + act.id, { type: "json" });
+    if (!np || np.status !== "draft") return answer(np?.status === "published" ? "Вече е публикуван" : "Черновата я няма");
+    if (act.kind === "npdrop") { await store.setJSON("np/" + act.id, { ...np, status: "dropped" }); await answer("Отказано"); await tg("editMessageReplyMarkup", { chat_id: chat, message_id: q.message.message_id, reply_markup: { inline_keyboard: [] } }); return; }
+    if (!np.price) return answer("Първо задай цена");
+    await answer("Публикувам…");
+    await tg("editMessageReplyMarkup", { chat_id: chat, message_id: q.message.message_id, reply_markup: { inline_keyboard: [] } });
+    return reply(chat, await publishDraft(store, siteOf(req), np, applyChange));
+  }
   if (act.done) return answer("Вече е направено");
   if (act.kind === "livesend") {
     const chatlog = getStore({ name: "gdmobil-chatlog", consistency: "strong" });
@@ -614,7 +671,7 @@ async function callback(store, req, q, context) {
   }
   if (kind === "g") { // включване/изключване на AI функциите
     const cfg = await agentConfig();
-    if (!["drafts", "weekly", "newsletter"].includes(a)) return answer();
+    if (!["drafts", "weekly", "newsletter", "cartai", "gbp", "check"].includes(a)) return answer();
     cfg[a] = !cfg[a];
     await store.setJSON("agent/config", cfg);
     await answer(cfg[a] ? "Включено" : "Изключено");
@@ -731,6 +788,18 @@ export default async (req, context) => {
     if (u?.callback_query) {
       if (String(u.callback_query.message?.chat?.id) !== tgChat()) return json({ ok: true });
       await callback(store, req, u.callback_query, context);
+    } else if (u?.message?.photo?.length || /^image\//.test(u?.message?.document?.mime_type || "")) {
+      // снимка на продукт или кутия → AI агент „Нов продукт“ (надпис: „нов продукт 24.99“ или само цена)
+      const chat = String(u.message.chat.id);
+      if (chat !== tgChat()) return json({ ok: true });
+      const cap = String(u.message.caption || "").trim();
+      const fileId = u.message.photo?.length ? u.message.photo[u.message.photo.length - 1].file_id : u.message.document.file_id;
+      if (cap && !/^\/?(newproduct|нов\s*продукт|нов)\b|^\d/i.test(cap)) await reply(chat, "📷 Снимката е получена. За нов продукт изпрати я с надпис „нов продукт 24.99“.");
+      else {
+        const rest = cap.replace(/^\/?(newproduct|нов\s*продукт|нов)\b/i, "").trim();
+        const pm = rest.match(/(?:^|\s)(\d{1,5}(?:[.,]\d{1,2})?)\s*(?:€|eur|евро)?\s*$/i);
+        await toAgent(chat, { task: "newproduct", photo: fileId, text: rest.replace(pm?.[0] || "", "").trim(), price: pm ? Number(pm[1].replace(",", ".")) : null }, context, "🆕 Разглеждам снимката и правя картата на продукта… (до минута)");
+      }
     } else if (u?.message?.text) {
       const chat = String(u.message.chat.id);
       if (chat !== tgChat()) { await notify("Този бот работи само в чата на магазина.", null, chat); return json({ ok: true }); }

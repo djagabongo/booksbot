@@ -4,7 +4,9 @@
 // • грешки при изпращане на имейли през Brevo (не по-често от веднъж на 6 часа).
 import { getStore } from "@netlify/blobs";
 import { notify, tgOn } from "../lib/telegram.mjs";
-import { eur } from "../lib/shopbot.mjs";
+import { eur, sofiaDay } from "../lib/shopbot.mjs";
+import { siteCheck } from "../lib/sitecheck.mjs";
+import { agentConfig } from "../lib/agentstart.mjs";
 
 const SITE = () => (process.env.URL || "https://gdmobil.bg").replace(/\/$/, "");
 
@@ -69,6 +71,20 @@ export async function hourly() {
       report.carts++;
     }
   } catch (e) { report.cartError = String(e).slice(0, 120); }
+
+  // ---------- 4) нощна проверка на сайта (03:xx българско време; съобщение само при проблем) ----------
+  try {
+    const h = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Sofia", hour: "2-digit", hour12: false }).format(new Date()));
+    const day = sofiaDay(new Date());
+    if (h === 3 && (await agentConfig()).check && (await store.get("check/last")) !== day) {
+      await store.set("check/last", day);
+      const r = await siteCheck(site, store);
+      report.check = r.issues.length;
+      if (r.issues.length) await notify(r.text + "
+
+(Нощна проверка · /check за нова · изключване от /agents)");
+    }
+  } catch (e) { report.checkError = String(e).slice(0, 120); }
   return report;
 }
 

@@ -13,7 +13,8 @@ export default async (req) => {
     await runTask(p, site);
   } catch (e) {
     console.log("agent", p.task, String(e?.stack || e).slice(0, 800));
-    if (["draft_live", "draft_order"].includes(p.task)) return new Response("error", { status: 500 }); // черновите не са спешни – без съобщение
+    if (["cart_mail", "tradein"].includes(p.task) && !p.plainOnly) { try { await runTask({ ...p, plainOnly: true, task: p.task }, site); } catch {} } // без AI: обикновеното писмо / снимките
+    if (["draft_live", "draft_order", "cart_mail"].includes(p.task)) return new Response("error", { status: 500 }); // черновите не са спешни – без съобщение
     const why = e instanceof Anthropic.AuthenticationError ? "ключът ANTHROPIC_API_KEY не е валиден"
       : e instanceof Anthropic.RateLimitError ? "твърде много заявки към Claude – опитай след малко"
       : e instanceof Anthropic.APIError ? `грешка от Claude (${e.status})` : "вътрешна грешка";

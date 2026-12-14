@@ -9,7 +9,7 @@ import { createHash, randomInt, timingSafeEqual } from "node:crypto";
 import { runDaily } from "./daily.mjs";
 import { morningReport } from "./morning.mjs";
 import { low30For } from "../lib/prices.mjs";
-import { notify, statusKeyboard } from "../lib/telegram.mjs";
+import { notify, statusKeyboard, tgFile } from "../lib/telegram.mjs";
 import { vapidKeys, cleanSub, pushOrder } from "../lib/push.mjs";
 import { startAgent, agentsOn, agentConfig } from "../lib/agentstart.mjs";
 import { issueInvoice, getInvoice, invoiceIndex, proformaOf, invoicePdf, invoicePdfBase64, pdfName, sellerInfo, invoicesReady } from "../lib/invoice.mjs";
@@ -498,6 +498,16 @@ export default async (req, context) => {
     items: (Array.isArray(b.items) ? b.items : []).slice(0, 50).map((i) => ({ id: clean(i.id, 30), name: clean(i.name, 200), variant: clean(i.variant, 200), qty: Math.max(1, Math.min(99, parseInt(i.qty) || 1)), price: Number(i.price) || 0 })),
     total: typeof b.total === "number" ? b.total : null, delivery: clean(b.delivery, 300), payment: clean(b.payment, 80), tracking: "", appointment, ...(promo ? { promo } : {}), ...(invoice ? { invoice } : {}),
   };
+  // trade-in: данни за стария телефон + до 3 снимки (за AI оценката и за Telegram)
+  if (b.type === "inquiry" && b.kind === "tradein") {
+    const t = b.tradein || {};
+    const photos = (Array.isArray(b.photos) ? b.photos : []).filter((x) => typeof x === "string" && x.length > 100 && x.length <= 1_400_000 && /^\/9j\//.test(x)).slice(0, 3);
+    o.kind = "tradein";
+    o.tradein = { model: clean(t.model, 80), storage: clean(t.storage, 20), condition: ["excellent", "good", "fair", "broken"].includes(t.condition) ? t.condition : "",
+      battery: Math.max(0, Math.min(100, parseInt(t.battery) || 0)) || null, works: !!t.works, box: !!t.box, note: clean(t.note, 800), photos: photos.length };
+    if (!o.tradein.model) return json({ error: "bad_request" }, 400);
+    for (let i = 0; i < photos.length; i++) await store.set(`tp/${ref}/${i}`, Buffer.from(photos[i], "base64"));
+  }
   if (promo) await store.set("promo-uses/" + promo.code, String((Number(await store.get("promo-uses/" + promo.code)) || 0) + 1));
   if (appointment) await store.setJSON("slot/" + appointment, { ref });
   await store.setJSON("o/" + ref, o);
@@ -506,11 +516,15 @@ export default async (req, context) => {
   await store.setJSON("index", index.slice(0, 5000));
   const warn = o.type === "order" ? await orderWarnings(o, index) : "";
   const [notified] = await Promise.all([
-    notifyTelegram(warn + `${appointment ? "📅 Записан час за сервиз" : TYPE_LABEL[o.type]} ${ref}\n\n${o.text}`, [...statusKeyboard(o, STATUSES[o.type] || {}), ...(o.invoice ? [[{ text: "📄 Проформа", callback_data: "f|pf|" + ref }, { text: "🧾 Фактура", callback_data: "f|inv|" + ref }]] : [])]),
+    notifyTelegram(warn + `${appointment ? "📅 Записан час за сервиз" : o.kind === "tradein" ? "✉️ Trade-in заявка" : TYPE_LABEL[o.type]} ${ref}\n\n${o.text}`, [...statusKeyboard(o, STATUSES[o.type] || {}), ...(o.invoice ? [[{ text: "📄 Проформа", callback_data: "f|pf|" + ref }, { text: "🧾 Фактура", callback_data: "f|inv|" + ref }]] : [])]),
     mailNew(o),
   ]);
   // AI чернова на отговор за запитванията и заявките за ремонт без час (ако е включено в /agents)
-  if ((o.type === "inquiry" || (o.type === "repair" && !appointment)) && o.customer?.email && agentsOn() && (await agentConfig()).drafts) await startAgent({ task: "draft_order", ref }, context);
+  if (o.kind === "tradein") { // AI оценка по снимките (или само снимките в Telegram, ако AI е изключен)
+    if (!(agentsOn() && (await startAgent({ task: "tradein", ref }, context)))) {
+      for (let i = 0; i < (o.tradein.photos || 0); i++) { const buf = await store.get(`tp/${ref}/${i}`, { type: "arrayBuffer" }); if (buf) await tgFile(buf, `${ref}-${i + 1}.jpg`, i ? "" : `📷 Trade-in ${ref}`, null, undefined, "image/jpeg"); }
+    }
+  } else if ((o.type === "inquiry" || (o.type === "repair" && !appointment)) && o.customer?.email && agentsOn() && (await agentConfig()).drafts) await startAgent({ task: "draft_order", ref }, context);
   return json({ ok: true, ref, notified });
 };
 
