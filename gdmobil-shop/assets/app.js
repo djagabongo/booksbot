@@ -243,6 +243,9 @@
 
   // „Очаква се“ – само за продуктите, отбелязани така в админ панела (и само докато нямат наличен вариант)
   const isSoon = (p) => p.soon && !p.variants.some((v) => v.stock);
+  // поръчва се само наличен вариант; иначе – запитване (кога ще има)
+  const askHref = (p, v) => `#/inquiries?topic=${encodeURIComponent(p.name + (v && varLabel(v) ? " – " + varLabel(v) : ""))}`;
+  const noBuyBtn = (p, v, cls = "btn btn--primary") => `<a class="${cls}" href="${askHref(p, v)}">${icon("chat")} ${p.soon ? "Очаква се · попитай кога" : "Няма наличност · запитване"}</a>`;
   const stockTxt = (p, v) => (v.stock ? "В наличност" : p.soon ? "Очаква се" : "По заявка");
   // само един етикет – най-важният: намаление > очаква се > ново > хит (по-спокойни карти)
   function badgesHtml(p, cls) {
@@ -286,7 +289,8 @@
         ? `<a class="card__pick" href="${href}" aria-label="Избери памет и цвят на ${esc(p.name)}">Избери</a>`
         : p.min == null
           ? `<a class="card__pick" href="#/inquiries?topic=${encodeURIComponent(p.name)}" aria-label="Запитване за ${esc(p.name)}">Запитване</a>`
-          : `<button class="card__pick" data-add="${p.def.id}" aria-label="Добави ${esc(p.name)} в количката">Добави</button>`;
+          : p.def.stock ? `<button class="card__pick" data-add="${p.def.id}" aria-label="Добави ${esc(p.name)} в количката">Добави</button>`
+          : `<a class="card__pick" href="${askHref(p, p.def)}" aria-label="Запитване за ${esc(p.name)}">Запитване</a>`;
     return `<article class="card">
       <a class="card__media" href="${href}" tabindex="-1" aria-hidden="true">${imgTag(p.img, p.name)}</a>
       ${badgesHtml(p, "badges")}
@@ -387,7 +391,7 @@
           <span class="tile__price hero1__price"><small>от</small> ${eur(p.min)}</span>
           <div class="tile__row hero1__btns">
             <a class="btn btn--ember" href="#/p/${p.slug}">Разгледай ${icon("arrow")}</a>
-            <button type="button" class="btn btn--glass" data-reserve="${p.slug}">${icon("pin")} <span>Резервирай<span class="hero1__x"> и пробвай</span></span></button>
+            ${inStock(p) ? `<button type="button" class="btn btn--glass" data-reserve="${p.slug}">${icon("pin")} <span>Резервирай<span class="hero1__x"> и пробвай</span></span></button>` : ""}
           </div>
         </div>
         <a href="#/p/${p.slug}" class="hero1__media" tabindex="-1" aria-hidden="true">${img ? `<img src="${esc(img)}" alt="" class="tile__phone" width="630" height="640" ${i ? 'loading="lazy"' : 'fetchpriority="high"'}>`
@@ -954,7 +958,7 @@
           ${cur.disc ? `<span class="old" title="Предишна цена">${eur(cur.base, true)}</span>` : ""}${bgnHtml(cur.price)}</div>
          ${cur.disc ? `<p class="low30" data-low30="${cur.id}"></p>` : ""}
          <p class="stock ${cur.stock ? "" : "stock--no"}"><i></i>${stockTxt(p, cur)}</p>
-         <button class="btn btn--primary btn--lg btn--block" data-add="${cur.id}">${icon("bag")} Добави в количката</button>`;
+         ${cur.stock ? `<button class="btn btn--primary btn--lg btn--block" data-add="${cur.id}">${icon("bag")} Добави в количката</button>` : `${noBuyBtn(p, cur, "btn btn--primary btn--lg btn--block")}<p class="muted small nobuy">${p.soon ? "Моделът още не е пристигнал и не може да се поръча." : "В момента няма наличност и не може да се поръча."} Пиши ни и ще ти кажем кога ще има.</p>`}`;
   }
 
   const waitAcc = () => { if (!view.querySelector(".seo-pre")) view.innerHTML = `<section class="container page"><p class="muted page-loading">Зареждане…</p></section>`; };
@@ -1023,7 +1027,7 @@
           ${p.desc ? `<div class="pd__desc pd__desc--own">${esc(p.desc).split(/\n{2,}/).map((x) => `<p>${x.replace(/\n/g, "<br>")}</p>`).join("")}</div>` : ""}
           <div class="config" id="config"></div>
           <div class="pd__buy" id="pdBuy"></div>
-          ${isPhone(p) && p.min != null ? `<button type="button" class="try-card" id="pdTry" data-reserve="${p.slug}">${icon("pin")}<span><b>Резервирай и ела да го пробваш</b><small>Пазим го за теб в магазина · без предплащане</small></span>${icon("arrow")}</button>` : ""}
+          ${isPhone(p) && p.min != null && inStock(p) ? `<button type="button" class="try-card" id="pdTry" data-reserve="${p.slug}">${icon("pin")}<span><b>Резервирай и ела да го пробваш</b><small>Пазим го за теб в магазина · без предплащане</small></span>${icon("arrow")}</button>` : ""}
           <div class="pd__tools">
             <button class="btn btn--ghost btn--sm" data-fav="${p.slug}" id="pdFav">${icon("heart")} <span></span></button>
             ${canCompare(p) ? `<button class="btn btn--ghost btn--sm" data-cmp="${p.slug}" id="pdCmp">${icon("swap")} <span></span></button>` : ""}
@@ -1096,10 +1100,10 @@
       $("#pdBuy").innerHTML = buyHtml(p, cur);
       // цената и бутонът веднага под името (на компютър купувачът не трябва да превърта през конфигурацията)
       $("#pdQuick").innerHTML = cur.price == null ? "" : `<div class="pd__quick-p"><b>${eur(cur.price, true)}</b>${cur.disc ? `<s>${eur(cur.base, true)}</s>` : ""}<span class="stock ${cur.stock ? "" : "stock--no"}"><i></i>${stockTxt(p, cur)}</span></div>
-        <div class="pd__quick-a"><button class="btn btn--primary" data-add="${cur.id}">${icon("bag")} Добави в количката</button>${p.variants.length > 1 ? `<button type="button" class="link-btn" data-jump="config">${esc([cur.storage, cur.color].filter(Boolean).join(" · ") || "Избери вариант")} · смени</button>` : ""}</div>`;
+        <div class="pd__quick-a">${cur.stock ? `<button class="btn btn--primary" data-add="${cur.id}">${icon("bag")} Добави в количката</button>` : noBuyBtn(p, cur)}${p.variants.length > 1 ? `<button type="button" class="link-btn" data-jump="config">${esc([cur.storage, cur.color].filter(Boolean).join(" · ") || "Избери вариант")} · смени</button>` : ""}</div>`;
       fillLow30();
-      $("#stickyBuy").innerHTML = cur.price == null ? "" : `<div><b>${eur(cur.price, true)}</b><small>${esc([cur.storage, cur.color].filter(Boolean).join(" · ") || p.name)}</small></div><button class="icon-btn sticky-buy__chat" data-open-chat aria-label="Въпрос за продукта">${icon("chat")}</button><button class="btn btn--primary" data-add="${cur.id}">${icon("bag")} В количката</button>`;
-      if ($("#pdTry")) $("#pdTry").dataset.vid = cur.id;
+      $("#stickyBuy").innerHTML = cur.price == null ? "" : `<div><b>${eur(cur.price, true)}</b><small>${esc([cur.storage, cur.color].filter(Boolean).join(" · ") || p.name)}</small></div><button class="icon-btn sticky-buy__chat" data-open-chat aria-label="Въпрос за продукта">${icon("chat")}</button>${cur.stock ? `<button class="btn btn--primary" data-add="${cur.id}">${icon("bag")} В количката</button>` : `<a class="btn btn--primary" href="${askHref(p, cur)}">Запитване</a>`}`;
+      if ($("#pdTry")) { $("#pdTry").dataset.vid = cur.id; $("#pdTry").hidden = !cur.stock; }
       drawBundle();
       drawSpecs();
       syncProductTools(p);
@@ -1161,7 +1165,8 @@
       $("#bundle").addEventListener("change", drawBundle);
       $("#bundleAdd").addEventListener("click", (e) => {
         if (cur.price == null) return;
-        const ids = [cur.id, ...$$("#bundle [data-bid]:checked").map((x) => +x.dataset.bid)];
+        if (!cur.stock) return addToCart(cur.id); // показва „няма наличност“ и води към запитване
+        const ids = [cur.id, ...$$("#bundle [data-bid]:checked").map((x) => +x.dataset.bid)].filter((id) => BY_ID.get(id)?.v.stock);
         ids.forEach((id) => { const l = state.cart.find((x) => x.id === id); if (l) l.qty++; else state.cart.push({ id, qty: 1 }); });
         saveState("cart"); renderCart(); flyToCart(e.currentTarget);
         track("Комплект в количката");
@@ -1675,7 +1680,8 @@ ${showPL ? plSection() : ""}
   /* ---------- „Резервирай и ела да го пробваш“ ---------- */
   function openReserve(slug, vid) {
     const p = BY_SLUG.get(slug); if (!p) return;
-    const v = p.variants.find((x) => x.id === +vid) || p.def;
+    const v = p.variants.find((x) => x.id === +vid && x.stock) || p.variants.find((x) => x.stock);
+    if (!v) { toast("Няма наличност в магазина – изпрати запитване"); return go(askHref(p, p.def)); }
     const days = bookDays().slice(0, 6);
     openModal(`<button class="icon-btn modal__close" data-close aria-label="Затвори">${icon("close")}</button>
       <form class="checkout" id="resForm">
@@ -2920,7 +2926,8 @@ ${showPL ? plSection() : ""}
   /* ================= КОЛИЧКА ================= */
   const lineInfo = (l) => BY_ID.get(l.id);
   const varLabel = (v) => [v.model && "за " + v.model, v.storage, v.ram && v.ram + " RAM", v.color, v.conn].filter(Boolean).join(" · ");
-  const cartLines = () => state.cart.filter((l) => lineInfo(l) && lineInfo(l).v.price != null);
+  const cartLines = () => state.cart.filter((l) => lineInfo(l) && lineInfo(l).v.price != null && lineInfo(l).v.stock);
+  const cartGone = () => state.cart.filter((l) => lineInfo(l) && lineInfo(l).v.price != null && !lineInfo(l).v.stock);
   let OFFICES = null, officesPromise = null;
   const subtotal = () => cartLines().reduce((s, l) => s + lineInfo(l).v.price * l.qty, 0);
 
@@ -2940,6 +2947,7 @@ ${showPL ? plSection() : ""}
   function addToCart(id, src) {
     const info = BY_ID.get(+id);
     if (!info || info.v.price == null) return;
+    if (!info.v.stock) { toast(info.p.soon ? "Моделът още не е пристигнал – изпрати запитване" : "Няма наличност – изпрати запитване"); return go(askHref(info.p, info.v)); }
     flyToCart(src);
     const l = state.cart.find((x) => x.id === +id);
     if (l) l.qty++; else state.cart.push({ id: +id, qty: 1 });
@@ -2959,6 +2967,7 @@ ${showPL ? plSection() : ""}
         const a = e.target.closest("[data-asadd]");
         if (a) {
           const id = +a.dataset.asadd, l = state.cart.find((x) => x.id === id);
+          if (!BY_ID.get(id)?.v.stock) return;
           if (l) l.qty++; else state.cart.push({ id, qty: 1 });
           saveState("cart"); renderCart(); bump([$("#cartBtn"), $("#tabCart")].find((x) => x && x.offsetParent !== null) === $("#cartBtn") ? "#cartBtn" : "#tabCart");
           a.disabled = true; a.textContent = "✓ Добавено"; track("Добавяне в количката");
@@ -2973,7 +2982,7 @@ ${showPL ? plSection() : ""}
     const sugg = [];
     if (mk) {
       const want = ["Калъфи", "Протектори"].filter((x) => x !== p.sub);
-      const pool = PRODUCTS.filter((x) => x.cat === "accessories" && x !== p && !inCart.has(x) && x.min != null && (x.compat || []).includes(mk));
+      const pool = PRODUCTS.filter((x) => x.cat === "accessories" && x !== p && !inCart.has(x) && x.min != null && x.def.stock && (x.compat || []).includes(mk));
       want.forEach((sub) => { const best = pool.filter((x) => x.sub === sub).sort((a, b) => accRank(a) - accRank(b))[0]; if (best) sugg.push(best); });
     }
     const vv = (x) => x.variants.find((y) => y.price != null && y.vmk === mk) || x.variants.find((y) => y.price != null && !y.vmk) || x.def;
@@ -2996,12 +3005,13 @@ ${showPL ? plSection() : ""}
     const lines = cartLines();
     const n = lines.reduce((s, l) => s + l.qty, 0);
     setCount("#cartCount", n);
-    if (!n) {
+    if (!n && !cartGone().length) {
       $("#cartItems").innerHTML = `<div class="drawer__empty"><div class="big">🛍️</div><p>Количката е празна.</p><a href="#/c/phones" class="btn btn--primary">Към телефоните</a></div>`;
       $("#cartFoot").innerHTML = "";
       return;
     }
-    $("#cartItems").innerHTML = lines.map((l) => {
+    const gone = cartGone();
+    $("#cartItems").innerHTML = (gone.length ? `<div class="cart-gone" role="status"><p><b>Вече няма наличност</b> – не влизат в поръчката:</p>${gone.map((l) => { const { p, v } = lineInfo(l); return `<div class="cart-gone__row"><a href="${askHref(p, v)}">${esc(p.name)}${varLabel(v) ? ` <small>${esc(varLabel(v))}</small>` : ""}</a><button class="link-btn" data-rm="${l.id}">Премахни</button></div>`; }).join("")}</div>` : "") + lines.map((l) => {
       const { p, v } = lineInfo(l);
       return `<div class="line">
         <a class="line__img" href="#/p/${p.slug}${v !== p.def ? "?v=" + v.id : ""}">${imgTag(v.img, p.name)}</a>
@@ -3016,7 +3026,7 @@ ${showPL ? plSection() : ""}
       // по един от вид (калъф, протектор, стойка…): първо наличните, после OG Premium и подреждането от страницата на продукта
       const inSubs = new Set([...inCart].map((x) => x.sub).filter(Boolean));
       const rank = (x) => (x.def.stock ? 0 : 10) + (x.brand === "OG Premium" ? 0 : 1) + accRank(x) / 100;
-      const pool = PRODUCTS.filter((x) => x.min != null && !inCart.has(x) && !inSubs.has(x.sub) && (x.compat || []).some((k) => mks.has(k)));
+      const pool = PRODUCTS.filter((x) => x.min != null && x.def.stock && !inCart.has(x) && !inSubs.has(x.sub) && (x.compat || []).some((k) => mks.has(k)));
       const bySub = new Map();
       pool.sort((a, b) => rank(a) - rank(b) || a.min - b.min).forEach((x) => { if (!bySub.has(x.sub)) bySub.set(x.sub, x); });
       // зарядно: универсално (без обвързване с модел), само ако е налично и в количката още няма
@@ -3033,7 +3043,7 @@ ${showPL ? plSection() : ""}
           <a href="#/p/${x.slug}" class="xsell__name">${esc(x.sub)}<small>${esc(x.name)}</small></a><b>${eur(x.min)}</b>
           <button class="icon-btn icon-btn--sm" data-add="${x.def.id}" aria-label="Добави ${esc(x.name)}">${icon("plus")}</button></div>`).join("")}</div></div>`);
     }
-    $("#cartFoot").innerHTML = `
+    $("#cartFoot").innerHTML = !n ? "" : `
       <div class="row"><span class="muted">Стоки (${n})</span><b>${eur(subtotal(), true)} ${bgnHtml(subtotal())}</b></div>
       ${freeShipBar(subtotal())}
       <p class="muted small">Вземане от магазина е без такса. Доставка с Еконт или Спиди – по тарифата на куриера. <button type="button" class="link-btn" id="cartShip">Изчисли доставката</button></p>
@@ -3323,6 +3333,12 @@ ${showPL ? plSection() : ""}
         customer: { name: fd.name, phone: fd.phone, email: fd.email || "" },
         items: cartLines().map((l) => { const { p, v } = lineInfo(l); return { id: v.id, name: p.name, variant: varLabel(v), qty: l.qty, price: v.price }; }),
         total, delivery: recvTxt, payment: fd.pay, cid: cartId(), ...(invoice ? { invoice } : {}) });
+      if (sent && sent.gone) {
+        btn.disabled = false; btn.textContent = "Изпрати заявка за поръчка";
+        toast("Някои продукти вече нямат наличност – махни ги от количката");
+        alert(`Тези продукти вече нямат наличност и не могат да се поръчат:\n\n${sent.gone.join("\n")}\n\nМахни ги от количката и опитай пак.`);
+        return;
+      }
       store.set("cartId", "");
       const ref = typeof sent === "string" ? sent : num;
       const orders = store.get("orders", []);
@@ -3359,6 +3375,7 @@ ${showPL ? plSection() : ""}
         body: JSON.stringify({ ...data, text }), signal: AbortSignal.timeout?.(8000),
       });
       if (r.ok) { const j = await r.json(); if (j.ok) return j.ref || true; }
+      if (r.status === 409) { const j = await r.json().catch(() => ({})); if (j.error === "out_of_stock") return { gone: j.items || [] }; }
     } catch {}
     if (!S.orderEndpoint) return false;
     try {

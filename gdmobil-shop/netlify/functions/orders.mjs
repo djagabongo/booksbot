@@ -9,6 +9,7 @@ import { createHash, randomInt, timingSafeEqual } from "node:crypto";
 import { runDaily } from "./daily.mjs";
 import { morningReport } from "./morning.mjs";
 import { low30For } from "../lib/prices.mjs";
+import { loadBase, loadOverrides, variantState } from "../lib/shopbot.mjs";
 import { notify, statusKeyboard, tgFile } from "../lib/telegram.mjs";
 import { vapidKeys, cleanSub, pushOrder } from "../lib/push.mjs";
 import { startAgent, agentsOn, agentConfig } from "../lib/agentstart.mjs";
@@ -489,6 +490,15 @@ const handler = async (req, context) => {
     const p = await findPromo(store, b.promo);
     if (!p) return json({ error: "promo_invalid" }, 400);
     promo = { code: p.code, discount: Math.max(0, Math.round((Number(b.discount) || 0) * 100) / 100) };
+  }
+  // неналичните (и „Очаква се“) не могат да се поръчат – проверка и на сървъра
+  if (b.type === "order" && Array.isArray(b.items) && b.items.length) {
+    try {
+      const [base, ov] = await Promise.all([loadBase(new URL(req.url).origin), loadOverrides()]);
+      const soon = new Set(ov.soon || []), byId = new Map((base.rows || []).map((r) => [String(r.id), r]));
+      const gone = b.items.map((i) => byId.get(String(i.id))).filter((r) => r && (variantState(r, ov).stock === 0 || ov.stock?.[r.g || r.s] === 0 || soon.has(r.g || r.s)));
+      if (gone.length) return json({ error: "out_of_stock", items: gone.map((r) => r.t).slice(0, 10) }, 409);
+    } catch {} // ако каталогът не се зареди, не спираме поръчката – магазинът я потвърждава ръчно
   }
   let ref = /^(GD|R|Z|W)-\d{6}-\d{4}$/.test(b.ref || "") ? b.ref : newRef(b.type);
   if (await store.get("o/" + ref)) ref = newRef(b.type);
