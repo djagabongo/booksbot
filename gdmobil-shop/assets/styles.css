@@ -2192,3 +2192,35 @@ body.pt-lock { overflow: hidden; }
 :root[data-theme="dark"] .pd__quick .stock{color:#3ddc97!important}
 :root[data-theme="dark"] .pd__quick .stock--no{color:#f5b14c!important}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .pd__quick .stock{color:#3ddc97!important}:root:not([data-theme="light"]) .pd__quick .stock--no{color:#f5b14c!important}}
+/* начало v100: по-ниска витрина на телефон */
+@media (max-width:760px){
+  .hero1{padding:20px 18px 0}
+  .hero1__title{font-size:clamp(2rem,9vw,2.6rem)}
+  .hero1 .hero1__lead{display:none}
+  .hero1__price{margin:8px 0 14px}
+  .hero1__btns{flex-wrap:nowrap;gap:8px}
+  .hero1__btns .btn{height:46px;padding:0 12px;font-size:.92rem;white-space:nowrap}
+  .hero1__x{display:none}
+  .hero1__media{height:170px;padding-top:14px}
+  .hero1__media .tile__phone,.hero1__media .tile__phone--plinth{width:190px}
+}
+/* лента с гаранции под витрината */
+.trust{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.trust li{display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:16px;background:var(--surface);border:1px solid var(--line);min-width:0}
+.trust .ic{width:22px;height:22px;flex:none;color:var(--ember-ink)}
+.trust span{display:grid;min-width:0}
+.trust b{font-size:.88rem;font-weight:600;line-height:1.2}
+.trust small{font-size:.76rem;color:var(--muted);line-height:1.25}
+.promo__img--ic{background:var(--grad);color:#fff}
+.promo__img--ic .ic{width:34px;height:34px}
+@media (max-width:1000px){.trust{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:760px){
+  .trust{gap:6px}
+  .trust li{padding:8px 10px;gap:8px}
+  .trust .ic{width:18px;height:18px}
+  .trust b{font-size:.8rem}
+  .trust small{font-size:.7rem}
+  /* по-къса начална страница */
+  .band__prices li:nth-child(n+4){display:none}
+  #accGrid > .card:nth-child(n+7){display:none}
+}

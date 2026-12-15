@@ -273,8 +273,8 @@
       p.kind === "g" && p.variants.length > 1
         ? `<a class="card__pick" href="${href}" aria-label="Избери памет и цвят на ${esc(p.name)}">Избери</a>`
         : p.min == null
-          ? `<a class="card__go" href="#/inquiries?topic=${encodeURIComponent(p.name)}" aria-label="Запитване за ${esc(p.name)}">${icon("mail")}</a>`
-          : `<button class="card__go card__go--add" data-add="${p.def.id}" aria-label="Добави ${esc(p.name)} в количката">${icon("plus")}</button>`;
+          ? `<a class="card__pick" href="#/inquiries?topic=${encodeURIComponent(p.name)}" aria-label="Запитване за ${esc(p.name)}">Запитване</a>`
+          : `<button class="card__pick" data-add="${p.def.id}" aria-label="Добави ${esc(p.name)} в количката">Добави</button>`;
     return `<article class="card">
       <a class="card__media" href="${href}" tabindex="-1" aria-hidden="true">${imgTag(p.img, p.name)}</a>
       ${badgesHtml(p, "badges")}
@@ -371,11 +371,11 @@
         <div class="tile__copy">
           ${i ? `<p class="eyebrow eyebrow--dark">Ново в GDMobil</p>` : `<h1 class="eyebrow eyebrow--dark">Телефони и сервиз в Гоце Делчев</h1>`}
           <a class="display hero1__title" href="#/p/${p.slug}">${esc(p.name.replace(p.brand + " ", ""))}</a>
-          <p>Ела да го пипнеш, преди да решиш. Резервирай онлайн – пазим го за теб в магазина.</p>
+          <p class="hero1__lead">Ела да го пипнеш, преди да решиш. Резервирай онлайн – пазим го за теб в магазина.</p>
           <span class="tile__price hero1__price"><small>от</small> ${eur(p.min)}</span>
           <div class="tile__row hero1__btns">
             <a class="btn btn--ember" href="#/p/${p.slug}">Разгледай ${icon("arrow")}</a>
-            <button type="button" class="btn btn--glass" data-reserve="${p.slug}">${icon("pin")} Резервирай и пробвай</button>
+            <button type="button" class="btn btn--glass" data-reserve="${p.slug}">${icon("pin")} <span>Резервирай<span class="hero1__x"> и пробвай</span></span></button>
           </div>
         </div>
         <a href="#/p/${p.slug}" class="hero1__media" tabindex="-1" aria-hidden="true">${img ? `<img src="${esc(img)}" alt="" class="tile__phone" width="630" height="640" ${i ? 'loading="lazy"' : 'fetchpriority="high"'}>`
@@ -400,6 +400,12 @@
     <section class="container home-top">
       ${heroes.length ? `<div class="hero-rot" id="heroRot">${heroes.map(heroSlide).join("")}
         ${heroes.length > 1 ? `<div class="hero-rot__dots" role="tablist" aria-label="Витрина">${heroes.map((x, i) => `<button type="button" role="tab" aria-selected="${i === 0}" aria-label="${esc(x.p.name)}" data-hdot="${i}"></button>`).join("")}</div>` : ""}</div>` : ""}
+      <ul class="trust">
+        <li>${icon("truck")}<span><b>Еконт и Спиди</b><small>${S.freeShipOver ? `безплатно над ${eur(S.freeShipOver)}` : "до офис, автомат или адрес"}</small></span></li>
+        <li>${icon("store")}<span><b>Вземане от магазина</b><small>без такса, в Гоце Делчев</small></span></li>
+        <li>${icon("shield")}<span><b>14 дни за връщане</b><small>и законова гаранция</small></span></li>
+        <li>${icon("wrench")}<span><b>Сервиз на място</b><small>ясна цена преди ремонта</small></span></li>
+      </ul>
       <div class="home-quick">
         <a class="qcard qcard--me" href="#/moyat-telefon">
           <span class="qcard__ic">${icon("mobile")}</span>
@@ -429,6 +435,10 @@
       <div class="more"><a class="btn btn--ghost" id="topMore" href="#/c/phones">Всички телефони ${icon("arrow")}</a></div>
     </section>
 
+    <section class="container section section--brands-s">
+      ${logoMarquee(brands.map(([b, n]) => ({ name: b, logo: C.logos[b], href: `#/c/phones?brand=${encodeURIComponent(b)}`, sub: `${n} ${n === 1 ? "модел" : "модела"}` })), "mq--brands")}
+    </section>
+
     <section class="container section">
       <div class="svc-card">
         <div class="svc-card__copy">
@@ -453,10 +463,6 @@
     ${recent.length ? `<section class="container section">
       <div class="section__head"><div><span class="eyebrow">За теб</span><h2>Последно разгледани</h2></div></div>
       <div class="rail">${recent.slice(0, 8).map(card).join("")}</div></section>` : ""}
-
-    <section class="container section section--brands-s">
-      ${logoMarquee(brands.map(([b, n]) => ({ name: b, logo: C.logos[b], href: `#/c/phones?brand=${encodeURIComponent(b)}`, sub: `${n} ${n === 1 ? "модел" : "модела"}` })), "mq--brands")}
-    </section>
 
     ${contactBlock()}`;
 
@@ -1647,6 +1653,10 @@ ${showPL ? plSection() : ""}
       return `<a class="promo promo--dark" href="${esc(x.href || "#/")}">${x.image ? `<span class="promo__img"><img src="${esc(x.image)}" alt="" loading="lazy"></span>` : ""}
         <span class="promo__txt">${x.eyebrow ? `<small>${esc(x.eyebrow)}</small>` : ""}<b>${esc(x.title || "")}${x.em ? " " + esc(x.em) : ""}</b>${x.button ? `<em>${esc(x.button)} →</em>` : ""}</span></a>`;
     }).filter(Boolean);
+    list.push(`<a class="promo promo--dark" href="#/trade-in"><span class="promo__img promo__img--ic">${icon("swap")}</span>
+        <span class="promo__txt"><small>Trade-in</small><b>Дай стария телефон при покупка на нов</b><em>Виж колко струва →</em></span></a>`,
+      `<a class="promo promo--dark" href="#/test-telefon"><span class="promo__img promo__img--ic">${icon("check")}</span>
+        <span class="promo__txt"><small>Безплатно, в браузъра</small><b>Тест на телефона за 3 минути</b><em>Тествай сега →</em></span></a>`);
     return list.length ? `<section class="container section section--tight"><div class="promos">${list.join("")}</div></section>` : "";
   }
 
