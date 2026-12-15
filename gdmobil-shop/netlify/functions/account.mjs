@@ -59,7 +59,8 @@ async function currentUser(store, req) {
 // ограничение на опитите: по IP и по имейл
 async function tooMany(store, key) {
   const r = await store.get("f/" + sha(key), { type: "json" });
-  return r && Date.now() - r.first < FAIL_WINDOW && r.n >= MAX_FAILS;
+  const max = key.startsWith("ip:") ? MAX_FAILS * 4 : MAX_FAILS; // от един IP (напр. мобилен оператор) може да има много хора
+  return r && Date.now() - r.first < FAIL_WINDOW && r.n >= max;
 }
 async function fail(store, key) {
   const k = "f/" + sha(key), now = Date.now();
