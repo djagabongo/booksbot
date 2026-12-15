@@ -191,7 +191,7 @@
   $("#saveBtn").addEventListener("click", save);
 
   /* ---------- „Сайтът се обновява“ с таймер до откриването ---------- */
-  const mntOf = () => O.store.maintenance || { on: false, until: "", text: "" };
+  const mntOf = () => (O && O.store && O.store.maintenance) || { on: false, until: "", text: "" }; // O е null преди входа
   const mntActive = (m = mntOf()) => m.on && (!m.until || Date.parse(m.until) > Date.now());
   const pad = (n) => String(n).padStart(2, "0");
   const localDT = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
