@@ -4537,6 +4537,8 @@ ${showPL ? plSection() : ""}
   }
 
   /* ---------- старт ---------- */
+  // след връщане от Google Netlify добавя ?code=&state= към адреса – махаме го, за да не остава в историята/Referer
+  if (/[?&](code|state|scope|error|authuser|prompt)=/.test(location.search)) { try { history.replaceState(null, "", location.pathname + location.hash); } catch (e) {} }
   initTheme();
   renderStatic();
   initSearch();
