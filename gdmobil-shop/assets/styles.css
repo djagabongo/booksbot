@@ -2332,3 +2332,19 @@ body.pt-lock { overflow: hidden; }
   :root:not([data-theme="light"]) .badge-st.st-done, :root:not([data-theme="light"]) .badge-st.st-refunded, :root:not([data-theme="light"]) .badge-st.st-closed, :root:not([data-theme="light"]) .badge-st.st-answered { background: #12301d; color: #4ade80; }
 }
 @media (max-width: 900px) { .acc-card { order: -1; } .acc-perks small { display: none; } .acc-perks .ic { width: 36px; height: 36px; padding: 8px; } }
+
+/* ===== v102: вход с Google и Apple ===== */
+.acc-social { display: grid; gap: 10px; }
+.soc-btn { display: flex; align-items: center; justify-content: center; gap: 12px; height: 52px; border-radius: 999px; font-weight: 600; font-size: 1rem; transition: transform .15s, box-shadow .2s, background .2s; }
+.soc-btn svg { width: 22px; height: 22px; flex: none; }
+.soc-btn:hover { transform: translateY(-1px); box-shadow: 0 10px 22px -14px rgba(0,0,0,.45); }
+.soc-btn--google { background: #fff; color: #1f1f1f; border: 1.5px solid #dadce0; }
+.soc-btn--apple { background: #000; color: #fff; border: 1.5px solid #000; }
+.soc-btn--apple svg { width: 20px; height: 20px; margin-top: -2px; }
+:root[data-theme="dark"] .soc-btn--apple { background: #fff; color: #000; border-color: #fff; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .soc-btn--apple { background: #fff; color: #000; border-color: #fff; } }
+.acc-social__note { margin: 2px 0 0; text-align: center; }
+.acc-or { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: .85rem; margin: 4px 0 -2px; }
+.acc-or::before, .acc-or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.acc-linked { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px 2px 6px; margin-left: 6px; border-radius: 999px; border: 1px solid var(--line); font-size: .78rem; color: var(--text); vertical-align: middle; white-space: nowrap; }
+.acc-linked svg { width: 14px; height: 14px; }

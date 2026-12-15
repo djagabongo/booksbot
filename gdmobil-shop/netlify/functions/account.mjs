@@ -4,7 +4,7 @@
 // • Профилът се изтрива изцяло от самия клиент (Профил → Изтрий профила).
 // Хранилище: Netlify Blobs „gdmobil-accounts“: u/<id> – профил, e/<хеш на имейла> – индекс, s/<хеш на токена> – сесия, r/<хеш> – смяна на паролата, f/<хеш> – неуспешни опити.
 import { getStore } from "@netlify/blobs";
-import { createHash, randomBytes, scrypt as _scrypt, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, scrypt as _scrypt, timingSafeEqual, createPrivateKey, sign as cryptoSign } from "node:crypto";
 import { promisify } from "node:util";
 import { sendMail, mailEnabled, layout, storeInfo, siteUrl } from "../lib/mail.mjs";
 import { withAlert } from "../lib/alert.mjs";
@@ -42,9 +42,9 @@ const pwWeak = (pw) => typeof pw !== "string" || pw.length < 8 || pw.length > 20
 const cookieOf = (req) => (req.headers.get("cookie") || "").split(/;\s*/).map((c) => c.split("=")).find(([k]) => k === COOKIE)?.[1] || "";
 const setCookie = (token, maxAge) => `${COOKIE}=${token}; Path=/api/account; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAge}`;
 
-async function newSession(store, uid) {
+async function newSession(store, uid, gen = 0) {
   const token = randomBytes(32).toString("base64url");
-  await store.setJSON("s/" + sha(token), { uid, exp: Date.now() + SESSION_DAYS * 864e5 });
+  await store.setJSON("s/" + sha(token), { uid, gen, exp: Date.now() + SESSION_DAYS * 864e5 });
   return setCookie(token, SESSION_DAYS * 86400);
 }
 async function currentUser(store, req) {
@@ -53,7 +53,7 @@ async function currentUser(store, req) {
   const s = await store.get("s/" + sha(token), { type: "json" });
   if (!s || s.exp < Date.now()) return null;
   const u = await store.get("u/" + s.uid, { type: "json" });
-  return u ? { u, skey: "s/" + sha(token) } : null;
+  return u && (s.gen || 0) === (u.gen || 0) ? { u, skey: "s/" + sha(token) } : null; // смяна на паролата прекратява старите сесии
 }
 
 // ограничение на опитите: по IP и по имейл
@@ -71,6 +71,7 @@ async function fail(store, key) {
 const publicUser = (u) => ({
   email: u.email, name: u.name || "", phone: u.phone || "", address: u.address || {}, model: u.model || "", favs: u.favs || [],
   marketing: !!u.marketing, createdAt: u.createdAt, invoice: u.invoice || null,
+  hasPw: !!u.pw, google: !!u.google, apple: !!u.apple,
 });
 
 async function ordersOf(u) {
@@ -112,13 +113,113 @@ function cleanProfile(b, u) {
   }
 }
 
+
+// ---------- вход с Google и Apple (OAuth 2.0 / OpenID Connect, без външни скриптове в сайта) ----------
+// Google: GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET. Пренасочване: <сайт>/api/account/google/callback
+// Apple: APPLE_CLIENT_ID (Services ID), APPLE_TEAM_ID, APPLE_KEY_ID, APPLE_PRIVATE_KEY (.p8). Пренасочване: <сайт>/api/account/apple/callback
+const PROV = {
+  google: {
+    on: () => !!(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET),
+    auth: () => process.env.GOOGLE_AUTH_URL || "https://accounts.google.com/o/oauth2/v2/auth",
+    token: () => process.env.GOOGLE_TOKEN_URL || "https://oauth2.googleapis.com/token",
+    iss: ["https://accounts.google.com", "accounts.google.com"],
+    id: () => process.env.GOOGLE_CLIENT_ID,
+    secret: () => process.env.GOOGLE_CLIENT_SECRET,
+    params: { scope: "openid email profile", prompt: "select_account" },
+  },
+  apple: {
+    on: () => !!(process.env.APPLE_CLIENT_ID && process.env.APPLE_TEAM_ID && process.env.APPLE_KEY_ID && process.env.APPLE_PRIVATE_KEY),
+    auth: () => process.env.APPLE_AUTH_URL || "https://appleid.apple.com/auth/authorize",
+    token: () => process.env.APPLE_TOKEN_URL || "https://appleid.apple.com/auth/token",
+    iss: ["https://appleid.apple.com"],
+    id: () => process.env.APPLE_CLIENT_ID,
+    secret: () => appleSecret(),
+    params: { scope: "name email", response_mode: "form_post" },
+  },
+};
+export const providers = () => ({ google: PROV.google.on(), apple: PROV.apple.on() });
+const b64u = (x) => Buffer.from(typeof x === "string" ? x : JSON.stringify(x)).toString("base64url");
+function appleSecret() {
+  const now = Math.floor(Date.now() / 1000);
+  const head = b64u({ alg: "ES256", kid: process.env.APPLE_KEY_ID }), body = b64u({ iss: process.env.APPLE_TEAM_ID, iat: now, exp: now + 300, aud: "https://appleid.apple.com", sub: process.env.APPLE_CLIENT_ID });
+  const key = createPrivateKey(String(process.env.APPLE_PRIVATE_KEY).replace(/\\n/g, "\n"));
+  const sig = cryptoSign("sha256", Buffer.from(head + "." + body), { key, dsaEncoding: "ieee-p1363" }).toString("base64url");
+  return `${head}.${body}.${sig}`;
+}
+const origin = (req) => (process.env.URL && !/localhost/.test(new URL(req.url).host) ? process.env.URL : new URL(req.url).origin).replace(/\/$/, "");
+const back = (req, hash, cookies = []) => {
+  const h = new Headers({ location: origin(req) + "/" + hash, "cache-control": "no-store" });
+  cookies.forEach((c) => h.append("set-cookie", c));
+  return new Response(null, { status: 303, headers: h });
+};
+const stateCookie = (name, val, maxAge) => `gdm_o${name}=${val}; Path=/api/account/${name}; HttpOnly; Secure; SameSite=${name === "apple" ? "None" : "Lax"}; Max-Age=${maxAge}`;
+const cookieVal = (req, k) => (req.headers.get("cookie") || "").split(/;\s*/).map((c) => c.split("=")).find(([n]) => n === k)?.[1] || "";
+
+async function oauth(req, store, name, step) {
+  const P = PROV[name];
+  if (!P?.on()) return back(req, "#/vhod?err=off");
+  const redirect = `${origin(req)}/api/account/${name}/callback`;
+  if (step === "start") {
+    const state = randomBytes(18).toString("base64url"), nonce = randomBytes(18).toString("base64url");
+    const u = new URL(P.auth());
+    Object.entries({ client_id: P.id(), redirect_uri: redirect, response_type: "code", state, nonce, ...P.params }).forEach(([k, v]) => u.searchParams.set(k, v));
+    const h = new Headers({ location: u.toString(), "cache-control": "no-store" });
+    h.append("set-cookie", stateCookie(name, `${state}.${nonce}`, 600));
+    return new Response(null, { status: 302, headers: h });
+  }
+  // callback (Google – GET, Apple – POST form)
+  let q;
+  if (req.method === "POST") q = new URLSearchParams(await req.text());
+  else q = new URL(req.url).searchParams;
+  const clear = stateCookie(name, "", 0);
+  const [state, nonce] = cookieVal(req, "gdm_o" + name).split(".");
+  if (q.get("error")) return back(req, "#/vhod?err=cancel", [clear]);
+  if (!state || q.get("state") !== state || !q.get("code")) return back(req, "#/vhod?err=state", [clear]);
+  const r = await fetch(P.token(), {
+    method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
+    body: new URLSearchParams({ grant_type: "authorization_code", code: q.get("code"), redirect_uri: redirect, client_id: P.id(), client_secret: P.secret() }),
+    signal: AbortSignal.timeout(10000),
+  }).catch(() => null);
+  const tok = r && r.ok ? await r.json().catch(() => null) : null;
+  // id_token идва директно от доставчика по TLS с нашия client_secret, затова проверяваме полетата, без подписа (OIDC, т. 3.1.3.7)
+  let c = null;
+  try { c = JSON.parse(Buffer.from(String(tok?.id_token).split(".")[1], "base64url").toString()); } catch {}
+  const aud = Array.isArray(c?.aud) ? c.aud : [c?.aud];
+  if (!c || !P.iss.includes(c.iss) || !aud.includes(P.id()) || c.exp * 1000 < Date.now() || (c.nonce && c.nonce !== nonce) || !c.sub) return back(req, "#/vhod?err=token", [clear]);
+  const email = String(c.email || "").toLowerCase();
+  const verified = c.email_verified === true || c.email_verified === "true";
+  // името от Apple идва само при първия вход, в полето user
+  let appleName = "";
+  try { const au = JSON.parse(q.get("user") || "null"); appleName = [au?.name?.firstName, au?.name?.lastName].filter(Boolean).join(" "); } catch {}
+  const pkey = (name === "google" ? "g/" : "a/") + sha(c.sub);
+  let id = await store.get(pkey);
+  let byEmail = false;
+  if (!id && email && verified) { id = await store.get("e/" + sha(email)); byEmail = !!id; } // съществуващ профил със същия потвърден имейл
+  let u = id ? await store.get("u/" + id, { type: "json" }) : null;
+  if (u && byEmail && !u.verified) { u.pw = null; u.gen = (u.gen || 0) + 1; } // имейлът не е бил потвърден – паролата и старите сесии отпадат (защита от чужда регистрация с този имейл)
+  if (!u) {
+    if (!email || !verified) return back(req, "#/vhod?err=email", [clear]);
+    id = randomBytes(12).toString("hex");
+    u = { id, email, pw: null, createdAt: new Date().toISOString(), refs: [], favs: [], consentAt: new Date().toISOString(), name: clean(c.name || appleName, 80) };
+    await store.set("e/" + sha(email), id);
+  }
+  u[name] = sha(c.sub);
+  u.verified = true;
+  if (!u.name && (c.name || appleName)) u.name = clean(c.name || appleName, 80);
+  await store.setJSON("u/" + u.id, u);
+  await store.set(pkey, u.id);
+  return back(req, "#/profil?via=" + name, [clear, await newSession(store, u.id, u.gen || 0)]);
+}
+
 const handler = async (req, context) => {
   const store = accStore();
   const ip = context?.ip || req.headers.get("x-nf-client-connection-ip") || "unknown";
+  const m = new URL(req.url).pathname.match(/^\/api\/account\/(google|apple)(?:\/(callback))?\/?$/);
+  if (m) return oauth(req, store, m[1], m[2] || "start");
   if (req.method === "GET") {
     const cur = await currentUser(store, req);
-    if (!cur) return json({ user: null });
-    return json({ user: publicUser(cur.u), orders: await ordersOf(cur.u), mail: mailEnabled() });
+    if (!cur) return json({ user: null, providers: providers(), mail: mailEnabled() });
+    return json({ user: publicUser(cur.u), orders: await ordersOf(cur.u), mail: mailEnabled(), providers: providers() });
   }
   if (req.method !== "POST") return json({ error: "method" }, 405);
   if (!(req.headers.get("content-type") || "").includes("application/json")) return json({ error: "bad_request" }, 400);
@@ -140,7 +241,7 @@ const handler = async (req, context) => {
     await linkRefs(u, b.refs);
     await store.setJSON("u/" + id, u);
     await store.set(ekey, id);
-    const cookie = await newSession(store, id);
+    const cookie = await newSession(store, id, 0);
     if (mailEnabled()) {
       const S = await storeInfo();
       await sendMail({ to: email, subject: "Добре дошъл в GDMobil", html: layout(S, { title: "Профилът ти е готов", intro: `Здравей${u.name ? ", " + u.name : ""}! Вече можеш да следиш поръчките и ремонтите си, да пазиш любими продукти и да поръчваш по-бързо.`, button: { text: "Към профила", url: siteUrl(S) + "/#/profil" }, preheader: "Профилът ти в GDMobil е създаден." }) }).catch(() => {});
@@ -161,7 +262,7 @@ const handler = async (req, context) => {
     if (Array.isArray(b.favs) && b.favs.length) cleanProfile({ favs: [...(u.favs || []), ...b.favs] }, u);
     if (!u.model && b.model) cleanProfile({ model: b.model }, u);
     await store.setJSON("u/" + u.id, u);
-    return json({ ok: true, user: publicUser(u), orders: await ordersOf(u) }, 200, { "set-cookie": await newSession(store, u.id) });
+    return json({ ok: true, user: publicUser(u), orders: await ordersOf(u) }, 200, { "set-cookie": await newSession(store, u.id, u.gen || 0) });
   }
 
   if (action === "forgot") {
@@ -187,9 +288,10 @@ const handler = async (req, context) => {
     const u = await store.get("u/" + r.uid, { type: "json" });
     if (!u) return json({ error: "Профилът не е намерен." }, 404);
     u.pw = await hashPw(b.password);
+    u.verified = true; u.gen = (u.gen || 0) + 1;
     await store.setJSON("u/" + u.id, u);
     await store.delete("r/" + sha(token));
-    return json({ ok: true, user: publicUser(u), orders: await ordersOf(u) }, 200, { "set-cookie": await newSession(store, u.id) });
+    return json({ ok: true, user: publicUser(u), orders: await ordersOf(u) }, 200, { "set-cookie": await newSession(store, u.id, u.gen || 0) });
   }
 
   // ---------- нужен е вход ----------
@@ -213,15 +315,19 @@ const handler = async (req, context) => {
   }
   if (action === "password") {
     if (await tooMany(store, "em:" + u.email)) return json({ error: "Твърде много опити. Опитай пак след 15 минути." }, 429);
-    if (!(await pwOk(String(b.current || ""), u.pw))) { await fail(store, "em:" + u.email); return json({ error: "Текущата парола е грешна." }, 401); }
+    if (u.pw && !(await pwOk(String(b.current || ""), u.pw))) { await fail(store, "em:" + u.email); return json({ error: "Текущата парола е грешна." }, 401); }
     if (pwWeak(b.password)) return json({ error: "Новата парола трябва да е поне 8 знака." }, 400);
     u.pw = await hashPw(b.password);
+    u.gen = (u.gen || 0) + 1;
     await store.setJSON("u/" + u.id, u);
-    return json({ ok: true });
+    await store.delete(cur.skey);
+    return json({ ok: true, user: publicUser(u) }, 200, { "set-cookie": await newSession(store, u.id, u.gen) });
   }
   if (action === "delete") {
-    if (!(await pwOk(String(b.password || ""), u.pw))) { await fail(store, "em:" + u.email); return json({ error: "Грешна парола." }, 401); }
+    if (u.pw ? !(await pwOk(String(b.password || ""), u.pw)) : String(b.confirm || "").trim().toUpperCase() !== "ИЗТРИЙ") { await fail(store, "em:" + u.email); return json({ error: u.pw ? "Грешна парола." : "Напиши ИЗТРИЙ за потвърждение." }, 401); }
     await store.delete("u/" + u.id);
+    if (u.google) await store.delete("g/" + u.google);
+    if (u.apple) await store.delete("a/" + u.apple);
     await store.delete("e/" + sha(u.email));
     await store.delete(cur.skey);
     return json({ ok: true }, 200, { "set-cookie": setCookie("", 0) });
@@ -230,4 +336,4 @@ const handler = async (req, context) => {
 };
 
 export default withAlert("account", handler);
-export const config = { path: "/api/account" };
+export const config = { path: ["/api/account", "/api/account/*"] };
