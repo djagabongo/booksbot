@@ -173,6 +173,7 @@
     swap: '<path d="M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7"/>',
     share: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/>',
     close: '<path d="M6 6l12 12M18 6 6 18"/>',
+    mobile: '<rect x="6" y="2.5" width="12" height="19" rx="3"/><path d="M10.5 18.5h3"/>',
     phone: '<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3 19.5 19.5 0 0 1-6-6 19.8 19.8 0 0 1-3-8.7A2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/>',
     mail: '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 6-10 7L2 6"/>',
     pin: '<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0z"/><circle cx="12" cy="10" r="3"/>',
@@ -401,7 +402,7 @@
         ${heroes.length > 1 ? `<div class="hero-rot__dots" role="tablist" aria-label="Витрина">${heroes.map((x, i) => `<button type="button" role="tab" aria-selected="${i === 0}" aria-label="${esc(x.p.name)}" data-hdot="${i}"></button>`).join("")}</div>` : ""}</div>` : ""}
       <div class="home-quick">
         <a class="qcard qcard--me" href="#/moyat-telefon">
-          <span class="qcard__ic">${icon("phone")}</span>
+          <span class="qcard__ic">${icon("mobile")}</span>
           <span><b>${myName ? "Моят телефон: " + esc(myName) : "Какъв телефон имаш?"}</b><small>${myName ? "Калъфи, протектори и цени за ремонт само за него" : "Избери го веднъж – показваме калъфи, протектори и ремонт само за него"}</small></span>
           ${icon("chevR", "ic qcard__go")}
         </a>
@@ -707,8 +708,21 @@
     if (cat.q) { const q = cat.q, toks = tokens(q); clearTimeout(refreshCatalog.st); refreshCatalog.st = setTimeout(() => { if (cat && cat.q === q) stat("search", { q, n: PRODUCTS.filter((x) => matches(x, toks)).length }); }, 1500); }
     if (cat.model) setMyModel(cat.model);
     const my = myModel();
-    $("#myModel").innerHTML = cat.key === "accessories" && !cat.model && my && MODEL_NAMES[my]
-      ? `<a class="my-model" href="#/c/accessories?model=${encodeURIComponent(my)}">${icon("phone")}<span>Покажи само аксесоарите за <b>моя ${esc(MODEL_NAMES[my])}</b></span>${icon("arrow")}</a>` : "";
+    if (cat.key === "accessories") {
+      const box = $("#myModel");
+      if (!box.firstChild || box.dataset.m !== cat.model) {
+        box.dataset.m = cat.model;
+        box.innerHTML = `<div class="for-phone${cat.model ? " for-phone--set" : ""}">
+          <label class="for-phone__l" for="forPhone">${icon("mobile")}<span>За кой телефон?</span></label>
+          ${modelSelect("forPhone", cat.model)}
+          ${!cat.model && my && MODEL_NAMES[my] ? `<button class="chip" data-forphone="${esc(my)}">Моят ${esc(MODEL_NAMES[my])}</button>` : ""}
+          ${cat.model ? `<button class="link-btn" data-forphone="">Всички модели</button>` : ""}
+        </div>`;
+        const goModel = (k) => { const qs = new URLSearchParams(); if (cat.sub) qs.set("sub", cat.sub); if (k) qs.set("model", k); location.hash = `#/c/accessories${qs.toString() ? "?" + qs : ""}`; };
+        $("#forPhone").addEventListener("change", (e) => goModel(e.target.value));
+        box.querySelectorAll("[data-forphone]").forEach((b) => b.addEventListener("click", () => goModel(b.dataset.forphone)));
+      }
+    } else $("#myModel").innerHTML = "";
     cardModel = cat.model || "";
     $("#grid").innerHTML = list.slice(0, cat.shown).map((x) => card(x)).join("") ||
       `<div class="empty"><p>😕 Няма продукти по тези критерии.</p><button class="btn btn--ghost" data-reset>Изчисти филтрите</button>
@@ -984,10 +998,11 @@
         <div class="pd__info">
           <div class="pd__brand">${C.logos[p.brand] ? `<img src="${esc(C.logos[p.brand])}" alt="">` : ""}<span>${esc([p.brand, CAT_NAMES[p.cat], p.sub].filter(Boolean).join(" / "))}</span></div>
           ${badgesHtml(p, "pd__badges")}
-          <h1>${esc(p.name)}</h1>
+          <h1 class="${p.name.length > 34 ? "pd__h1--long" : ""}">${esc(p.name)}</h1>
           <p class="muted pd__codes" id="pdCodes"></p>
+          <div class="pd__quick" id="pdQuick"></div>
           ${keySpecs.length ? `<div class="keyspecs"><h2 class="keyspecs__t">Накратко</h2>${keySpecs.map((k) => `<div><small>${esc(k)}</small><b>${esc(keyVal(k, p.specs[k]))}</b></div>`).join("")}${dims(p) ? `<button type="button" class="keyspecs__size" data-size="${p.slug}">${icon("swap")} Сравни размера</button>` : ""}</div>` : ""}
-          ${p.desc ? `<div class="pd__desc pd__desc--own">${esc(p.desc).split(/\n{2,}/).map((x) => `<p>${x.replace(/\n/g, "<br>")}</p>`).join("")}</div>` : p.cat === "accessories" ? `<p class="pd__desc">${esc(accDesc(p))}</p>` : ""}
+          ${p.desc ? `<div class="pd__desc pd__desc--own">${esc(p.desc).split(/\n{2,}/).map((x) => `<p>${x.replace(/\n/g, "<br>")}</p>`).join("")}</div>` : ""}
           <div class="config" id="config"></div>
           <div class="pd__buy" id="pdBuy"></div>
           ${isPhone(p) && p.min != null ? `<button type="button" class="try-card" id="pdTry" data-reserve="${p.slug}">${icon("pin")}<span><b>Резервирай и ела да го пробваш</b><small>Пазим го за теб в магазина · без предплащане</small></span>${icon("arrow")}</button>` : ""}
@@ -1059,6 +1074,9 @@
       $("#pdCodes").textContent = `Артикул № ${cur.id}`;
       $("#config").innerHTML = configHtml(p, cur);
       $("#pdBuy").innerHTML = buyHtml(p, cur);
+      // цената и бутонът веднага под името (на компютър купувачът не трябва да превърта през конфигурацията)
+      $("#pdQuick").innerHTML = cur.price == null ? "" : `<div class="pd__quick-p"><b>${eur(cur.price, true)}</b>${cur.disc ? `<s>${eur(cur.base, true)}</s>` : ""}<span class="stock ${cur.stock ? "" : "stock--no"}"><i></i>${cur.stock ? "В наличност" : "По заявка"}</span></div>
+        <div class="pd__quick-a"><button class="btn btn--primary" data-add="${cur.id}">${icon("bag")} Добави в количката</button>${p.variants.length > 1 ? `<button type="button" class="link-btn" data-jump="config">${esc([cur.storage, cur.color].filter(Boolean).join(" · ") || "Избери вариант")} · смени</button>` : ""}</div>`;
       fillLow30();
       $("#stickyBuy").innerHTML = cur.price == null ? "" : `<div><b>${eur(cur.price, true)}</b><small>${esc([cur.storage, cur.color].filter(Boolean).join(" · ") || p.name)}</small></div><button class="icon-btn sticky-buy__chat" data-open-chat aria-label="Въпрос за продукта">${icon("chat")}</button><button class="btn btn--primary" data-add="${cur.id}">${icon("bag")} В количката</button>`;
       if ($("#pdTry")) $("#pdTry").dataset.vid = cur.id;
@@ -1118,6 +1136,7 @@
       openZoom(galleryOf(p, cur), gi, p.name);
     });
     $("#pdShare").addEventListener("click", (e) => { e.stopPropagation(); shareMenu(p, e.currentTarget); });
+    $("#pdQuick").addEventListener("click", (e) => { if (e.target.closest("[data-jump]")) $("#config").scrollIntoView({ behavior: "smooth", block: "start" }); });
     if ($("#bundle")) {
       $("#bundle").addEventListener("change", drawBundle);
       $("#bundleAdd").addEventListener("click", (e) => {
@@ -2891,8 +2910,52 @@ ${showPL ? plSection() : ""}
     if (l) l.qty++; else state.cart.push({ id: +id, qty: 1 });
     saveState("cart"); renderCart();
     track("Добавяне в количката");
-    toast(`✓ ${info.p.name} е добавен в количката`, "#cart", "Виж количката");
+    addedSheet(info);
   }
+
+  // лист „Добавено в количката“: снимка, бутони и подходящ калъф/стъкло за същия модел
+  let asT;
+  function addedSheet({ p, v }) {
+    let el = $("#addedSheet");
+    if (!el) {
+      el = document.createElement("div"); el.id = "addedSheet"; el.className = "asheet"; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", "Добавено в количката");
+      document.body.appendChild(el);
+      el.addEventListener("click", (e) => {
+        const a = e.target.closest("[data-asadd]");
+        if (a) {
+          const id = +a.dataset.asadd, l = state.cart.find((x) => x.id === id);
+          if (l) l.qty++; else state.cart.push({ id, qty: 1 });
+          saveState("cart"); renderCart(); bump([$("#cartBtn"), $("#tabCart")].find((x) => x && x.offsetParent !== null) === $("#cartBtn") ? "#cartBtn" : "#tabCart");
+          a.disabled = true; a.textContent = "✓ Добавено"; track("Добавяне в количката");
+          return;
+        }
+        if (e.target.closest("[data-asclose],[data-opencart],a")) closeSheet();
+      });
+      el.addEventListener("pointerenter", () => clearTimeout(asT));
+    }
+    const mk = p.mk || v.vmk || ((p.compat || []).length === 1 ? p.compat[0] : "");
+    const inCart = new Set(state.cart.map((l) => BY_ID.get(l.id)?.p).filter(Boolean));
+    const sugg = [];
+    if (mk) {
+      const want = ["Калъфи", "Протектори"].filter((x) => x !== p.sub);
+      const pool = PRODUCTS.filter((x) => x.cat === "accessories" && x !== p && !inCart.has(x) && x.min != null && (x.compat || []).includes(mk));
+      want.forEach((sub) => { const best = pool.filter((x) => x.sub === sub).sort((a, b) => accRank(a) - accRank(b))[0]; if (best) sugg.push(best); });
+    }
+    const vv = (x) => x.variants.find((y) => y.price != null && y.vmk === mk) || x.variants.find((y) => y.price != null && !y.vmk) || x.def;
+    el.innerHTML = `<div class="asheet__in">
+      <div class="asheet__top"><span class="asheet__img">${imgTag(v.img || p.img, p.name)}</span>
+        <div class="asheet__t"><b>✓ Добавено в количката</b><span>${esc(p.name)}</span>${varLabel(v) ? `<small>${esc(varLabel(v))}</small>` : ""}</div>
+        <button class="icon-btn asheet__x" data-asclose aria-label="Затвори">${icon("close")}</button></div>
+      ${sugg.length ? `<div class="asheet__sug"><p>Подходящи за ${esc(MODEL_NAMES[mk] || "него")}</p>${sugg.map((x) => { const y = vv(x); return `<div class="asheet__row">
+        <a class="asheet__simg" href="#/p/${x.slug}${y !== x.def ? "?v=" + y.id : ""}">${imgTag(y.img || x.img, x.name)}</a>
+        <a class="asheet__sn" href="#/p/${x.slug}${y !== x.def ? "?v=" + y.id : ""}">${esc(x.sub === "Калъфи" ? "Калъф" : x.sub === "Протектори" ? "Протектор" : x.sub)} · ${esc(x.name)}</a>
+        <b>${eur(y.price ?? x.min)}</b><button class="btn btn--ghost btn--sm" data-asadd="${y.price != null ? y.id : x.def.id}">+ Добави</button></div>`; }).join("")}</div>` : ""}
+      <div class="asheet__btns"><button class="btn btn--ghost" data-asclose>Продължи</button><a class="btn btn--primary" href="#cart" data-opencart>Към количката</a></div>
+    </div>`;
+    requestAnimationFrame(() => el.classList.add("show"));
+    clearTimeout(asT); asT = setTimeout(closeSheet, sugg.length ? 9000 : 5000);
+  }
+  function closeSheet() { clearTimeout(asT); $("#addedSheet")?.classList.remove("show"); }
 
   function renderCart() {
     const lines = cartLines();
@@ -4174,11 +4237,20 @@ ${showPL ? plSection() : ""}
     $("#overlay").addEventListener("click", () => closeDrawers());
     $("#modal").addEventListener("click", (e) => { if (e.target.id === "modal") closeModal(); });
     document.addEventListener("keydown", (e) => { if (e.key === "Escape") { closeModal(); closeDrawers(); } });
+    let lastY = scrollY;
+    const mqM = matchMedia("(max-width: 760px)");
     addEventListener("scroll", () => {
-      $("#header").classList.toggle("scrolled", scrollY > 30);
+      const hd = $("#header"), y = scrollY;
+      hd.classList.toggle("scrolled", y > 30);
+      // телефон: хедърът се скрива при скрол надолу и се показва при скрол нагоре
+      if (Math.abs(y - lastY) > 6) {
+        const busy = hd.classList.contains("is-search") || hd.contains(document.activeElement) || document.body.classList.contains("search-full");
+        hd.classList.toggle("hdr-hide", mqM.matches && !busy && y > lastY && y > 160);
+        lastY = y;
+      }
       $("#stickyBuy")?.classList.toggle("show", scrollY > 700);
     }, { passive: true });
-    addEventListener("hashchange", router);
+    addEventListener("hashchange", () => { closeSheet(); router(); });
     addEventListener("storage", (e) => {
       if (!e.key?.startsWith("gdm2_")) return;
       const k = e.key.slice(5);
