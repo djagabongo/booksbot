@@ -1024,6 +1024,8 @@
 
       <div class="pd-section" id="specsSec"></div>
 
+      ${makerHtml(p)}
+
       ${compatNames.length ? `<div class="pd-section"><h2>Съвместими модели${compatNames.length > 12 ? ` <span class="muted small">(${compatNames.length})</span>` : ""}</h2><div class="tags compat-tags">${compatNames.slice(0, 12).map(([k, n]) => `<a class="chip" href="#/c/accessories?model=${k}">${esc(n)}</a>`).join("")}</div>
         ${compatNames.length > 12 ? `<details class="compat-more"><summary>Покажи всички ${compatNames.length} модела</summary><div class="tags compat-tags">${compatNames.slice(12).map(([k, n]) => `<a class="chip" href="#/c/accessories?model=${k}">${esc(n)}</a>`).join("")}</div></details>` : ""}
         <p class="muted small">Провери точния модел и съвместимостта преди покупка.</p></div>` : ""}
@@ -2826,7 +2828,8 @@ ${showPL ? plSection() : ""}
   function pageLegal(key, anchor) {
     const base = LEGAL[key];
     if (!base) return pageNotFound();
-    const d = { ...base, sections: [...base.sections, ...extraLegal(key)] };
+    const fix = (t) => t.replace(/, ДДС номер BG\d+/g, S.vat ? ", ДДС номер " + S.vat : "");
+    const d = { ...base, sections: [...base.sections.map((x) => ({ ...x, p: x.p.map(fix) })), ...extraLegal(key)] };
     setTitle(d.title);
     const sid = (i) => `s${i + 1}`;
     view.innerHTML = `<section class="container page">
@@ -2844,6 +2847,16 @@ ${showPL ? plSection() : ""}
       </div>
     </section>`;
     if (anchor) requestAnimationFrame(() => document.getElementById(anchor)?.scrollIntoView());
+  }
+
+  // Производител / отговорно лице в ЕС (Регламент (ЕС) 2023/988 – GPSR); данните са от Админ → Магазин → Производители
+  function makerHtml(p) {
+    const n = (x) => String(x || "").trim().toLowerCase();
+    const m = (Array.isArray(S.makers) ? S.makers : []).find((r) => r && r.b && n(r.b) === n(p.brand));
+    const rows = m ? [["Производител", m.name], ["Адрес", m.addr], ["Контакт", m.contact], ["Отговорно лице / вносител в ЕС", m.eu]].filter((r) => r[1]) : [];
+    return `<div class="pd-section pd-maker"><h2>Производител и безопасност</h2>
+      ${rows.length ? `<dl class="pd-maker__dl">${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>` : ""}
+      <p class="muted small">${rows.length ? "" : `Марка: ${esc(p.brand || "—")}. `}Указанията за употреба и безопасност са в опаковката на продукта. Ако искате да ги видите преди покупка или имате въпрос за безопасността, пишете на <a class="link" href="mailto:${esc(S.email)}">${esc(S.email)}</a>.</p></div>`;
   }
 
   function extraLegal(key) {

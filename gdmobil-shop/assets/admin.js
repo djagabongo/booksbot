@@ -984,6 +984,13 @@
     $("#main").innerHTML = `<div class="adm-page">
       <section class="adm-box"><h2>Контакти</h2><div class="adm-grid">
         ${f("phone", "Телефон")}${f("email", "Имейл", "email")}${f("address", "Адрес")}${f("viber", "Viber (номер без +; празно – скрит)", "text", "359893933338")}${f("whatsapp", "WhatsApp (номер без +; празно – скрит)", "text", "359893933338")}</div></section>
+      <section class="adm-box"><h2>Фирма</h2><div class="adm-grid">
+        ${f("company", "Фирма", "text", "ИН-ТЕЛ ЕООД")}${f("eik", "ЕИК", "text", "101560088")}${f("vat", "ДДС № (празно, ако фирмата не е регистрирана по ДДС)", "text", "BG101560088")}</div>
+        <p class="muted small">Показва се в долната част на сайта и в „Общи условия“.</p></section>
+      <section class="adm-box"><h2>Производители (безопасност на продуктите)</h2>
+        <p class="muted small">По европейските правила (GPSR) при онлайн продажба трябва да се вижда производителят и неговият адрес, а ако е извън ЕС – и отговорното лице или вносителят в ЕС. Данните са на опаковката или в документите от доставчика. Показват се на страницата на всеки продукт от тази марка.</p>
+        <div class="adm-table-wrap"><table class="adm-table"><thead><tr><th>Марка</th><th>Производител</th><th>Адрес</th><th>Имейл / сайт</th><th>Отговорно лице / вносител в ЕС</th><th></th></tr></thead><tbody id="mkBody"></tbody></table></div>
+        <div class="adm-row" style="margin-top:10px"><button class="btn btn--primary btn--sm" id="mkAdd">+ Марка</button><span class="muted small" id="mkHint"></span></div></section>
       <section class="adm-box"><h2>Работно време</h2><div class="adm-grid">
         ${hours.map((h, i) => `<label class="field"><span>${esc(h[0])}</span><input class="input" data-h="${i}" value="${esc(h[1])}" /></label>`).join("")}</div>
         <p class="muted small">Формат: „09:30 – 18:00“ или „Почивен ден“. По него сайтът показва „Отворено/Затворено сега“.</p></section>
@@ -1027,6 +1034,19 @@
       if (t.dataset.h) { const h = (O.store.hours || st("hours")).map((r) => [...r]); h[+t.dataset.h][1] = t.value; O.store.hours = h; change(); }
       if (t.dataset.soc) { O.store.social = { ...(O.store.social || {}), [t.dataset.soc]: t.value.trim() }; change(); }
     });
+    // производители (GPSR)
+    const mk = () => (Array.isArray(O.store.makers) ? O.store.makers : (S0.makers || [])).map((r) => ({ b: r.b || "", name: r.name || "", addr: r.addr || "", contact: r.contact || "", eu: r.eu || "" }));
+    const mkDraw = () => {
+      const L = mk();
+      $("#mkBody").innerHTML = L.map((r, i) => `<tr data-mk="${i}">${["b", "name", "addr", "contact", "eu"].map((k) => `<td><input class="input input--sm" data-mf="${k}" value="${esc(r[k])}" style="min-width:${k === "b" ? 100 : 170}px"></td>`).join("")}<td><button class="link-btn" data-mkdel="${i}">Изтрий</button></td></tr>`).join("") || `<tr><td colspan="6" class="muted small">Още няма – натисни „+ Марка“.</td></tr>`;
+      const have = new Set(L.map((r) => r.b.trim().toLowerCase()));
+      const top = Object.entries((C.groups || []).reduce((a, x) => (x.b && (a[x.b] = (a[x.b] || 0) + 1), a), {})).sort((a, b) => b[1] - a[1]).map(([b]) => b).filter((b) => !have.has(b.toLowerCase())).slice(0, 8);
+      $("#mkHint").textContent = top.length ? "Най-продавани марки без данни: " + top.join(", ") : "";
+    };
+    mkDraw();
+    $("#mkBody").addEventListener("input", (e) => { const tr = e.target.closest("tr[data-mk]"); if (!tr || !e.target.dataset.mf) return; const L = mk(); L[+tr.dataset.mk][e.target.dataset.mf] = e.target.value; O.store.makers = L; change(); });
+    $("#mkBody").addEventListener("click", (e) => { const d = e.target.closest("[data-mkdel]"); if (!d) return; O.store.makers = mk().filter((_, i) => i !== +d.dataset.mkdel); change(); mkDraw(); });
+    $("#mkAdd").addEventListener("click", () => { O.store.makers = [{ b: "", name: "", addr: "", contact: "", eu: "" }, ...mk()]; change(); mkDraw(); $("#mkBody input")?.focus(); });
     $("#aiChat").addEventListener("change", (e) => { O.store.aiChat = e.target.checked; change(); });
     $("#invOn").addEventListener("change", (e) => { O.store.invOn = e.target.checked; change(); });
     loadNews(); loadInvoices();

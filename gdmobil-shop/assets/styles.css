@@ -2182,3 +2182,13 @@ body.pt-lock { overflow: hidden; }
 /* хедър: сравнението се показва само когато има добавени */
 .cmp-btn:has(.count[data-zero="true"]){display:none}
 .pd__quick .btn--primary{background:var(--grad);color:#fff;box-shadow:0 14px 30px -12px rgba(255,90,31,.8)}
+.pd-maker__dl{display:grid;gap:6px;margin:0 0 10px}
+.pd-maker__dl div{display:grid;grid-template-columns:minmax(120px,220px) 1fr;gap:12px}
+.pd-maker__dl dt{color:var(--muted);font-size:.88rem}
+.pd-maker__dl dd{margin:0}
+@media (max-width:560px){.pd-maker__dl div{grid-template-columns:1fr;gap:0}}
+.pd__quick .stock{color:#116b32!important}
+.pd__quick .stock--no{color:#97430a!important}
+:root[data-theme="dark"] .pd__quick .stock{color:#3ddc97!important}
+:root[data-theme="dark"] .pd__quick .stock--no{color:#f5b14c!important}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .pd__quick .stock{color:#3ddc97!important}:root:not([data-theme="light"]) .pd__quick .stock--no{color:#f5b14c!important}}
