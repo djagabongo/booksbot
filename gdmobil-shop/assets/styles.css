@@ -2344,3 +2344,6 @@ body.pt-lock { overflow: hidden; }
 .acc-or::before, .acc-or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
 .acc-linked { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px 2px 6px; margin-left: 6px; border-radius: 999px; border: 1px solid var(--line); font-size: .78rem; color: var(--text); vertical-align: middle; white-space: nowrap; }
 .acc-linked svg { width: 14px; height: 14px; }
+
+/* v103: етикет „Очаква се“ за телефони без наличност */
+.badge--soon { background: #f5b14c; color: #1f1405; }

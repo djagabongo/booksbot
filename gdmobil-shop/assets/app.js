@@ -236,9 +236,13 @@
     return v.disc ? v.base : Math.round((p.min / (1 - p.disc / 100)) * 100) / 100;
   }
 
-  // само един етикет – най-важният: намаление > ново > хит (по-спокойни карти)
+  // телефон без наличен вариант: „Очаква се“ (аксесоарите остават „По заявка“)
+  const isSoon = (p) => p.cat === "phones" && !p.variants.some((v) => v.stock);
+  const stockTxt = (p, v) => (v.stock ? "В наличност" : p.cat === "phones" ? "Очаква се" : "По заявка");
+  // само един етикет – най-важният: намаление > очаква се > ново > хит (по-спокойни карти)
   function badgesHtml(p, cls) {
     const b = p.tags.sale ? `<span class="badge badge--sale">-${p.disc}%</span>`
+      : isSoon(p) ? `<span class="badge badge--soon">Очаква се</span>`
       : p.tags.new ? `<span class="badge badge--new">Ново</span>`
       : p.tags.hot ? `<span class="badge badge--hot">Хит</span>` : "";
     return b ? `<div class="${cls}">${b}</div>` : "";
@@ -944,7 +948,7 @@
       : `<div class="pd__price"><span class="price">${eur(cur.price, true)}</span><small class="muted">с ДДС</small>
           ${cur.disc ? `<span class="old" title="Предишна цена">${eur(cur.base, true)}</span>` : ""}${bgnHtml(cur.price)}</div>
          ${cur.disc ? `<p class="low30" data-low30="${cur.id}"></p>` : ""}
-         <p class="stock ${cur.stock ? "" : "stock--no"}"><i></i>${cur.stock ? "В наличност" : "По заявка"}</p>
+         <p class="stock ${cur.stock ? "" : "stock--no"}"><i></i>${stockTxt(p, cur)}</p>
          <button class="btn btn--primary btn--lg btn--block" data-add="${cur.id}">${icon("bag")} Добави в количката</button>`;
   }
 
@@ -1086,7 +1090,7 @@
       $("#config").innerHTML = configHtml(p, cur);
       $("#pdBuy").innerHTML = buyHtml(p, cur);
       // цената и бутонът веднага под името (на компютър купувачът не трябва да превърта през конфигурацията)
-      $("#pdQuick").innerHTML = cur.price == null ? "" : `<div class="pd__quick-p"><b>${eur(cur.price, true)}</b>${cur.disc ? `<s>${eur(cur.base, true)}</s>` : ""}<span class="stock ${cur.stock ? "" : "stock--no"}"><i></i>${cur.stock ? "В наличност" : "По заявка"}</span></div>
+      $("#pdQuick").innerHTML = cur.price == null ? "" : `<div class="pd__quick-p"><b>${eur(cur.price, true)}</b>${cur.disc ? `<s>${eur(cur.base, true)}</s>` : ""}<span class="stock ${cur.stock ? "" : "stock--no"}"><i></i>${stockTxt(p, cur)}</span></div>
         <div class="pd__quick-a"><button class="btn btn--primary" data-add="${cur.id}">${icon("bag")} Добави в количката</button>${p.variants.length > 1 ? `<button type="button" class="link-btn" data-jump="config">${esc([cur.storage, cur.color].filter(Boolean).join(" · ") || "Избери вариант")} · смени</button>` : ""}</div>`;
       fillLow30();
       $("#stickyBuy").innerHTML = cur.price == null ? "" : `<div><b>${eur(cur.price, true)}</b><small>${esc([cur.storage, cur.color].filter(Boolean).join(" · ") || p.name)}</small></div><button class="icon-btn sticky-buy__chat" data-open-chat aria-label="Въпрос за продукта">${icon("chat")}</button><button class="btn btn--primary" data-add="${cur.id}">${icon("bag")} В количката</button>`;
@@ -1797,7 +1801,7 @@ ${showPL ? plSection() : ""}
     const why = (p) => {
       const x = F.get(p), sp = p.specs;
       const main = a.need === "camera" && x.mp ? `${x.mp} MP основна камера` : a.need === "battery" && x.mah ? `${x.mah} mAh батерия` : a.need === "speed" && sp["Процесор"] ? String(sp["Процесор"]).replace(/\s*\(.*$/, "") : a.need === "value" ? `от ${eur(p.min)}` : "";
-      return [main, sp["Дисплей"] && `${shortSpec(sp["Дисплей"])} екран`, inStock(p) ? "в наличност" : "по заявка"].filter(Boolean).join(" · ");
+      return [main, sp["Дисплей"] && `${shortSpec(sp["Дисплей"])} екран`, inStock(p) ? "в наличност" : stockTxt(p, {}).toLowerCase()].filter(Boolean).join(" · ");
     };
     return { list: out.map((p) => ({ p, why: why(p) })), relaxed };
   }
@@ -3667,7 +3671,7 @@ ${showPL ? plSection() : ""}
     setLd("ld-product", {
       "@context": "https://schema.org", "@type": "Product", name: p.name, brand: { "@type": "Brand", name: p.brand },
       image: new URL(full(p.img), location.href).href, sku: String(p.def.id), category: CAT_NAMES[p.cat],
-      ...(priced.length ? { offers: { "@type": "AggregateOffer", priceCurrency: "EUR", lowPrice: p.min, highPrice: Math.max(...priced.map((v) => v.price)), offerCount: priced.length, availability: "https://schema.org/InStock" } } : {}),
+      ...(priced.length ? { offers: { "@type": "AggregateOffer", priceCurrency: "EUR", lowPrice: p.min, highPrice: Math.max(...priced.map((v) => v.price)), offerCount: priced.length, availability: p.variants.some((v) => v.stock) ? "https://schema.org/InStock" : "https://schema.org/BackOrder" } } : {}),
     });
   }
 
