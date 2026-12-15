@@ -4,6 +4,7 @@
 import { getStore } from "@netlify/blobs";
 import { adminAuth } from "../lib/auth.mjs";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { withAlert } from "../lib/alert.mjs";
 
 const TYPES = { "image/webp": "webp", "image/jpeg": "jpg", "image/png": "png" };
 const MAX = 3_000_000;
@@ -26,7 +27,7 @@ function sniff(buf) {
   return "";
 }
 
-export default async (req, context) => {
+const handler = async (req, context) => {
   const store = getStore({ name: "gdmobil-media" });
   const url = new URL(req.url);
 
@@ -53,3 +54,5 @@ export default async (req, context) => {
 };
 
 export const config = { path: ["/media/*", "/api/media"] };
+
+export default withAlert("media", handler);

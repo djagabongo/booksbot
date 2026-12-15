@@ -2,6 +2,7 @@
 // Връща цената на куриера и таксата за наложен платеж по публичните тарифи на Еконт и Спиди.
 import { getStore } from "@netlify/blobs";
 import { econtQuote, speedyQuote } from "../lib/shipping.mjs";
+import { withAlert } from "../lib/alert.mjs";
 
 const json = (data, status = 200, extra = {}) =>
   new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", ...extra } });
@@ -24,7 +25,7 @@ async function senderOffice() {
   return sender.code;
 }
 
-export default async (req, context) => {
+const handler = async (req, context) => {
   if (req.method !== "GET") return json({ error: "method" }, 405);
   const u = new URL(req.url);
   const c = u.searchParams.get("c"), d = u.searchParams.get("d") || "office";
@@ -52,3 +53,5 @@ export default async (req, context) => {
 };
 
 export const config = { path: "/api/shipping" };
+
+export default withAlert("shipping", handler);

@@ -2083,3 +2083,37 @@ html.mnt-on, html.mnt-on body { overflow: hidden; }
 .ti-est p { margin: 0; }
 .ti-est__v { font-size: 1.5rem; color: #ff5a1f; }
 .svc-ti { margin: 10px 0 0; }
+
+/* ===== Тест на телефона ===== */
+.pt-note { display: flex; gap: 10px; align-items: center; padding: 12px 14px; border-radius: 14px; background: var(--ember-soft); margin: 12px 0; }
+.pt-note .ic { width: 20px; height: 20px; flex: none; }
+.pt-grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); margin: 18px 0; }
+.pt-card { border: 1px solid var(--line); border-radius: 18px; background: var(--surface); padding: 14px; display: grid; gap: 10px; align-content: start; }
+.pt-card[data-res="ok"] { border-color: #1f9d55; }
+.pt-card[data-res="bad"] { border-color: #d93025; }
+.pt-card__h { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: start; }
+.pt-card h2 { font-size: 1.02rem; margin: 0 0 2px; }
+.pt-card p { margin: 0; }
+.pt-num { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: .85rem; color: #fff; background: var(--grad, linear-gradient(150deg, #ff5a1f, #ffa04a)); }
+.pt-st { font-size: .78rem; padding: 3px 8px; border-radius: 99px; background: var(--surface-2); color: var(--muted); white-space: nowrap; }
+.pt-card[data-res="ok"] .pt-st { background: rgba(31,157,85,.14); color: #1f9d55; }
+.pt-card[data-res="bad"] .pt-st { background: rgba(217,48,37,.12); color: #d93025; }
+.pt-body:empty { display: none; }
+.pt-q { font-weight: 600; margin: 4px 0 0; }
+.pt-act, .pt-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.pt-btns { margin-top: 8px; }
+.pt-meter { height: 12px; border-radius: 99px; background: var(--surface-2); overflow: hidden; margin-top: 8px; }
+.pt-meter span { display: block; height: 100%; width: 0; background: #1f9d55; transition: width .08s; }
+.pt-video { width: 100%; max-height: 300px; border-radius: 12px; background: #000; object-fit: cover; }
+.pt-video--self { transform: scaleX(-1); }
+.pt-level { position: relative; width: 120px; height: 120px; border-radius: 50%; border: 2px dashed var(--line); margin: 6px auto; display: grid; place-items: center; }
+.pt-level span { width: 22px; height: 22px; border-radius: 50%; background: var(--ember); transition: transform .08s; }
+.pt-sum:empty { display: none; }
+.pt-fs { position: fixed; inset: 0; z-index: 9999; background: #000; touch-action: none; }
+.pt-color { position: absolute; inset: 0; display: grid; place-items: center; }
+.pt-hint { padding: 10px 14px; border-radius: 12px; background: rgba(255,255,255,.9); color: #111; font-weight: 600; }
+.pt-touch { position: absolute; inset: 0 0 calc(64px + env(safe-area-inset-bottom)) 0; display: grid; grid-auto-rows: 1fr; gap: 2px; padding: 2px; background: #111; }
+.pt-touch span { background: #2a2a2e; border-radius: 4px; }
+.pt-touch span.on { background: #1f9d55; }
+.pt-fs__x { position: absolute; left: 50%; bottom: calc(10px + env(safe-area-inset-bottom)); transform: translateX(-50%); padding: 10px 16px; border-radius: 99px; border: 0; background: rgba(255,255,255,.92); color: #111; font-weight: 600; }
+body.pt-lock { overflow: hidden; }

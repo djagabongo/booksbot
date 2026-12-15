@@ -11,6 +11,7 @@ import { sendMail, mailEnabled, layout, rows, itemsTable, storeInfo, siteUrl, eu
 import { snapshotPrices } from "../lib/prices.mjs";
 import { notify } from "../lib/telegram.mjs";
 import { startAgent, agentsOn } from "../lib/agentstart.mjs";
+import { withAlert } from "../lib/alert.mjs";
 
 const sofiaDay = (d) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Sofia" }).format(d); // YYYY-MM-DD
 
@@ -194,10 +195,12 @@ export async function repairFollowups(store, S, now = Date.now()) {
   return sent;
 }
 
-export default async () => {
+const handler = async () => {
   const report = await runDaily();
   console.log("daily", JSON.stringify(report));
 };
 
 // 15:05 UTC = 17:05 зимно / 18:05 лятно българско време
 export const config = { schedule: "5 15 * * *" };
+
+export default withAlert("daily", handler);

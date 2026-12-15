@@ -3,6 +3,7 @@
 // • Команди: справки за оборота, чакащи заявки, часове, търсене на продукт, смяна на цена и наличност.
 // • Отговаря само в чата от TELEGRAM_CHAT_ID; Telegram се проверява по таен ключ в заглавката.
 // Свързване: админ панел → Табло → „Свържи командите на бота“ (POST /api/telegram?setup с паролата).
+import { withAlert, reportError } from "../lib/alert.mjs";
 import { getStore } from "@netlify/blobs";
 import { randomBytes } from "node:crypto";
 import { adminAuth } from "../lib/auth.mjs";
@@ -746,7 +747,7 @@ async function callback(store, req, q, context) {
   }
   return answer();
 }
-export default async (req, context) => {
+const handler = async (req, context) => {
   const url = new URL(req.url);
   // ---------- свързване от админ панела ----------
   if (url.searchParams.has("setup")) {
@@ -810,6 +811,7 @@ export default async (req, context) => {
     }
   } catch (e) {
     console.log("telegram", String(e?.stack || e).slice(0, 500));
+    await reportError("telegram", e);
     if (u?.message?.chat?.id) await notify("⚠️ Възникна грешка. Опитай отново или използвай админ панела.", null, String(u.message.chat.id));
   }
   return json({ ok: true }); // винаги 200, за да не повтаря Telegram заявката
@@ -855,3 +857,5 @@ async function siteState() {
   return "✅ Сайтът е отворен за клиентите.";
 }
 const mntKb = (on) => (on ? [[B("🔓 Отвори сега", "c|open"), B("⏱ Смени времето", "m|mnt")]] : [[B("🛠 Затвори сайта", "m|mnt")]]);
+
+export default withAlert("telegram", handler);

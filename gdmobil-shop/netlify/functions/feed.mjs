@@ -5,11 +5,12 @@
 import { getStore } from "@netlify/blobs";
 import { SPEEDY } from "../lib/shipping.mjs";
 import { selfFetch } from "../lib/self.mjs";
+import { withAlert } from "../lib/alert.mjs";
 
 const X = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" }[c]));
 const money = (n) => `${Number(n).toFixed(2)} EUR`;
 
-export default async (req, context) => {
+const handler = async (req, context) => {
   const origin = new URL(req.url).origin;
   const r = await selfFetch("/feeds/base.json", req, context, 8000).catch(() => null);
   if (!r) return new Response("feed base missing", { status: 503, headers: { "retry-after": "60" } });
@@ -110,3 +111,5 @@ ${items.join("\n")}
 };
 
 export const config = { path: "/feeds/products.xml" };
+
+export default withAlert("feed", handler);

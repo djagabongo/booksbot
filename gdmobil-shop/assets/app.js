@@ -208,7 +208,13 @@
 
   /* ---------- общи UI елементи ---------- */
   const imgTag = (h, alt, cls = "", big) =>
-    `<img class="${cls}" src="${esc(big ? full(h) : thumb(h))}" data-full="${esc(full(h))}" alt="${esc(alt)}" loading="lazy" decoding="async" onload="this.classList.add('ld')" onerror="if(this.src.indexOf(this.dataset.full)<0)this.src=this.dataset.full;else{this.onerror=null;this.alt='';this.style.visibility='hidden'}">`;
+    `<img class="${cls}" src="${esc(big ? full(h) : thumb(h))}" data-full="${esc(full(h))}" alt="${esc(alt)}" loading="lazy" decoding="async">`; // load/error – чрез общите обработчици по-долу (CSP забранява onload="…")
+  document.addEventListener("load", (e) => { const t = e.target; if (t && t.tagName === "IMG" && t.dataset.full != null) t.classList.add("ld"); }, true);
+  document.addEventListener("error", (e) => {
+    const t = e.target; if (!t || t.tagName !== "IMG" || t.dataset.full == null) return;
+    if (t.dataset.full && t.src.indexOf(t.dataset.full) < 0) t.src = t.dataset.full;
+    else { delete t.dataset.full; t.alt = ""; t.style.visibility = "hidden"; }
+  }, true);
   const isFav = (slug) => state.favs.includes(slug);
   const inCmp = (slug) => state.compare.includes(slug);
   const canCompare = (p) => p.cat === "phones" || p.cat === "tablets";
@@ -1282,6 +1288,7 @@
           <p class="muted svc-hero__lead">Дисплеи, батерии, букси, камери, софтуер и платки. Цената казваме преди да започнем.</p>
           <div class="hero__cta"><a class="btn btn--primary" href="#/service#estimate">${icon("camera")} Снимай и виж цена</a><a class="btn btn--ghost" href="#/service#book">${icon("clock")} Запази час</a></div>
           <p class="small muted svc-ti">Сменяш телефона? <a class="link" href="#/trade-in">Дай стария при покупка на нов (trade-in)</a></p>
+          <p class="small muted svc-ti">Не си сигурен какво не работи? <a class="link" href="#/test-telefon">Тествай телефона в браузъра</a> – екран, звук, камери, зареждане.</p>
           <ul class="svc-facts">
             <li><b>8</b><span>вида ремонти</span></li>
             <li><b>от 15 €</b><span>ориентировъчно</span></li>
@@ -3588,6 +3595,7 @@ ${showPL ? plSection() : ""}
             <li><b>Получаваш оферта</b><span class="muted">По имейл и в „Проследяване“ с номера на заявката.</span></li>
             <li><b>Носиш телефона</b><span class="muted">В магазина на ${esc(S.address)} го преглеждаме и сумата се приспада от новия.</span></li>
           </ol>
+          <p class="small muted"><a class="link" href="#/test-telefon">Тествай телефона</a> преди да попълниш – ще знаеш точно какво работи.</p>
           <p class="small muted">Преди да го донесеш: направи резервно копие, излез от iCloud / Google акаунта и извади SIM и SD картата.</p>
         </div>
         <form class="form-card" id="tiForm" novalidate>
@@ -3598,11 +3606,11 @@ ${showPL ? plSection() : ""}
             <label class="field"><span>Батерия (%) <small class="muted">по желание</small></span><input class="input" name="battery" type="number" min="1" max="100" inputmode="numeric" placeholder="напр. 86"></label>
           </div>
           <fieldset class="ti-cond"><legend>Състояние *</legend>${TI_COND.map(([v, t, d], i) => `<label class="ti-opt"><input type="radio" name="condition" value="${v}" ${i === 1 ? "checked" : ""}><span><b>${t}</b><small class="muted">${d}</small></span></label>`).join("")}</fieldset>
-          <label class="check"><input type="checkbox" name="works" checked><span>Всичко работи (екран, камери, зареждане, Face ID / пръстов отпечатък)</span></label>
+          <label class="check"><input type="checkbox" name="works" ${q.get("works") === "0" ? "" : "checked"}><span>Всичко работи (екран, камери, зареждане, Face ID / пръстов отпечатък)</span></label>
           <label class="check"><input type="checkbox" name="box"><span>Имам кутията</span></label>
           <label class="field"><span>Снимки <small class="muted">(до 3)</small></span><input class="input" type="file" name="photos" accept="image/*" multiple id="tiFiles"></label>
           <div class="ti-thumbs" id="tiThumbs"></div>
-          <label class="field"><span>Бележка <small class="muted">по желание</small></span><input class="input" name="note" placeholder="напр. сменян дисплей, леко надраскан капак"></label>
+          <label class="field"><span>Бележка <small class="muted">по желание</small></span><input class="input" name="note" placeholder="напр. сменян дисплей, леко надраскан капак" value="${esc(q.get("note") || "")}"></label>
           <div class="ti-est" id="tiEst" aria-live="polite"></div>
           <div class="two">
             <label class="field"><span>Име *</span><input class="input" name="name" required autocomplete="name"></label>
@@ -3663,6 +3671,190 @@ ${showPL ? plSection() : ""}
     });
   }
 
+  /* ---------- Тест на телефона в браузъра (нищо не се изпраща – всичко остава в телефона) ---------- */
+  const PT = [
+    ["screen", "Екран", "Цветове на цял екран – търсиш петна, линии и мъртви пиксели."],
+    ["touch", "Докосване", "Прокарай пръст по всички квадратчета на екрана."],
+    ["speaker", "Високоговорител", "Пуска тон отляво и отдясно."],
+    ["mic", "Микрофон", "Кажи нещо – лентата трябва да се движи."],
+    ["camera", "Камери", "Задна и предна камера (и светкавицата, ако браузърът позволява)."],
+    ["vibrate", "Вибрация", "Кратка вибрация."],
+    ["motion", "Сензор за наклон", "Наклони телефона – точката трябва да се движи."],
+    ["charge", "Зареждане", "Включи зарядното – проверява дали телефонът започва да се зарежда."],
+  ];
+  function pagePhoneTest() {
+    setTitle("Тест на телефона – провери екрана, звука, камерите и зареждането");
+    const res = {}; // ключ → "ok" | "bad" | "skip"
+    let stopAll = () => {};
+    const isTouch = matchMedia("(pointer: coarse)").matches;
+    view.innerHTML = `<section class="container page pt">
+      ${crumbs([["Тест на телефона"]])}
+      <h1>Тест на телефона</h1>
+      <p class="muted">Провери за няколко минути дали екранът, звукът, камерите и зареждането работят. Полезно е преди ремонт, преди да продадеш стария телефон или след като е паднал. Тестът работи само в браузъра – <b>нищо не се записва и не се изпраща</b>.</p>
+      ${isTouch ? "" : `<p class="pt-note">${icon("phone")} Отвори тази страница <b>на телефона</b>, който искаш да провериш: <b>${esc(location.host)}/test-telefon/</b></p>`}
+      <div class="pt-grid">${PT.map(([k, t, d], i) => `<article class="pt-card" data-pt="${k}">
+        <div class="pt-card__h"><span class="pt-num">${i + 1}</span><div><h2>${t}</h2><p class="small muted">${d}</p></div><span class="pt-st" data-st>Не е проверено</span></div>
+        <div class="pt-body" data-body></div>
+        <div class="pt-act"><button type="button" class="btn btn--primary btn--sm" data-run="${k}">Започни</button></div>
+      </article>`).join("")}</div>
+      <div class="pt-sum" id="ptSum" aria-live="polite"></div>
+    </section>
+    <div class="pt-fs" id="ptFs" hidden></div>`;
+    const card = (k) => $(`[data-pt="${k}"]`);
+    const set = (k, v, note) => {
+      res[k] = v; const c = card(k);
+      c.dataset.res = v;
+      c.querySelector("[data-st]").textContent = v === "ok" ? "✓ Работи" : v === "bad" ? "✗ Проблем" : "Пропуснато";
+      c.querySelector("[data-body]").innerHTML = note != null ? `<p class="small muted">${note}</p>` : "";
+      c.querySelector(".pt-act").innerHTML = `<button type="button" class="btn btn--ghost btn--sm" data-run="${k}">Пак</button>`;
+      summary();
+    };
+    const ask = (k, q, extra = "") => {
+      const c = card(k);
+      c.querySelector("[data-body]").innerHTML = `${extra}<p class="pt-q">${q}</p>`;
+      c.querySelector(".pt-act").innerHTML = `<button type="button" class="btn btn--primary btn--sm" data-ans="ok" data-k="${k}">Да, работи</button><button type="button" class="btn btn--ghost btn--sm" data-ans="bad" data-k="${k}">Не / има проблем</button>`;
+    };
+    const fs = $("#ptFs");
+    const fsOpen = (html) => { fs.innerHTML = html; fs.hidden = false; document.body.classList.add("pt-lock"); try { fs.requestFullscreen?.().catch(() => {}); } catch {} };
+    const fsClose = () => { fs.hidden = true; fs.innerHTML = ""; document.body.classList.remove("pt-lock"); try { if (document.fullscreenElement) document.exitFullscreen(); } catch {} };
+    const label = (k) => PT.find((x) => x[0] === k)[1];
+
+    function summary() {
+      const bad = PT.filter(([k]) => res[k] === "bad").map(([k]) => label(k)), ok = PT.filter(([k]) => res[k] === "ok").length, done = Object.keys(res).length;
+      if (!done) { $("#ptSum").innerHTML = ""; return; }
+      const txt = `Тест на телефона (${new Date().toLocaleDateString("bg-BG")}): ${PT.map(([k]) => `${label(k)} – ${res[k] === "ok" ? "работи" : res[k] === "bad" ? "ПРОБЛЕМ" : res[k] === "skip" ? "пропуснато" : "непроверено"}`).join("; ")}`;
+      $("#ptSum").innerHTML = `<div class="form-card"><h2>Резултат: ${ok} от ${PT.length} работят${bad.length ? `, ${bad.length} с проблем` : ""}</h2>
+        ${bad.length ? `<p>Проблем: <b>${esc(bad.join(", "))}</b>. Можем да го погледнем в сервиза – диагностиката е на място в магазина.</p>` : done === PT.length ? `<p>Всичко, което проверихме, работи. 👍</p>` : `<p class="muted">Провери и останалите, за да е пълен резултатът.</p>`}
+        <div class="pt-btns">
+          ${bad.length ? `<a class="btn btn--primary" href="#/service#form?msg=${encodeURIComponent(txt)}">${icon("phone")} Запиши за ремонт</a>` : ""}
+          <a class="btn ${bad.length ? "btn--ghost" : "btn--primary"}" href="#/trade-in?note=${encodeURIComponent(bad.length ? "Тест на сайта – проблем: " + bad.join(", ") : "Тест на сайта – всичко работи")}${bad.length ? "&works=0" : ""}">${icon("swap")} Trade-in оферта</a>
+          <button type="button" class="btn btn--ghost" id="ptCopy">Копирай резултата</button>
+        </div></div>`;
+      $("#ptCopy").onclick = async () => { try { if (navigator.share && isTouch) await navigator.share({ text: txt }); else { await navigator.clipboard.writeText(txt); toast("Резултатът е копиран"); } } catch {} };
+    }
+
+    const RUN = {
+      screen() {
+        const cols = ["#000", "#fff", "#f00", "#0f0", "#00f", "#808080"]; let i = 0;
+        fsOpen(`<div class="pt-color" style="background:${cols[0]}"><span class="pt-hint">Докосни за следващия цвят (${cols.length})</span></div>`);
+        fs.onclick = () => {
+          i++;
+          if (i < cols.length) { fs.firstElementChild.style.background = cols[i]; fs.querySelector(".pt-hint").hidden = true; return; }
+          fs.onclick = null; fsClose();
+          ask("screen", "Екранът беше ли чист на всички цветове – без петна, линии или точки, които не светят?");
+        };
+      },
+      touch() {
+        const C = 6, R = 10, left = new Set([...Array(C * R).keys()]);
+        fsOpen(`<div class="pt-touch" style="grid-template-columns:repeat(${C},1fr)">${[...Array(C * R).keys()].map((n) => `<span data-c="${n}"></span>`).join("")}</div><button type="button" class="pt-fs__x" id="ptTx">Не мога да ги запълня</button>`);
+        const hit = (x, y) => { const el = document.elementFromPoint(x, y); if (el?.dataset?.c != null && left.has(+el.dataset.c)) { left.delete(+el.dataset.c); el.classList.add("on"); if (!left.size) end("ok"); } };
+        const mv = (e) => { e.preventDefault(); for (const t of e.touches || [e]) hit(t.clientX, t.clientY); };
+        const grid = fs.querySelector(".pt-touch");
+        grid.addEventListener("touchstart", mv, { passive: false }); grid.addEventListener("touchmove", mv, { passive: false });
+        grid.addEventListener("pointermove", (e) => { if (e.buttons || e.pointerType !== "mouse") hit(e.clientX, e.clientY); });
+        grid.addEventListener("pointerdown", (e) => hit(e.clientX, e.clientY));
+        const end = (v) => { fsClose(); set("touch", v, v === "ok" ? "Всички квадратчета реагираха." : `Не реагираха ${left.size} от ${C * R} квадратчета.`); };
+        $("#ptTx").onclick = () => end("bad");
+      },
+      speaker() {
+        const A = window.AudioContext || window.webkitAudioContext;
+        if (!A) return set("speaker", "skip", "Браузърът не може да пусне звук.");
+        const ctx = new A();
+        const beep = (pan, at) => { const o = ctx.createOscillator(), g = ctx.createGain(), p = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+          o.frequency.value = 660; g.gain.setValueAtTime(0.0001, ctx.currentTime + at); g.gain.exponentialRampToValueAtTime(0.4, ctx.currentTime + at + 0.05); g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + at + 0.9);
+          if (p) { p.pan.value = pan; o.connect(g).connect(p).connect(ctx.destination); } else o.connect(g).connect(ctx.destination);
+          o.start(ctx.currentTime + at); o.stop(ctx.currentTime + at + 1); };
+        beep(-1, 0.05); beep(1, 1.2); beep(0, 2.4);
+        setTimeout(() => ctx.close().catch(() => {}), 4000);
+        ask("speaker", "Чу ли три сигнала? (Увеличи звука и изключи безшумния режим.)");
+      },
+      async mic() {
+        const c = card("mic");
+        let st; try { st = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false } }); }
+        catch { return set("mic", "skip", "Нямаме разрешение за микрофона. Разреши го от настройките на браузъра и натисни „Пак“."); }
+        const A = window.AudioContext || window.webkitAudioContext, ctx = new A(), an = ctx.createAnalyser(); an.fftSize = 512;
+        ctx.createMediaStreamSource(st).connect(an);
+        const buf = new Uint8Array(an.fftSize); let peak = 0, raf = 0;
+        c.querySelector("[data-body]").innerHTML = `<p class="pt-q">Кажи нещо на висок глас…</p><div class="pt-meter"><span id="ptLvl"></span></div>`;
+        c.querySelector(".pt-act").innerHTML = "";
+        const stop = () => { cancelAnimationFrame(raf); st.getTracks().forEach((t) => t.stop()); ctx.close().catch(() => {}); };
+        stopAll = stop;
+        const t0 = performance.now();
+        const loop = () => {
+          an.getByteTimeDomainData(buf); let m = 0; for (const v of buf) m = Math.max(m, Math.abs(v - 128));
+          peak = Math.max(peak, m); const lv = $("#ptLvl"); if (lv) lv.style.width = Math.min(100, m * 1.6) + "%";
+          if (peak > 40) { stop(); return set("mic", "ok", "Микрофонът улавя звук."); }
+          if (performance.now() - t0 > 8000) { stop(); ask("mic", "Лентата почти не се движеше. Говори ли достатъчно силно? Ако да – микрофонът вероятно има проблем."); return; }
+          raf = requestAnimationFrame(loop);
+        };
+        loop();
+      },
+      async camera() {
+        const c = card("camera");
+        const open = async (face) => {
+          stopAll();
+          let st; try { st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: face } }); }
+          catch { return set("camera", "skip", "Нямаме разрешение за камерата. Разреши я от настройките на браузъра и натисни „Пак“."); }
+          const tr = st.getVideoTracks()[0], caps = tr.getCapabilities?.() || {};
+          stopAll = () => st.getTracks().forEach((t) => t.stop());
+          c.querySelector("[data-body]").innerHTML = `<video class="pt-video ${face === "user" ? "pt-video--self" : ""}" autoplay playsinline muted></video>
+            <div class="pt-btns"><button type="button" class="btn btn--ghost btn--sm" data-face="environment">Задна</button><button type="button" class="btn btn--ghost btn--sm" data-face="user">Предна</button>${caps.torch ? `<button type="button" class="btn btn--ghost btn--sm" id="ptTorch">Светкавица</button>` : ""}</div>
+            <p class="pt-q">Образът ясен ли е и на двете камери – без петна, размазване или черен екран?</p>`;
+          c.querySelector("video").srcObject = st;
+          c.querySelectorAll("[data-face]").forEach((b) => (b.onclick = () => open(b.dataset.face)));
+          let on = false; const tb = $("#ptTorch"); if (tb) tb.onclick = () => { on = !on; tr.applyConstraints({ advanced: [{ torch: on }] }).catch(() => {}); };
+          c.querySelector(".pt-act").innerHTML = `<button type="button" class="btn btn--primary btn--sm" data-ans="ok" data-k="camera">Да, работи</button><button type="button" class="btn btn--ghost btn--sm" data-ans="bad" data-k="camera">Не / има проблем</button>`;
+        };
+        if (!navigator.mediaDevices?.getUserMedia) return set("camera", "skip", "Браузърът не дава достъп до камерата.");
+        open("environment");
+      },
+      vibrate() {
+        if (!navigator.vibrate) return set("vibrate", "skip", "Браузърът на този телефон не позволява вибрация от сайт (така е на iPhone). Провери я с обаждане.");
+        navigator.vibrate([400, 200, 400]);
+        ask("vibrate", "Усети ли две вибрации?");
+      },
+      async motion() {
+        const c = card("motion");
+        if (!("DeviceOrientationEvent" in window)) return set("motion", "skip", "Браузърът не дава достъп до сензора.");
+        try { if (typeof DeviceOrientationEvent.requestPermission === "function" && (await DeviceOrientationEvent.requestPermission()) !== "granted") return set("motion", "skip", "Нямаме разрешение за сензора."); } catch { return set("motion", "skip", "Нямаме разрешение за сензора."); }
+        c.querySelector("[data-body]").innerHTML = `<div class="pt-level"><span id="ptDot"></span></div><p class="pt-q">Наклони телефона наляво, надясно, напред и назад.</p>`;
+        c.querySelector(".pt-act").innerHTML = `<button type="button" class="btn btn--ghost btn--sm" data-ans="bad" data-k="motion">Точката не мърда</button>`;
+        let minB = 999, maxB = -999, minG = 999, maxG = -999, got = false;
+        const on = (e) => {
+          if (e.beta == null) return; got = true;
+          minB = Math.min(minB, e.beta); maxB = Math.max(maxB, e.beta); minG = Math.min(minG, e.gamma); maxG = Math.max(maxG, e.gamma);
+          const d = $("#ptDot"); if (d) d.style.transform = `translate(${Math.max(-45, Math.min(45, e.gamma))}px, ${Math.max(-45, Math.min(45, e.beta - 30))}px)`;
+          if (maxB - minB > 40 && maxG - minG > 40) { stop(); set("motion", "ok", "Сензорът за наклон работи (той завърта и екрана)."); }
+        };
+        const stop = () => removeEventListener("deviceorientation", on);
+        stopAll = stop; addEventListener("deviceorientation", on);
+        setTimeout(() => { if (!got && res.motion == null) { stop(); set("motion", "skip", "Сензорът не изпрати данни – на компютър това е нормално."); } }, 4000);
+      },
+      async charge() {
+        const c = card("charge");
+        if (!navigator.getBattery) return set("charge", "skip", "Браузърът на този телефон не показва батерията (така е на iPhone). Провери зареждането с кабела директно.");
+        const b = await navigator.getBattery();
+        const pct = Math.round(b.level * 100);
+        if (b.charging) {
+          c.querySelector("[data-body]").innerHTML = `<p class="pt-q">Батерия ${pct}% · зарядното е включено. Извади го и го включи пак.</p>`;
+        } else c.querySelector("[data-body]").innerHTML = `<p class="pt-q">Батерия ${pct}%. Включи зарядното сега…</p>`;
+        c.querySelector(".pt-act").innerHTML = `<button type="button" class="btn btn--ghost btn--sm" data-ans="bad" data-k="charge">Не започва да се зарежда</button>`;
+        let seenOff = !b.charging;
+        const on = () => {
+          if (!b.charging) { seenOff = true; c.querySelector("[data-body]").innerHTML = `<p class="pt-q">Батерия ${Math.round(b.level * 100)}%. Сега го включи отново…</p>`; return; }
+          if (seenOff) { stop(); set("charge", "ok", `Зареждането тръгна (батерия ${Math.round(b.level * 100)}%). Ако кабелът трябва да се държи под ъгъл – буксата може да е износена.`); }
+        };
+        const stop = () => b.removeEventListener("chargingchange", on);
+        stopAll = stop; b.addEventListener("chargingchange", on);
+      },
+    };
+    $(".pt").addEventListener("click", (e) => {
+      const r = e.target.closest("[data-run]"); if (r) { stopAll(); stopAll = () => {}; RUN[r.dataset.run](); return; }
+      const a = e.target.closest("[data-ans]"); if (a) { stopAll(); stopAll = () => {}; set(a.dataset.k, a.dataset.ans); }
+    });
+    addEventListener("hashchange", () => { stopAll(); fsClose(); }, { once: true });
+  }
+
   /* ---------- рутер ---------- */
   function parseRoute() {
     let h = location.hash.slice(1);
@@ -3674,7 +3866,7 @@ ${showPL ? plSection() : ""}
       else if (ms) h = isRep(ms[1]) ? `/service#prices?rp=${ms[1]}` : `/service#prices?pl=${ms[1]}`;
       const mb = location.pathname.match(/^\/c\/(phones|tablets|accessories)\/([\w-]+)\/?$/);
       if (mb) { const b = PRODUCTS.find((p) => p.cat === mb[1] && p.brand && slugify(p.brand) === mb[2])?.brand; h = `/c/${mb[1]}` + (b ? `?brand=${encodeURIComponent(b)}` : ""); }
-      const m = h ? null : location.pathname.match(/^\/(p|c|legal|guides|blog|grad)\/([\w-]+)\/?$/) || location.pathname.match(/^\/(service|inquiries|compare|contact|track|about|faq|guides|blog|withdraw|unsubscribe|trade-in)\/?$/);
+      const m = h ? null : location.pathname.match(/^\/(p|c|legal|guides|blog|grad)\/([\w-]+)\/?$/) || location.pathname.match(/^\/(service|inquiries|compare|contact|track|about|faq|guides|blog|withdraw|unsubscribe|trade-in|test-telefon)\/?$/);
       if (m) h = "/" + m[1] + (m[2] ? "/" + m[2] : "") + location.search; // /p/slug/?v=123 от фийда
     }
     const [pathA, qs] = (h.startsWith("/") ? h : "/").split("?");
@@ -3733,6 +3925,7 @@ ${showPL ? plSection() : ""}
       case "grad": pageTown(parts[1]); break;
       case "withdraw": pageWithdraw(q); break;
       case "trade-in": pageTradeIn(q); break;
+      case "test-telefon": pagePhoneTest(); break;
       case "unsubscribe": pageUnsubscribe(q); break;
       case "faq": pageFaq(); break;
       case "moyat-telefon": pageMyPhone(); break;

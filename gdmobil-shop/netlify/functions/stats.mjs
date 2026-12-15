@@ -3,6 +3,7 @@
 // без IP адреси, бисквитки или друга лична информация. Данните се трият след 120 дни.
 import { getStore } from "@netlify/blobs";
 import { adminAuth } from "../lib/auth.mjs";
+import { withAlert } from "../lib/alert.mjs";
 
 const json = (d, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
 const SLUG_RX = /^[a-z0-9][a-z0-9-]{1,160}$/;
@@ -40,7 +41,7 @@ export async function statsSummary(days = 7, endDay = sofiaDay()) {
   return { days, views: top(v, 50), searches: top(s, 50), zero: top(z, 50) };
 }
 
-export default async (req, context) => {
+const handler = async (req, context) => {
   const url = new URL(req.url);
   if (req.method === "GET") {
     const deny = await adminAuth(req, context); if (deny) return deny;
@@ -73,3 +74,5 @@ export async function cleanupStats() {
 }
 
 export const config = { path: "/api/stats" };
+
+export default withAlert("stats", handler);

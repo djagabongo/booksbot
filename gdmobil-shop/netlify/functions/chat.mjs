@@ -9,6 +9,7 @@ import vm from "node:vm";
 import { selfFetch } from "../lib/self.mjs";
 import { tg, tgOn, tgChat } from "../lib/telegram.mjs";
 import { startAgent, agentsOn, agentConfig } from "../lib/agentstart.mjs";
+import { withAlert } from "../lib/alert.mjs";
 
 
 const MODEL = "claude-opus-5-5";
@@ -214,7 +215,7 @@ async function live(req, url, ip) {
   return json({ ok: true, n: c.msgs.length });
 }
 
-export default async (req, context) => {
+const handler = async (req, context) => {
   const url = new URL(req.url);
   if (req.headers.has("x-admin-password")) return adminLog(req, url, context);
   if (url.searchParams.has("live") || url.searchParams.has("livecheck"))
@@ -289,3 +290,5 @@ export async function shopFacts(site) {
   const [{ store, chat }, kb] = await Promise.all([loadSettings(), loadSiteKnowledge({ url: site + "/" }, null)]);
   return systemPrompt(store, kb, ownerKnowledge(chat));
 }
+
+export default withAlert("chat", handler);

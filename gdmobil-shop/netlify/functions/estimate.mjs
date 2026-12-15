@@ -6,6 +6,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { getStore } from "@netlify/blobs";
 import { tgFile, tgOn } from "../lib/telegram.mjs";
+import { withAlert } from "../lib/alert.mjs";
 
 const MODEL = "claude-opus-5-5";
 const MAX_B64 = 1_400_000; // ~1 MB снимка (браузърът я смалява до 1024 px)
@@ -46,7 +47,7 @@ function rateLimited(ip) {
 }
 const jpegOk = (b64) => typeof b64 === "string" && b64.length > 100 && b64.length <= MAX_B64 && /^\/9j\//.test(b64); // JPEG започва с FF D8 FF
 
-export default async (req, context) => {
+const handler = async (req, context) => {
   if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405);
   const ip = context?.ip || req.headers.get("x-nf-client-connection-ip") || "unknown";
   if (rateLimited(ip)) return json({ error: "rate_limited" }, 429);
@@ -97,3 +98,5 @@ export default async (req, context) => {
 };
 
 export const config = { path: "/api/estimate" };
+
+export default withAlert("estimate", handler);

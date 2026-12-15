@@ -7,6 +7,7 @@ import { notify, tgOn } from "../lib/telegram.mjs";
 import { eur, sofiaDay } from "../lib/shopbot.mjs";
 import { siteCheck } from "../lib/sitecheck.mjs";
 import { agentConfig } from "../lib/agentstart.mjs";
+import { withAlert } from "../lib/alert.mjs";
 
 const SITE = () => (process.env.URL || "https://gdmobil.bg").replace(/\/$/, "");
 
@@ -86,6 +87,8 @@ export async function hourly() {
   return report;
 }
 
-export default async () => { console.log("hourly", JSON.stringify(await hourly())); };
+const handler = async () => { console.log("hourly", JSON.stringify(await hourly())); };
 
 export const config = { schedule: "17 * * * *" };
+
+export default withAlert("hourly", handler);

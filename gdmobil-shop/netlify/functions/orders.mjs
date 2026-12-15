@@ -14,6 +14,7 @@ import { vapidKeys, cleanSub, pushOrder } from "../lib/push.mjs";
 import { startAgent, agentsOn, agentConfig } from "../lib/agentstart.mjs";
 import { issueInvoice, getInvoice, invoiceIndex, proformaOf, invoicePdf, invoicePdfBase64, pdfName, sellerInfo, invoicesReady } from "../lib/invoice.mjs";
 import { sendMail, mailTest, mailEnabled, brevoContact, newsListId, layout, rows, itemsTable, storeInfo, siteUrl, eur, when } from "../lib/mail.mjs";
+import { withAlert } from "../lib/alert.mjs";
 
 export const STATUSES = {
   order: { new: "Приета", confirmed: "Потвърдена", shipped: "Изпратена", ready: "Готова за вземане", done: "Завършена", cancelled: "Отказана" },
@@ -246,7 +247,7 @@ export async function updateOrder(store, ref, body = {}) {
 }
 export const statusLabels = (type) => STATUSES[type] || {};
 
-export default async (req, context) => {
+const handler = async (req, context) => {
   const store = getStore({ name: "gdmobil-orders", consistency: "strong" });
   const url = new URL(req.url);
   const ip = context?.ip || req.headers.get("x-nf-client-connection-ip") || "unknown";
@@ -529,3 +530,5 @@ export default async (req, context) => {
 };
 
 export const config = { path: "/api/orders" };
+
+export default withAlert("orders", handler);

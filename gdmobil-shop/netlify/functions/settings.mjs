@@ -5,6 +5,7 @@ import { getStore } from "@netlify/blobs";
 import { adminAuth } from "../lib/auth.mjs";
 import { applyEntry } from "../lib/shopbot.mjs";
 import { createHash, timingSafeEqual } from "node:crypto";
+import { withAlert } from "../lib/alert.mjs";
 
 const KEY = "overrides";
 const MAX_BYTES = 1_000_000;
@@ -25,7 +26,7 @@ function passwordOk(given) {
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-export default async (req, context) => {
+const handler = async (req, context) => {
   const store = getStore({ name: "gdmobil-settings", consistency: "strong" });
   const url = new URL(req.url);
 
@@ -72,3 +73,5 @@ export default async (req, context) => {
 };
 
 export const config = { path: "/api/settings" };
+
+export default withAlert("settings", handler);

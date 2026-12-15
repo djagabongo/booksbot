@@ -6,6 +6,7 @@ import { notify, tgOn } from "../lib/telegram.mjs";
 import { startAgent } from "../lib/agentstart.mjs";
 import { statsSummary, cleanupStats } from "./stats.mjs";
 import { sofiaDay, periodReport, pendingReport, appointmentsReport, loadBase, loadOverrides, compareReport, staleRepairs } from "../lib/shopbot.mjs";
+import { withAlert } from "../lib/alert.mjs";
 
 export async function morningReport(site, { force = false } = {}) {
   if (!tgOn()) return { skipped: "telegram" };
@@ -98,10 +99,12 @@ export async function weeklyInterest(site, store, index, endDay) {
   return parts.join("\n\n");
 }
 
-export default async () => {
+const handler = async () => {
   const site = (process.env.URL || "https://gdmobil.bg").replace(/\/$/, "");
   console.log("morning", JSON.stringify(await morningReport(site)));
 };
 
 // 6:05 UTC = 8:05 зимно / 9:05 лятно българско време
 export const config = { schedule: "5 6 * * *" };
+
+export default withAlert("morning", handler);

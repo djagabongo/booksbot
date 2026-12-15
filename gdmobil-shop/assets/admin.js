@@ -3,6 +3,9 @@
    Нищо не се записва, докато не натиснеш „Запази“. */
 (() => {
   "use strict";
+  if (window.CATALOG_ACC && !window.CATALOG.__acc) { window.CATALOG.groups.push(...window.CATALOG_ACC); window.CATALOG.__acc = 1; } // беше вграден скрипт в admin.html (CSP)
+  // скриване на липсващи снимки (вместо onerror="…" в HTML – CSP забранява вградените обработчици)
+  document.addEventListener("error", (e) => { const t = e.target; if (t && t.tagName === "IMG" && t.dataset.hideErr != null) t.style.visibility = "hidden"; }, true);
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const isOpen = (o) => !["done", "cancelled", "closed", "refunded", "answered"].includes(o.status);
@@ -485,7 +488,7 @@
         ].filter(Boolean).join("");
         const models = p.cat === "accessories" && p.models.length ? ` · ${esc(modelName(p.models[0]))}${p.models.length > 1 ? ` +${p.models.length - 1}` : ""}` : "";
         return head + `<div class="adm-pickrow ${picked.has(p.slug) ? "is-picked" : ""}"><label class="adm-pick" title="Маркирай"><input type="checkbox" data-pick="${p.slug}" ${picked.has(p.slug) ? "checked" : ""}></label><button class="adm-item ${sel === p ? "on" : ""}" data-slug="${p.slug}">
-          <span class="adm-item__img">${imgOf(p) ? `<img src="${esc(thumb(imgOf(p)))}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">` : ""}</span>
+          <span class="adm-item__img">${imgOf(p) ? `<img src="${esc(thumb(imgOf(p)))}" alt="" loading="lazy" data-hide-err>` : ""}</span>
           <span class="adm-item__txt"><small class="adm-item__brand">${esc(p.brandLabel)} · ${CAT[p.cat]}${p.sub && p.cat === "accessories" ? " · " + esc(p.sub) : ""}</small>
             <b>${esc(nameOf(p))}</b>
             <small>${min == null ? "при запитване" : min === max ? eur(min) : `${eur(min)} – ${eur(max)}`}${p.variants.length > 1 ? ` · ${p.variants.length} варианта` : ""}${models}</small>
@@ -617,7 +620,7 @@
     const newMode = O.labels.newAdd.includes(p.slug) ? "on" : O.labels.newRemove.includes(p.slug) ? "off" : "auto";
     box.innerHTML = `
       <div class="adm-edit__head">
-        <div class="adm-edit__img">${imgOf(p) ? `<img src="${esc(thumb(imgOf(p)))}" alt="" onerror="this.style.visibility='hidden'">` : ""}</div>
+        <div class="adm-edit__img">${imgOf(p) ? `<img src="${esc(thumb(imgOf(p)))}" alt="" data-hide-err>` : ""}</div>
         <div class="adm-edit__title"><small class="muted">${esc(p.brandLabel)} · ${CAT[p.cat]}${p.sub ? " · " + esc(p.sub) : ""}</small><h2>${esc(nameOf(p))}</h2>
           <div class="adm-facts">
             <span><small>Цена в сайта</small><b>${(() => { const a = prMin(p), b = prMax(p); return a == null ? "при запитване" : a === b ? eur(a) : eur(a) + " – " + eur(b); })()}</b></span>
@@ -637,7 +640,7 @@
           <textarea class="input" id="edDesc" rows="5" maxlength="4000" placeholder="${esc(p.desc || "Напиши описание – предимства, какво има в кутията, гаранция…")}">${esc(edOf(p).d || "")}</textarea></label>
         <div class="field"><span>Снимки <small class="muted">(главна + галерия; JPG/PNG/WebP – намаляват се автоматично${p.variants.length > 1 ? "; снимка за отделен цвят/вариант – натисни снимката му в таблицата по-долу" : ""})</small></span>
           <div class="adm-photos" id="edPhotos">
-            <figure class="adm-photo adm-photo--main"><img src="${esc(thumb(imgOf(p)) || "")}" alt="" onerror="this.style.visibility='hidden'"><figcaption>Главна${p.variants.length > 1 ? " (за всички варианти)" : ""}${edOf(p).img ? ` · <button class="link-btn" data-edimg-reset>оригинал</button>` : ""}</figcaption>
+            <figure class="adm-photo adm-photo--main"><img src="${esc(thumb(imgOf(p)) || "")}" alt="" data-hide-err><figcaption>Главна${p.variants.length > 1 ? " (за всички варианти)" : ""}${edOf(p).img ? ` · <button class="link-btn" data-edimg-reset>оригинал</button>` : ""}</figcaption>
               <label class="adm-photo__btn">Смени<input type="file" accept="image/*" data-up="main" hidden></label></figure>
             ${(edOf(p).gal || []).map((u, i) => `<figure class="adm-photo"><img src="${esc(thumb(u))}" alt=""><figcaption>
               <button class="link-btn" data-galmv="${i}" title="Направи главна">главна</button> · <button class="link-btn" data-galdel="${i}">изтрий</button></figcaption></figure>`).join("")}
@@ -670,7 +673,7 @@
       <div class="adm-table-wrap"><table class="adm-table adm-vtable">
         <thead><tr><th></th><th>Вариант</th><th>Цена в каталога</th><th>Нова цена</th><th>Намаление</th><th>Наличност</th><th>Крайна цена</th></tr></thead>
         <tbody>${variantsOf(p).map((v) => `<tr data-id="${v.id}" class="${v.deleted ? "adm-vdel" : ""}${v.isNew ? " adm-vnew" : ""}">
-          <td class="adm-vimg"><input type="checkbox" class="adm-vpick" data-vpick="${v.id}" aria-label="Маркирай варианта"><label title="Смени снимката на този вариант">${imgOf(p, v) ? `<img src="${esc(thumb(imgOf(p, v)))}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">` : "<span>+</span>"}<input type="file" accept="image/*" data-up="v" data-vid="${v.id}" hidden></label>
+          <td class="adm-vimg"><input type="checkbox" class="adm-vpick" data-vpick="${v.id}" aria-label="Маркирай варианта"><label title="Смени снимката на този вариант">${imgOf(p, v) ? `<img src="${esc(thumb(imgOf(p, v)))}" alt="" loading="lazy" data-hide-err>` : "<span>+</span>"}<input type="file" accept="image/*" data-up="v" data-vid="${v.id}" hidden></label>
             ${edOf(p).vimg?.[v.id] ? `<button class="link-btn" data-vreset="${v.id}">оригинал</button>` : ""}</td>
           <td class="adm-vcell"><div class="adm-vcell__head"><b>${esc(v.label)}</b>${v.deleted ? `<button class="adm-rowact" data-vrestore="${v.id}" title="Възстанови варианта">↺</button>`
             : `<button class="adm-rowact adm-rowact--del" data-vdelete="${v.id}" title="Изтрий варианта" aria-label="Изтрий варианта"><svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>`}</div>${v.isNew ? ` <i class="adm-chip adm-chip--blue">нов</i>` : ""}${v.deleted ? ` <i class="adm-chip adm-chip--red">изтрит</i>` : ""}
@@ -1685,8 +1688,9 @@
       .sign{display:flex;gap:40px;margin-top:40px} .sign div{flex:1} .sign span{display:block;border-bottom:1px solid #111;height:34px} @media print{body{padding:0}}
       .wt td:nth-last-child(-n+3),.wt th:nth-last-child(-n+3){text-align:left} .mono{font-family:Consolas,monospace;letter-spacing:.04em} .terms ol{margin:0;padding-left:18px;font-size:11px;color:#333} .terms li{margin:2px 0}
       .svc td{height:26px;border:1px solid #ccc} .svc th{border:1px solid #ccc;font-size:11px} .svc td:nth-last-child(-n+3),.svc th:nth-last-child(-n+3){text-align:left}
-    </style></head><body>${body}<script>window.onload=()=>{window.print()}<\/script></body></html>`);
+    </style></head><body>${body}</body></html>`);
     w.document.close();
+    setTimeout(() => { try { w.focus(); w.print(); } catch {} }, 400); // без вграден скрипт (CSP)
   }
 
   /* ===== ГАРАНЦИОННИ КАРТИ ===== */
