@@ -194,6 +194,9 @@
     chip: '<rect x="6" y="6" width="12" height="12" rx="1"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/>',
     wrench: '<path d="M14.7 6.3a4 4 0 0 0 5 5L22 14l-8 8-2.3-2.3a4 4 0 0 0-5-5L2 10l8-8z"/>',
     arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+    user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+    box: '<path d="M21 8 12 3 3 8v8l9 5 9-5V8z"/><path d="m3 8 9 5 9-5M12 13v8"/>',
+    bolt: '<path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z"/>',
     check: '<path d="m5 12 5 5L20 7"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
     eye: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
@@ -1599,7 +1602,7 @@ ${showPL ? plSection() : ""}
   /* ================= НОВИ ФУНКЦИИ (v89): моят телефон, намери телефон, размер, резервация, оценка по снимка ================= */
   let MY_TMP = ""; // без съгласие за „Предпочитания“ моделът се помни само до затваряне на страницата
   const myModel = () => store.get("mymodel", "") || MY_TMP;
-  const setMyModel = (k) => { MY_TMP = k; store.set("mymodel", k); };
+  const setMyModel = (k) => { MY_TMP = k; store.set("mymodel", k); if (ACC.user && ACC.user.model !== k) accSync({ model: k }); };
   const PL_ALL = () => window.REPAIR_PRICES || [];
   const plName = (r) => (r.m.toLowerCase().startsWith(r.b.toLowerCase()) ? r.m : `${r.b} ${r.m}`);
   const plCell = (v) => (v === "" || v == null ? "по запитване" : `${v} €`);
@@ -2821,7 +2824,7 @@ ${showPL ? plSection() : ""}
       }
       track("Записан час за сервиз");
       const r2 = data.ref || ref;
-      store.set("orders", [...store.get("orders", []), { num: r2, phone: fd.phone, date: new Date().toISOString(), text }].slice(-20));
+      store.set("orders", [...store.get("orders", []), { num: r2, phone: fd.phone, date: new Date().toISOString(), text }].slice(-20)); accLinkNew();
       f.outerHTML = `<div class="form-card success">
         <div class="success__check">${icon("check")}</div>
         <h2>Часът е запазен</h2>
@@ -2847,11 +2850,11 @@ ${showPL ? plSection() : ""}
       <div class="legal">
         <div class="legal__nav">
           <nav aria-label="Правна информация">${LEGAL_ORDER.filter(([k]) => LEGAL[k]).map(([k, n]) => `<a href="#/legal/${k}" class="${k === key ? "active" : ""}">${esc(n)}</a>`).join("")}</nav>
-          <div class="legal__toc"><h4>На тази страница</h4>${d.sections.map((s, i) => `<a href="#/legal/${key}#${sid(i)}">${esc(s.h)}</a>`).join("")}</div>
+          <div class="legal__toc"><h4>На тази страница</h4>${d.sections.map((s, i) => `<a href="#/legal/${key}#${esc(s.id || sid(i))}">${esc(s.h)}</a>`).join("")}</div>
         </div>
         <article class="legal__body">
           <h1>${esc(d.title)}</h1><p class="lead muted">${esc(d.intro)}</p>
-          ${d.sections.map((s, i) => `<section id="${sid(i)}"><h2>${esc(s.h)}</h2>${s.p.map((x) => `<p>${esc(x)}</p>`).join("")}</section>`).join("")}
+          ${d.sections.map((s, i) => `<section id="${esc(s.id || sid(i))}"><h2>${esc(s.h)}</h2>${s.p.map((x) => `<p>${esc(x)}</p>`).join("")}</section>`).join("")}
           <div class="help-box"><b>Нужда от съдействие?</b><a href="mailto:${esc(S.email)}">${esc(S.email)}</a><a href="tel:${tel}">${esc(S.phone)}</a></div>
         </article>
       </div>
@@ -3155,6 +3158,13 @@ ${showPL ? plSection() : ""}
       </form>`);
     const f = $("#checkoutForm");
     let lastCourier = null, promo = null, office = null, quote = null, quoteKey = "";
+    if (ACC.user) { // попълване от профила
+      const u = ACC.user, a = u.address || {}, set = (n, v) => { if (v && f[n] && !f[n].value) f[n].value = v; };
+      set("name", u.name); set("phone", u.phone); set("email", u.email);
+      if (u.invoice?.company) { f.inv.checked = true; $("#invBox").hidden = false; set("invCo", u.invoice.company); set("invEik", u.invoice.eik); set("invVat", u.invoice.vat); set("invMol", u.invoice.mol); set("invAddr", u.invoice.address); }
+      const rv = { econt: "Еконт", speedy: "Спиди", pickup: "pickup" }[a.method];
+      if (rv) setTimeout(() => { const r = f.querySelector(`[name=recv][value="${rv}"]`); if (r && !r.checked) { r.checked = true; r.dispatchEvent(new Event("change", { bubbles: true })); } set("city", a.city); set("addr", a.street); }, 0);
+    }
     const promoDisc = (sub) => {
       if (!promo) return 0;
       const elig = cartLines().reduce((s, l) => { const { p, v } = lineInfo(l); return s + (promo.scope === "all" || p.cat === promo.scope ? v.price * l.qty : 0); }, 0);
@@ -3308,7 +3318,7 @@ ${showPL ? plSection() : ""}
       const ref = typeof sent === "string" ? sent : num;
       const orders = store.get("orders", []);
       orders.push({ num: ref, phone: fd.phone, date: new Date().toISOString(), text });
-      store.set("orders", orders.slice(-20));
+      store.set("orders", orders.slice(-20)); accLinkNew();
       state.cart = []; saveState("cart"); renderCart();
       $("#modalBox").innerHTML = `<button class="icon-btn modal__close" data-close aria-label="Затвори">${icon("close")}</button>
         <div class="success">
@@ -3401,6 +3411,7 @@ ${showPL ? plSection() : ""}
       if (silent && sig === lastSig) return;
       lastSig = sig;
       if (!silent) track("Проследяване");
+      if (!silent && ACC.user && !ACC.orders.some((o) => o.ref === data.ref)) accApi({ action: "link", refs: [{ ref: data.ref, phone }] }).then((d) => { ACC.orders = d.orders || ACC.orders; }).catch(() => {});
       const d = (s) => new Date(s).toLocaleString("bg-BG", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
       const kind = data.type === "order" ? "Поръчка" : data.type === "repair" ? "Ремонт" : "Запитване";
       const done = ["done", "cancelled"].includes(data.status);
@@ -3482,6 +3493,7 @@ ${showPL ? plSection() : ""}
     if (i > -1) state.favs.splice(i, 1);
     else { state.favs.unshift(slug); toast("♥ Добавено в любими"); bump("#favBtn"); }
     saveState("favs"); renderFavs(); syncButtons();
+    accSync({ favs: state.favs });
   }
   function toggleCompare(slug) {
     const i = state.compare.indexOf(slug);
@@ -3750,7 +3762,7 @@ ${showPL ? plSection() : ""}
       } catch {}
       track("Trade-in заявка");
       if (!ref) { btn.disabled = false; btn.innerHTML = `${icon("mail")} Изпрати за оферта`; f.querySelector(".book__msg").innerHTML = `Не успяхме да изпратим заявката. Опитай пак или се обади на <a href="tel:${esc(S.phoneIntl)}">${esc(S.phone)}</a>.`; return; }
-      store.set("orders", [...store.get("orders", []), { num: ref, phone: fd.phone, date: new Date().toISOString(), text }].slice(-20));
+      store.set("orders", [...store.get("orders", []), { num: ref, phone: fd.phone, date: new Date().toISOString(), text }].slice(-20)); accLinkNew();
       f.outerHTML = `<div class="form-card success"><div class="success__check">${icon("check")}</div><h2>Заявката е изпратена</h2>
         <p>Номер: <b>${esc(ref)}</b>. Ще получиш оферта${fd.email ? " по имейл" : ""} – обикновено в работното време до няколко часа.</p>
         <a class="btn btn--ghost" href="${trackLink(ref, fd.phone)}">${icon("search")} Проследи заявката</a> <a class="btn btn--primary" href="#/c/phones">Разгледай новите телефони</a></div>`;
@@ -4016,6 +4028,8 @@ ${showPL ? plSection() : ""}
       case "faq": pageFaq(); break;
       case "moyat-telefon": pageMyPhone(); break;
       case "nameri": pageFinder(); break;
+      case "vhod": pageLogin(q); break;
+      case "profil": pageProfile(); break;
       case "guides": parts[1] ? pageGuide(parts[1]) : pageGuides(); break;
       case "blog": parts[1] ? pagePost(parts[1]) : pageBlog(q.get("tag")); break;
       default: pageNotFound();
@@ -4169,7 +4183,8 @@ ${showPL ? plSection() : ""}
     $("#fab").innerHTML = "";
     $("#menuBody").innerHTML = `
       ${window.CATEGORIES.map((c) => `<a href="#/c/${c.key}"><img src="${esc(c.img)}" alt="">${esc(c.name)}</a>`).join("")}
-      <hr><a href="#/service">${icon("wrench")} Сервиз и ремонти</a><a href="#/inquiries">${icon("mail")} Запитвания</a>
+      <hr><a href="#/profil">${icon("user")} Моят профил</a><a href="#/track">${icon("box")} Проследи поръчка</a>
+      <a href="#/service">${icon("wrench")} Сервиз и ремонти</a><a href="#/inquiries">${icon("mail")} Запитвания</a>
       <a href="#/blog">${icon("star")} Блог</a><a href="#/guides">${icon("star")} Ръководства и съвети</a><a href="#/faq">${icon("check")} Въпроси и отговори</a><a href="#/about">${icon("store")} За нас</a>
       <a href="#/compare">${icon("swap")} Сравнение</a><a href="#/contact">${icon("pin")} Контакти</a>
       <button data-open-chat>${icon("mail")} Чат с асистента</button>
@@ -4194,6 +4209,12 @@ ${showPL ? plSection() : ""}
     };
     $("#themeToggle").addEventListener("click", toggle);
     document.addEventListener("click", (e) => { if (e.target.closest("#themeToggle2")) toggle(); });
+    document.addEventListener("click", async (e) => {
+      if (e.target.closest("[data-open-favs]")) openDrawer("favDrawer");
+      const eye = e.target.closest("[data-pweye]");
+      if (eye) { const i = eye.previousElementSibling; i.type = i.type === "password" ? "text" : "password"; eye.setAttribute("aria-label", i.type === "password" ? "Покажи паролата" : "Скрий паролата"); }
+      if (e.target.closest("[data-acclogout]")) { try { await accApi({ action: "logout" }); } catch {} accApply({ user: null, orders: [] }); toast("Излезе от профила"); go("#/"); }
+    });
   }
 
   /* ---------- събития ---------- */
@@ -4281,6 +4302,226 @@ ${showPL ? plSection() : ""}
     });
   }
 
+
+  /* ---------- профил на клиента ---------- */
+  const ACC = { user: null, orders: [], mail: false, ready: false };
+  const accApi = async (body) => {
+    const r = await fetch("/api/account", body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), credentials: "same-origin" } : { credentials: "same-origin" });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw Object.assign(new Error(d.error || "Грешка. Опитай пак."), { status: r.status, code: d.error });
+    return d;
+  };
+  const localRefs = () => store.get("orders", []).filter((o) => o.num && o.phone).map((o) => ({ ref: o.num, phone: o.phone }));
+  function accApply(d) {
+    ACC.user = d.user || null;
+    if (d.orders) ACC.orders = d.orders;
+    if ("mail" in d) ACC.mail = !!d.mail;
+    ACC.ready = true;
+    store.set("acc", ACC.user ? 1 : 0);
+    if (ACC.user) {
+      const merged = [...new Set([...(ACC.user.favs || []), ...state.favs])];
+      if (merged.length !== state.favs.length) { state.favs = merged; saveState("favs"); renderFavs(); syncButtons(); }
+      if (ACC.user.model && !myModel()) setMyModel(ACC.user.model);
+    }
+    renderAccBtn();
+  }
+  function renderAccBtn() {
+    const b = $("#accBtn"); if (!b) return;
+    const u = ACC.user;
+    b.classList.toggle("is-in", !!u);
+    b.setAttribute("aria-label", u ? "Моят профил" : "Вход и регистрация");
+    b.title = u ? "Моят профил" : "Вход и регистрация";
+    const ini = u ? (u.name || u.email).trim().charAt(0).toUpperCase() : "";
+    b.innerHTML = u ? `<span class="acc-ini">${esc(ini)}</span>` : icon("user");
+  }
+  let accSyncT = 0;
+  function accSync(patch) {
+    if (!ACC.user) return;
+    Object.assign(ACC.user, patch);
+    clearTimeout(accSyncT);
+    accSyncT = setTimeout(() => accApi({ action: "update", ...patch }).catch(() => {}), 700);
+  }
+  function accLinkNew() {
+    if (!ACC.user) return;
+    accApi({ action: "link", refs: localRefs().slice(-3) }).then((d) => { ACC.orders = d.orders || ACC.orders; }).catch(() => {});
+  }
+  async function accLoad() {
+    if (!store.get("acc", 0)) { ACC.ready = true; return renderAccBtn(); }
+    try { accApply(await accApi()); } catch { ACC.ready = true; renderAccBtn(); }
+  }
+
+  function pageLogin(q) {
+    if (ACC.user && !q.get("reset")) return go("#/profil");
+    const reset = q.get("reset") || "";
+    const tab = reset ? "reset" : q.get("tab") === "reg" ? "reg" : "in";
+    setTitle(tab === "reg" ? "Регистрация" : "Вход");
+    view.innerHTML = `<section class="container page acc">
+      ${crumbs([["Профил"]])}
+      <div class="acc-wrap">
+        <div class="acc-hero">
+          <span class="eyebrow">Профил в GDMobil</span>
+          <h1>Всичко за твоя телефон – на едно място</h1>
+          <ul class="acc-perks">
+            <li>${icon("box")}<span><b>Поръчки и ремонти</b><small>Статусът на всяка заявка, без да търсиш номера</small></span></li>
+            <li>${icon("heart")}<span><b>Любими навсякъде</b><small>На телефона и на компютъра</small></span></li>
+            <li>${icon("mobile")}<span><b>Моят телефон</b><small>Калъфи, протектори и цени за ремонт само за твоя модел</small></span></li>
+            <li>${icon("bolt")}<span><b>По-бърза поръчка</b><small>Данните за доставка и фактура се попълват сами</small></span></li>
+          </ul>
+        </div>
+        <div class="form-card acc-card">
+          ${reset ? "" : `<div class="seg acc-tabs" role="radiogroup" aria-label="Вход или регистрация"><label><input type="radio" name="acctab" value="in" ${tab === "in" ? "checked" : ""}><span>Вход</span></label><label><input type="radio" name="acctab" value="reg" ${tab === "reg" ? "checked" : ""}><span>Регистрация</span></label></div>`}
+          <form id="accForm" novalidate></form>
+          <p class="small acc-msg" id="accMsg" role="alert" aria-live="polite"></p>
+        </div>
+      </div>
+    </section>`;
+    const f = $("#accForm"), msg = $("#accMsg");
+    const pw = (name, label, auto) => `<label class="field"><span>${label}</span><span class="pw"><input class="input" name="${name}" type="password" required minlength="8" autocomplete="${auto}"><button type="button" class="pw__eye" data-pweye aria-label="Покажи паролата">${icon("eye")}</button></span></label>`;
+    const mail = `<label class="field"><span>Имейл</span><input class="input" name="email" type="email" required autocomplete="email" inputmode="email"></label>`;
+    const forms = {
+      in: `<h2>Влез в профила</h2>${mail}${pw("password", "Парола", "current-password")}
+        <button class="btn btn--primary btn--block btn--lg" type="submit">Вход</button>
+        <button type="button" class="link-btn acc-forgot" data-accforgot>Забравена парола?</button>`,
+      reg: `<h2>Създай профил</h2>
+        <div class="two"><label class="field"><span>Име</span><input class="input" name="name" autocomplete="name" maxlength="80"></label>
+        <label class="field"><span>Телефон</span><input class="input" name="phone" type="tel" autocomplete="tel" maxlength="30"></label></div>
+        ${mail}${pw("password", "Парола <small class=\"muted\">(поне 8 знака)</small>", "new-password")}
+        <label class="check"><input type="checkbox" name="marketing"><span>Искам да получавам оферти и новини по имейл (по избор)</span></label>
+        <label class="check check--consent"><input type="checkbox" name="consent" required><span>Съгласен/на съм с <a href="#/legal/terms" target="_blank">общите условия</a> и съм прочел/а <a href="#/legal/privacy#profil" target="_blank">политиката за поверителност</a>. *</span></label>
+        <button class="btn btn--primary btn--block btn--lg" type="submit">Създай профил</button>`,
+      forgot: `<h2>Нова парола</h2><p class="muted small">Въведи имейла от профила – ще ти изпратим връзка за нова парола (важи 1 час).</p>${mail}
+        <button class="btn btn--primary btn--block btn--lg" type="submit">Изпрати връзка</button>
+        <button type="button" class="link-btn acc-forgot" data-acctab="in">← Обратно към вход</button>`,
+      reset: `<h2>Избери нова парола</h2>${pw("password", "Нова парола <small class=\"muted\">(поне 8 знака)</small>", "new-password")}
+        <button class="btn btn--primary btn--block btn--lg" type="submit">Запази и влез</button>`,
+    };
+    let mode = tab;
+    const show = (m) => { mode = m; f.innerHTML = forms[m]; msg.textContent = ""; msg.className = "small acc-msg"; f.querySelector("input")?.focus({ preventScroll: true }); };
+    show(tab);
+    view.addEventListener("change", (e) => { if (e.target.name === "acctab") show(e.target.value); });
+    view.addEventListener("click", (e) => {
+      if (e.target.closest("[data-accforgot]")) show("forgot");
+      const t = e.target.closest("[data-acctab]"); if (t) { show(t.dataset.acctab); const r = view.querySelector(`[name=acctab][value=${t.dataset.acctab}]`); if (r) r.checked = true; }
+    });
+    f.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!f.reportValidity()) return;
+      const fd = Object.fromEntries(new FormData(f)), btn = f.querySelector("[type=submit]"), txt = btn.textContent;
+      btn.disabled = true; btn.textContent = "Момент…"; msg.textContent = "";
+      try {
+        if (mode === "forgot") {
+          await accApi({ action: "forgot", email: fd.email });
+          msg.className = "small acc-msg ok"; msg.textContent = "Ако има профил с този имейл, изпратихме връзка за нова парола. Провери и папка „Спам“.";
+        } else {
+          const body = mode === "reset" ? { action: "reset", token: reset, password: fd.password }
+            : mode === "reg" ? { action: "register", email: fd.email, password: fd.password, name: fd.name, phone: fd.phone, marketing: !!fd.marketing, consent: !!fd.consent, favs: state.favs, model: myModel() || "", refs: localRefs() }
+            : { action: "login", email: fd.email, password: fd.password, favs: state.favs, model: myModel() || "", refs: localRefs() };
+          accApply(await accApi(body));
+          track(mode === "reg" ? "Регистрация" : "Вход в профила");
+          toast(mode === "reg" ? "Профилът е създаден" : "Добре дошъл обратно");
+          go("#/profil");
+        }
+      } catch (err) {
+        msg.className = "small acc-msg err";
+        msg.textContent = err.code === "nomail" ? `Смяната на паролата по имейл още не е включена. Обади се на ${S.phone} и ще помогнем.` : err.message;
+      } finally { btn.disabled = false; btn.textContent = txt; }
+    });
+  }
+
+  function pageProfile() {
+    if (!ACC.ready) { view.innerHTML = `<section class="container page"><p class="muted">Зареждане…</p></section>`; return accLoad().then(() => location.hash.startsWith("#/profil") && pageProfile()); }
+    if (!ACC.user) return go("#/vhod");
+    const u = ACC.user, a = u.address || {};
+    const first = (u.name || "").split(" ")[0];
+    setTitle("Моят профил");
+    const k = myModel(), mName = MODEL_NAMES[k] || "";
+    const favs = state.favs.map((x) => BY_SLUG.get(x)).filter(Boolean);
+    const TYPE = { order: ["Поръчка", "box"], repair: ["Ремонт", "wrench"], inquiry: ["Запитване", "mail"], withdrawal: ["Отказ", "swap"] };
+    const done = (o) => ["done", "cancelled", "closed", "refunded"].includes(o.status);
+    const active = ACC.orders.filter((o) => !done(o));
+    view.innerHTML = `<section class="container page acc">
+      ${crumbs([["Моят профил"]])}
+      <div class="acc-top">
+        <div class="acc-avatar">${esc((u.name || u.email).charAt(0).toUpperCase())}</div>
+        <div><span class="eyebrow">Моят профил</span><h1>${first ? `Здравей, ${esc(first)}` : "Здравей!"}</h1><p class="muted">${esc(u.email)}</p></div>
+        <button type="button" class="btn btn--ghost acc-out" data-acclogout>${icon("close")} Изход</button>
+      </div>
+      <div class="acc-stats">
+        <a href="#acc-orders" class="acc-stat"><b>${active.length}</b><span>${active.length === 1 ? "активна заявка" : "активни заявки"}</span></a>
+        <button type="button" class="acc-stat" data-open-favs><b>${favs.length}</b><span>любими</span></button>
+        <a href="#/moyat-telefon" class="acc-stat"><b>${mName ? icon("mobile") : "—"}</b><span>${mName ? esc(mName) : "избери модела си"}</span></a>
+      </div>
+
+      <div class="pd-section" id="acc-orders"><div class="section__head"><div><span class="eyebrow">История</span><h2>Поръчки и ремонти</h2></div><a class="link" href="#/track">Проследи по номер ${icon("arrow")}</a></div>
+        ${ACC.orders.length ? `<div class="acc-orders">${ACC.orders.map((o) => `<a class="acc-order${done(o) ? " is-done" : ""}" href="#/track?ref=${encodeURIComponent(o.ref)}&phone=${o.phone4}">
+            <span class="acc-order__ic">${icon((TYPE[o.type] || TYPE.inquiry)[1])}</span>
+            <span class="acc-order__main"><small>${(TYPE[o.type] || TYPE.inquiry)[0]} · ${esc(o.ref)} · ${new Date(o.createdAt).toLocaleDateString("bg-BG")}</small>
+              <b>${esc(o.items.length ? o.items.map((i) => i.name + (i.qty > 1 ? " ×" + i.qty : "")).join(", ") : o.device || o.title || "Заявка")}</b></span>
+            <span class="acc-order__st"><span class="badge-st st-${esc(o.status)}">${esc(o.statusLabel)}</span>${o.total != null ? `<b>${eur(o.total)}</b>` : ""}</span></a>`).join("")}</div>`
+        : `<div class="acc-empty">${icon("box")}<p><b>Още нямаш заявки в профила.</b><br><span class="muted">Новите поръчки и ремонти се добавят тук сами. Имаш стара заявка? Отвори я от <a href="#/track">Проследяване</a> – ще се появи тук.</span></p></div>`}
+      </div>
+
+      <div class="acc-grid">
+        <form class="form-card" id="accData">
+          <h2>${icon("pin")} Данни за поръчка</h2>
+          <p class="muted small">Попълват се сами при следващата поръчка.</p>
+          <div class="two"><label class="field"><span>Име и фамилия</span><input class="input" name="name" value="${esc(u.name)}" autocomplete="name" maxlength="80"></label>
+          <label class="field"><span>Телефон</span><input class="input" name="phone" type="tel" value="${esc(u.phone)}" autocomplete="tel" maxlength="30"></label></div>
+          <label class="field"><span>Предпочитана доставка</span><select class="input" name="method">${[["", "—"], ["pickup", "От магазина"], ["econt", "Еконт"], ["speedy", "Спиди"]].map(([v, l]) => `<option value="${v}" ${a.method === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+          <div class="two"><label class="field"><span>Населено място</span><input class="input" name="city" value="${esc(a.city)}" autocomplete="address-level2" maxlength="60"></label>
+          <label class="field"><span>Офис или адрес</span><input class="input" name="street" value="${esc(a.street)}" autocomplete="street-address" maxlength="160"></label></div>
+          <label class="check"><input type="checkbox" name="inv" ${u.invoice ? "checked" : ""}><span>Пазя данни за фактура</span></label>
+          <div class="inv-box" ${u.invoice ? "" : "hidden"} data-invbox>
+            <div class="two"><label class="field"><span>Фирма / име</span><input class="input" name="invCo" value="${esc(u.invoice?.company || "")}" maxlength="160"></label>
+            <label class="field"><span>ЕИК / БУЛСТАТ</span><input class="input" name="invEik" value="${esc(u.invoice?.eik || "")}" inputmode="numeric" maxlength="13"></label></div>
+            <div class="two"><label class="field"><span>ДДС номер</span><input class="input" name="invVat" value="${esc(u.invoice?.vat || "")}" maxlength="20"></label>
+            <label class="field"><span>МОЛ</span><input class="input" name="invMol" value="${esc(u.invoice?.mol || "")}" maxlength="120"></label></div>
+            <label class="field"><span>Адрес по регистрация</span><input class="input" name="invAddr" value="${esc(u.invoice?.address || "")}" maxlength="240"></label>
+          </div>
+          <label class="check"><input type="checkbox" name="marketing" ${u.marketing ? "checked" : ""}><span>Оферти и новини по имейл</span></label>
+          <button class="btn btn--primary" type="submit">Запази</button>
+          <p class="small acc-msg" aria-live="polite"></p>
+        </form>
+        <div class="acc-side">
+          ${favs.length ? `<div class="form-card"><h2>${icon("heart")} Любими</h2><div class="acc-favs">${favs.slice(0, 6).map((p) => `<a href="#/p/${p.slug}" class="acc-fav"><img src="${esc(full(p.img))}" alt="" loading="lazy"><span>${esc(p.name)}</span><b>${p.min != null ? eur(p.min) : ""}</b></a>`).join("")}</div>${favs.length > 6 ? `<button type="button" class="link-btn" data-open-favs>Всички ${favs.length} →</button>` : ""}</div>` : ""}
+          <form class="form-card" id="accPw">
+            <h2>${icon("shield")} Парола</h2>
+            <label class="field"><span>Текуща парола</span><input class="input" name="current" type="password" required autocomplete="current-password"></label>
+            <label class="field"><span>Нова парола <small class="muted">(поне 8 знака)</small></span><input class="input" name="password" type="password" required minlength="8" autocomplete="new-password"></label>
+            <button class="btn btn--ghost" type="submit">Смени паролата</button>
+            <p class="small acc-msg" aria-live="polite"></p>
+          </form>
+          <details class="form-card acc-del"><summary>Изтрий профила</summary>
+            <form id="accDel"><p class="small muted">Профилът, любимите и запазените данни се изтриват веднага. Поръчките остават в магазина, колкото изисква законът (счетоводство и гаранция).</p>
+            <label class="field"><span>Парола за потвърждение</span><input class="input" name="password" type="password" required autocomplete="current-password"></label>
+            <button class="btn btn--ghost acc-del__btn" type="submit">Изтрий профила завинаги</button><p class="small acc-msg" aria-live="polite"></p></form>
+          </details>
+        </div>
+      </div>
+    </section>`;
+    const say = (form, t, ok) => { const m = form.querySelector(".acc-msg"); m.className = "small acc-msg " + (ok ? "ok" : "err"); m.textContent = t; };
+    const dataF = $("#accData");
+    dataF.inv.addEventListener("change", () => { dataF.querySelector("[data-invbox]").hidden = !dataF.inv.checked; });
+    dataF.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const fd = Object.fromEntries(new FormData(dataF));
+      const patch = { name: fd.name, phone: fd.phone, marketing: !!fd.marketing, address: { method: fd.method, city: fd.city, street: fd.street },
+        invoice: fd.inv ? { company: fd.invCo, eik: fd.invEik, vat: fd.invVat, mol: fd.invMol, address: fd.invAddr } : null };
+      try { const d = await accApi({ action: "update", ...patch }); ACC.user = d.user; renderAccBtn(); say(dataF, "Запазено ✓", true); } catch (err) { say(dataF, err.message); }
+    });
+    const pwF = $("#accPw");
+    pwF.addEventListener("submit", async (e) => {
+      e.preventDefault(); if (!pwF.reportValidity()) return;
+      try { await accApi({ action: "password", current: pwF.current.value, password: pwF.password.value }); pwF.reset(); say(pwF, "Паролата е сменена ✓", true); } catch (err) { say(pwF, err.message); }
+    });
+    const delF = $("#accDel");
+    delF.addEventListener("submit", async (e) => {
+      e.preventDefault(); if (!delF.reportValidity()) return;
+      if (!confirm("Сигурен ли си? Профилът ще бъде изтрит завинаги.")) return;
+      try { await accApi({ action: "delete", password: delF.password.value }); accApply({ user: null, orders: [] }); toast("Профилът е изтрит"); go("#/"); } catch (err) { say(delF, err.message); }
+    });
+  }
+
   /* ---------- старт ---------- */
   initTheme();
   renderStatic();
@@ -4292,6 +4533,7 @@ ${showPL ? plSection() : ""}
   initChat();
   initAnalytics();
   consentBar();
+  accLoad();
   router();
   function onAcc(groups) {
     if (ACC_READY) return;
