@@ -27,6 +27,8 @@
       if (prices[v[0]] != null && prices[v[0]] !== "") v[5] = Number(prices[v[0]]);
       if (stock[v[0]] === 0 || stock[g.s] === 0) v[9] = 0;
     }));
+    const soon = new Set(Array.isArray(o.soon) ? o.soon : []); // „Очаква се“ от админ панела
+    groups.forEach((g) => { if (soon.has(g.s)) g.so = 1; });
     const ed = o.edits && typeof o.edits === "object" ? o.edits : {};
     const ok = (u) => typeof u === "string" && /^(media\/[a-z0-9]+\.(webp|jpg|png)|https:\/\/[^\s"'<>]+)$/.test(u);
     const gal = (e) => (Array.isArray(e.gal) ? e.gal.filter(ok) : null);
@@ -34,6 +36,7 @@
       const e = ed[g.s]; if (!e) return;
       if (e.n && String(e.n).trim()) g.n = String(e.n).trim();
       if (typeof e.d === "string" && e.d.trim()) g.d = e.d.trim();
+      if (/^[A-G]$/.test(e.ec || "")) g.ec = e.ec; else if (e.ec === "-") delete g.ec; // енергиен клас от админ панела ("-" = без етикет)
       const gl = gal(e);
       g.v.forEach((v) => {
         const vi = e.vimg && e.vimg[v[0]];
@@ -94,6 +97,7 @@
       C.items.forEach((i) => {
         if (prices[i.i] != null && prices[i.i] !== "") i.p = Number(prices[i.i]);
         if (stock[i.i] === 0 || stock[i.s] === 0) i.st = 0;
+        if (Array.isArray(o.soon) && o.soon.includes(i.s)) i.so = 1;
       });
     }
     // 4) блог от админ панела (замества статиите в assets/content.js); черновите не се показват

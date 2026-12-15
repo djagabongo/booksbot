@@ -99,7 +99,7 @@
   const addGroup = (g) => {
     if (BY_SLUG.has(g.s)) return;
     addProduct({
-      kind: "g", slug: g.s, name: g.n, brand: g.b, cat: g.c, mk: g.mk, specs: g.sp || {}, sub: g.sc, compat: g.cm, desc: g.d,
+      kind: "g", slug: g.s, name: g.n, brand: g.b, cat: g.c, mk: g.mk, ec: g.ec || "", soon: !!g.so, specs: g.sp || {}, sub: g.sc, compat: g.cm, desc: g.d,
       variants: g.v.map((a) => ({ id: a[0], storage: a[1], ram: a[2], color: a[3], conn: a[4], base: a[5], img: a[6], code: a[7], disc: a[8], stock: a[9], gal: a[10] || [], old: a[11], model: a[12] || "", vmk: a[13] || "" })),
     });
   };
@@ -108,7 +108,7 @@
   let ACC_READY = false;
   for (const i of C.items) {
     addProduct({
-      kind: "i", slug: i.s, name: i.n, brand: i.b, cat: i.c, sub: i.sc, compat: i.cm, desc: i.d, specs: {},
+      kind: "i", slug: i.s, name: i.n, brand: i.b, cat: i.c, soon: !!i.so, sub: i.sc, compat: i.cm, desc: i.d, specs: {},
       variants: [{ id: i.i, base: i.p, disc: i.dc, stock: i.st, img: i.im, old: i.op, gal: i.gl || [] }],
     });
   }
@@ -226,6 +226,11 @@
   const DUAL = !!S.dualUntil && new Date().toISOString().slice(0, 10) <= S.dualUntil;
   const bgn = (n) => (n == null || !DUAL ? "" : new Intl.NumberFormat("bg-BG", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Math.round(n * (S.bgnRate || 1.95583) * 100) / 100) + " лв.");
   const bgnHtml = (n) => (DUAL && n != null ? `<small class="bgn">${bgn(n)}</small>` : "");
+  // енергиен клас по ЕС етикета (Регламент (ЕС) 2023/1669): стрелка в цвета на класа + скала A–G, до цената
+  const EC_COL = { A: "#00a651", B: "#50b848", C: "#bed630", D: "#fff200", E: "#fcb814", F: "#f36f21", G: "#ed1c24" };
+  const ecHtml = (p, sm) => (p.ec && EC_COL[p.ec]
+    ? `<span class="ec${sm ? " ec--sm" : ""}" role="img" aria-label="Енергиен клас ${p.ec} по скала от A до G" title="Енергиен клас ${p.ec} (скала A–G)"><span class="ec__sc" aria-hidden="true"><b>A</b><i></i><b>G</b></span><span class="ec__ar ec--${p.ec}" aria-hidden="true">${p.ec}</span></span>`
+    : "");
   const priceHtml = (p) =>
     p.min == null
       ? `<span class="price price--ask">Цена при запитване</span>`
@@ -236,9 +241,9 @@
     return v.disc ? v.base : Math.round((p.min / (1 - p.disc / 100)) * 100) / 100;
   }
 
-  // телефон без наличен вариант: „Очаква се“ (аксесоарите остават „По заявка“)
-  const isSoon = (p) => p.cat === "phones" && !p.variants.some((v) => v.stock);
-  const stockTxt = (p, v) => (v.stock ? "В наличност" : p.cat === "phones" ? "Очаква се" : "По заявка");
+  // „Очаква се“ – само за продуктите, отбелязани така в админ панела (и само докато нямат наличен вариант)
+  const isSoon = (p) => p.soon && !p.variants.some((v) => v.stock);
+  const stockTxt = (p, v) => (v.stock ? "В наличност" : p.soon ? "Очаква се" : "По заявка");
   // само един етикет – най-важният: намаление > очаква се > ново > хит (по-спокойни карти)
   function badgesHtml(p, cls) {
     const b = p.tags.sale ? `<span class="badge badge--sale">-${p.disc}%</span>`
@@ -294,7 +299,7 @@
         <span class="card__brand">${esc(p.brand || p.sub || "")}</span>
         <a class="card__title" href="${href}">${esc(p.name.replace(new RegExp("^" + p.brand.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\s+", "i"), ""))}</a>
         ${opts}${specChips(p)}
-        <div class="card__foot"><div class="card__price">${priceHtml(p)}</div>${action}</div>
+        <div class="card__foot"><div class="card__price">${priceHtml(p)}${ecHtml(p, true)}</div>${action}</div>
       </div>
     </article>`;
   }
@@ -945,7 +950,7 @@
     return cur.price == null
       ? `<div class="pd__price"><span class="price price--ask">Цена при запитване</span></div>
          <a class="btn btn--primary btn--lg btn--block" href="#/inquiries?topic=${encodeURIComponent(p.name)}">Изпрати запитване</a>`
-      : `<div class="pd__price"><span class="price">${eur(cur.price, true)}</span><small class="muted">с ДДС</small>
+      : `<div class="pd__price"><span class="price">${eur(cur.price, true)}</span><small class="muted">с ДДС</small>${ecHtml(p)}
           ${cur.disc ? `<span class="old" title="Предишна цена">${eur(cur.base, true)}</span>` : ""}${bgnHtml(cur.price)}</div>
          ${cur.disc ? `<p class="low30" data-low30="${cur.id}"></p>` : ""}
          <p class="stock ${cur.stock ? "" : "stock--no"}"><i></i>${stockTxt(p, cur)}</p>

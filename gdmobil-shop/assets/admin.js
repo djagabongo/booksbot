@@ -22,7 +22,7 @@
     : h.startsWith("assets/") || h.startsWith("media/") ? h : /^cs\d+$/.test(h) || noThumb.has(h) ? `assets/img/products/${h}.webp` : `assets/img/products/${h}-sm.webp`);
   const NO_BRAND = "Без марка";
   const PRODUCTS = [
-    ...C.groups.map((g) => ({ slug: g.s, name: g.n, brand: g.b, cat: g.c, kind: "g", mk: g.mk || "", sub: g.sc || "", compat: g.cm || [], specs: g.sp || {},
+    ...C.groups.map((g) => ({ slug: g.s, name: g.n, brand: g.b, cat: g.c, kind: "g", ec: g.ec || "", mk: g.mk || "", sub: g.sc || "", compat: g.cm || [], specs: g.sp || {},
       variants: g.v.map((v) => ({ id: v[0], storage: v[1], ram: v[2], color: v[3], conn: v[4], price: v[5], img: v[6], code: v[7], disc: v[8], stock: v[9], old: v[11], model: v[12] || "", vmk: v[13] || "",
         label: [v[12] && "за " + v[12], v[1], v[2] && v[2] + " RAM", v[3], v[4]].filter(Boolean).join(" · ") || "Стандартен" })) })),
     ...C.items.map((i) => ({ slug: i.s, name: i.n, brand: i.b, cat: i.c, kind: "i", mk: "", sub: i.sc || "", compat: i.cm || [], specs: {},
@@ -67,7 +67,7 @@
   let sel = null; // избран продукт
   const blank = () => ({
     store: {}, labels: { new: [...(L0.new || [])], hot: [...(L0.hot || [])], sale: { ...(L0.sale || {}) }, newAdd: [], newRemove: [] },
-    prices: {}, stock: {}, hidden: [], deleted: [], reviews: {}, checked: {}, analytics: { provider: "" }, edits: {}, vedits: {}, vadd: {}, vdel: [], padd: {},
+    prices: {}, stock: {}, hidden: [], deleted: [], reviews: {}, checked: {}, analytics: { provider: "" }, edits: {}, vedits: {}, vadd: {}, vdel: [], padd: {}, soon: [],
   });
   function normalize(o) {
     const b = blank();
@@ -78,7 +78,7 @@
       labels: { ...b.labels, ...(o.labels || {}), sale: { ...((o.labels && o.labels.sale) || b.labels.sale) } },
       prices: { ...(o.prices || {}) }, stock: { ...(o.stock || {}) }, hidden: [...(o.hidden || [])], deleted: [...(o.deleted || [])],
       reviews: { ...(o.reviews || {}) }, checked: { ...(o.checked || {}) }, analytics: { provider: "", ...(o.analytics || {}) },
-      edits: { ...(o.edits || {}) }, vedits: { ...(o.vedits || {}) }, vadd: { ...(o.vadd || {}) }, vdel: [...(o.vdel || [])], padd: { ...(o.padd || {}) },
+      edits: { ...(o.edits || {}) }, vedits: { ...(o.vedits || {}) }, vadd: { ...(o.vadd || {}) }, vdel: [...(o.vdel || [])], padd: { ...(o.padd || {}) }, soon: [...(o.soon || [])],
     };
   }
   const st = (k) => (O.store[k] !== undefined ? O.store[k] : S0[k]);
@@ -370,6 +370,7 @@
     sale: ["С намаление", (p) => O.labels.sale[p.slug] > 0 || p.variants.some((v) => O.labels.sale[v.id] > 0 || v.disc > 0 || v.old > v.price)],
     price: ["С ръчна цена", (p) => p.variants.some((v) => O.prices[v.id] != null)],
     order: ["По заявка", (p) => p.variants.some((v) => O.stock[v.id] === 0 || v.stock === 0)],
+    soon: ["Очаква се", (p) => O.soon.includes(p.slug)],
     hot: ["Хит", (p) => O.labels.hot.includes(p.slug)],
     noprice: ["Без цена", (p) => prMin(p) == null],
     multi: ["С много варианти (5+)", (p) => p.variants.length >= 5],
@@ -400,7 +401,7 @@
     const stat = (k) => PRODUCTS.filter((p) => (k === "deleted" || !isDeleted(p)) && STATUS[k][1](p)).length;
     const drawStats = () => {
       $("#pstats").innerHTML = `<button data-qs="" class="${F.status ? "" : "on"}">Всички<b>${PRODUCTS.length - DEL.size}</b></button>` +
-        ["changed", "edited", "added", "hidden", "deleted", "sale", "price", "order", "noprice"].map((k) => `<button data-qs="${k}" class="${F.status === k ? "on" : ""}">${STATUS[k][0]}<b>${stat(k)}</b></button>`).join("");
+        ["changed", "edited", "added", "hidden", "deleted", "sale", "price", "order", "soon", "noprice"].map((k) => `<button data-qs="${k}" class="${F.status === k ? "on" : ""}">${STATUS[k][0]}<b>${stat(k)}</b></button>`).join("");
     };
     $("#main").innerHTML = `
       <div class="adm-stats" id="pstats"></div>
@@ -427,6 +428,7 @@
               <button class="btn btn--ghost btn--sm" data-bulk="hot">Хит</button>
               <button class="btn btn--ghost btn--sm" data-bulk="unhot">Без „Хит“</button>
               <button class="btn btn--ghost btn--sm" data-bulk="order">По заявка</button>
+              <button class="btn btn--ghost btn--sm" data-bulk="soon">Очаква се</button>
               <button class="btn btn--ghost btn--sm" data-bulk="stock">В наличност</button>
               <button class="btn btn--ghost btn--sm" data-bulk="sale">Намаление %</button>
               <button class="link-btn" data-bulk="clear">Отмени избора</button>
@@ -522,7 +524,7 @@
       if (act === "restore") return deleteProducts(slugs, false);
       if (act === "hide" || act === "show") slugs.forEach((x) => toggleIn(O.hidden, x, act === "hide"));
       if (act === "hot" || act === "unhot") slugs.forEach((x) => toggleIn(O.labels.hot, x, act === "hot"));
-      if (act === "order" || act === "stock") ps.forEach((p) => p.variants.forEach((v) => (act === "order" ? (O.stock[v.id] = 0) : delete O.stock[v.id])));
+      if (act === "order" || act === "stock" || act === "soon") ps.forEach((p) => { p.variants.forEach((v) => (act === "stock" ? delete O.stock[v.id] : (O.stock[v.id] = 0))); toggleIn(O.soon, p.slug, act === "soon"); });
       if (act === "sale") {
         const v = prompt(`Намаление в % за ${n} продукта (0 = премахни намалението):`, "10");
         if (v == null) return;
@@ -530,7 +532,7 @@
         slugs.forEach((x) => (pct ? (O.labels.sale[x] = pct) : delete O.labels.sale[x]));
       }
       change();
-      toast(`✓ ${{ delete: "Изтрити", restore: "Възстановени", hide: "Скрити", show: "Показани", hot: "Маркирани като хит", unhot: "Без хит", order: "По заявка", stock: "В наличност", sale: "Намалението е зададено за" }[act]} ${n} – натисни „Запази“`);
+      toast(`✓ ${{ delete: "Изтрити", restore: "Възстановени", hide: "Скрити", show: "Показани", hot: "Маркирани като хит", unhot: "Без хит", order: "По заявка", soon: "Очаква се", stock: "В наличност", sale: "Намалението е зададено за" }[act]} ${n} – натисни „Запази“`);
       picked.clear(); refreshList(); editProduct();
     });
     let lastPick = null;
@@ -636,6 +638,8 @@
       <section class="adm-content">
         <div class="adm-content__head"><h3>Съдържание на страницата</h3>${isEdited(p) ? `<button class="link-btn" id="edReset">Върни оригинала</button>` : ""}</div>
         <label class="field"><span>Име на продукта</span><input class="input" id="edName" value="${esc(edOf(p).n || "")}" placeholder="${esc(p.name)}" maxlength="160"></label>
+        ${p.cat === "phones" || p.cat === "tablets" ? `<label class="field"><span>Енергиен клас <small class="muted">(ЕС етикет – от етикета на кутията или от eprel.ec.europa.eu)</small></span>
+          <select class="input" id="edEc"><option value="">${p.ec ? `От каталога: ${p.ec}` : "Не е зададен"}</option>${"ABCDEFG".split("").map((c) => `<option value="${c}" ${edOf(p).ec === c ? "selected" : ""}>${c}</option>`).join("")}<option value="-" ${edOf(p).ec === "-" ? "selected" : ""}>Без етикет</option></select></label>` : ""}
         <label class="field"><span>Описание <small class="muted">(празен ред = нов абзац; празно поле = автоматичното описание)</small></span>
           <textarea class="input" id="edDesc" rows="5" maxlength="4000" placeholder="${esc(p.desc || "Напиши описание – предимства, какво има в кутията, гаранция…")}">${esc(edOf(p).d || "")}</textarea></label>
         <div class="field"><span>Снимки <small class="muted">(главна + галерия; JPG/PNG/WebP – намаляват се автоматично${p.variants.length > 1 ? "; снимка за отделен цвят/вариант – натисни снимката му в таблицата по-долу" : ""})</small></span>
@@ -750,6 +754,7 @@
     });
     $("#pRestore")?.addEventListener("click", () => deleteProducts([p.slug], false));
     // съдържание: име, описание, снимки
+    $("#edEc")?.addEventListener("change", (e) => edSet(p, "ec", e.target.value));
     $("#edName").addEventListener("input", (e) => { edSet(p, "n", e.target.value.trim() === p.name ? "" : e.target.value.trim()); });
     $("#edDesc").addEventListener("input", (e) => { edSet(p, "d", e.target.value.trim()); });
     $("#edReset")?.addEventListener("click", () => { if (confirm("Да върна ли оригиналното име, описание и снимки?")) { delete O.edits[p.slug]; change(); editProduct(); } });

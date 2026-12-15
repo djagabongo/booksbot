@@ -15,5 +15,14 @@ for g in cat["groups"]:
         p = prices.get(str(v[0]))
         if p is not None and v[5] != p:
             v[5] = p; n += 1
+# енергиен клас по ЕС етикета (Регламент (ЕС) 2023/1669) – по модел
+ec_path = os.path.join(ROOT, "tools", "energy_classes.json")
+ec = json.load(open(ec_path, encoding="utf-8"))["classes"] if os.path.exists(ec_path) else {}
+k = 0
+for g in cat["groups"]:
+    c = ec.get(g["s"])
+    if c in list("ABCDEFG") and g.get("ec") != c:
+        g["ec"] = c; k += 1
+print(f"apply_prices: {k} енергийни класа")
 open(path, "w", encoding="utf-8").write(head + "window.CATALOG=" + json.dumps(cat, ensure_ascii=False, separators=(",", ":")) + ";\n")
 print(f"apply_prices: {n} цени обновени")
