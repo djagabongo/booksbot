@@ -2138,19 +2138,12 @@ body.pt-lock { overflow: hidden; }
 .for-phone__l svg{width:20px;height:20px}
 .for-phone .select{flex:1 1 220px;min-width:0;max-width:420px}
 .for-phone .link-btn{font-size:.85rem;color:var(--muted);text-decoration:underline}
-/* начало: еднакви плочки, без оранжев градиент */
+/* начало: три плочки в ред */
 .home-quick{grid-template-columns:repeat(3,1fr)}
-.qcard--finder{background:var(--surface);color:inherit;border:1px solid var(--line)}
-.qcard--finder small{color:var(--muted)}
-.qcard--finder .qcard__num{background:var(--ember-soft);color:var(--ember-ink)}
-.qcard--finder .qcard__cta{display:none}
-.promo--dark{background:var(--surface);color:inherit;border:1px solid var(--line)}
-.promo--dark .promo__txt small{color:var(--muted)}
-.promo--dark .promo__txt em{color:var(--ember-ink)}
 @media (max-width:1000px){
   .home-quick{grid-template-columns:repeat(3,1fr);gap:8px}
   .qcard{flex-direction:column;align-items:flex-start;gap:8px;padding:12px;border-radius:18px}
-  .qcard small,.qcard__go{display:none}
+  .qcard small,.qcard__go,.qcard__cta{display:none}
   .qcard b{font-size:.84rem;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
   .qcard__ic,.qcard__num{width:38px;height:38px;border-radius:12px;font-size:1.05rem}
   .promos{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:8px;margin:0 -16px;padding:0 16px 4px;scrollbar-width:none}
@@ -2186,21 +2179,6 @@ body.pt-lock { overflow: hidden; }
   .asheet{left:0;right:0;bottom:0;width:auto;transform:translateY(100%)}
   .asheet__in{border-radius:22px 22px 0 0;padding:14px 16px calc(16px + env(safe-area-inset-bottom));border-bottom:0}
 }
-/* хедър: сравнението се показва само когато има добавени; чатът е неутрален, оранжевото е за купуване */
+/* хедър: сравнението се показва само когато има добавени */
 .cmp-btn:has(.count[data-zero="true"]){display:none}
-@media (min-width:761px){
-  .chat-btn{background:var(--surface-2);color:var(--text);border:1px solid var(--line)}
-  .chat-btn:hover{filter:none;background:var(--surface)}
-}
-/* оранжевото остава за купуване/запазване; декорациите стават неутрални */
-.eyebrow::before{background:currentColor;opacity:.5}
-.specbox h3::before{background:var(--muted)}
-.band__ic{background:rgba(255,255,255,.12)}
-.svc-steps__n{background:var(--ink)}
-:root[data-theme="dark"] .svc-steps__n{background:var(--surface-2)}
-.card:hover .card__go{background:var(--text);color:var(--bg)}
-.repair:hover .repair__ic{background:var(--text);color:var(--bg)}
-.mainnav a[data-nav="service"]{color:var(--muted)}
-.mainnav a[data-nav="service"].active{color:var(--text)}
-.qcard__ic,.qcard--finder .qcard__num{background:var(--surface-2);color:var(--text)}
-.socials a:hover{background:rgba(255,255,255,.18)}
+.pd__quick .btn--primary{background:var(--grad);color:#fff;box-shadow:0 14px 30px -12px rgba(255,90,31,.8)}
