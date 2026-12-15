@@ -4,7 +4,7 @@
 // • Профилът се изтрива изцяло от самия клиент (Профил → Изтрий профила).
 // Хранилище: Netlify Blobs „gdmobil-accounts“: u/<id> – профил, e/<хеш на имейла> – индекс, s/<хеш на токена> – сесия, r/<хеш> – смяна на паролата, f/<хеш> – неуспешни опити.
 import { getStore } from "@netlify/blobs";
-import { createHash, randomBytes, scrypt as _scrypt, timingSafeEqual, createPrivateKey, sign as cryptoSign } from "node:crypto";
+import { createHash, randomBytes, scrypt as _scrypt, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 import { sendMail, mailEnabled, layout, storeInfo, siteUrl } from "../lib/mail.mjs";
 import { withAlert } from "../lib/alert.mjs";
@@ -72,7 +72,7 @@ async function fail(store, key) {
 const publicUser = (u) => ({
   email: u.email, name: u.name || "", phone: u.phone || "", address: u.address || {}, model: u.model || "", favs: u.favs || [],
   marketing: !!u.marketing, createdAt: u.createdAt, invoice: u.invoice || null,
-  hasPw: !!u.pw, google: !!u.google, apple: !!u.apple,
+  hasPw: !!u.pw, google: !!u.google,
 });
 
 async function ordersOf(u) {
@@ -115,9 +115,8 @@ function cleanProfile(b, u) {
 }
 
 
-// ---------- вход с Google и Apple (OAuth 2.0 / OpenID Connect, без външни скриптове в сайта) ----------
+// ---------- вход с Google (OAuth 2.0 / OpenID Connect, без външни скриптове в сайта) ----------
 // Google: GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET. Пренасочване: <сайт>/api/account/google/callback
-// Apple: APPLE_CLIENT_ID (Services ID), APPLE_TEAM_ID, APPLE_KEY_ID, APPLE_PRIVATE_KEY (.p8). Пренасочване: <сайт>/api/account/apple/callback
 const PROV = {
   google: {
     on: () => !!(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET),
@@ -128,32 +127,15 @@ const PROV = {
     secret: () => process.env.GOOGLE_CLIENT_SECRET,
     params: { scope: "openid email profile", prompt: "select_account" },
   },
-  apple: {
-    on: () => !!(process.env.APPLE_CLIENT_ID && process.env.APPLE_TEAM_ID && process.env.APPLE_KEY_ID && process.env.APPLE_PRIVATE_KEY),
-    auth: () => process.env.APPLE_AUTH_URL || "https://appleid.apple.com/auth/authorize",
-    token: () => process.env.APPLE_TOKEN_URL || "https://appleid.apple.com/auth/token",
-    iss: ["https://appleid.apple.com"],
-    id: () => process.env.APPLE_CLIENT_ID,
-    secret: () => appleSecret(),
-    params: { scope: "name email", response_mode: "form_post" },
-  },
 };
-export const providers = () => ({ google: PROV.google.on(), apple: PROV.apple.on() });
-const b64u = (x) => Buffer.from(typeof x === "string" ? x : JSON.stringify(x)).toString("base64url");
-function appleSecret() {
-  const now = Math.floor(Date.now() / 1000);
-  const head = b64u({ alg: "ES256", kid: process.env.APPLE_KEY_ID }), body = b64u({ iss: process.env.APPLE_TEAM_ID, iat: now, exp: now + 300, aud: "https://appleid.apple.com", sub: process.env.APPLE_CLIENT_ID });
-  const key = createPrivateKey(String(process.env.APPLE_PRIVATE_KEY).replace(/\\n/g, "\n"));
-  const sig = cryptoSign("sha256", Buffer.from(head + "." + body), { key, dsaEncoding: "ieee-p1363" }).toString("base64url");
-  return `${head}.${body}.${sig}`;
-}
+export const providers = () => ({ google: PROV.google.on() });
 const origin = (req) => (process.env.URL && !/localhost/.test(new URL(req.url).host) ? process.env.URL : new URL(req.url).origin).replace(/\/$/, "");
 const back = (req, hash, cookies = []) => {
   const h = new Headers({ location: origin(req) + "/" + hash, "cache-control": "no-store" });
   cookies.forEach((c) => h.append("set-cookie", c));
   return new Response(null, { status: 303, headers: h });
 };
-const stateCookie = (name, val, maxAge) => `gdm_o${name}=${val}; Path=/api/account/${name}; HttpOnly; Secure; SameSite=${name === "apple" ? "None" : "Lax"}; Max-Age=${maxAge}`;
+const stateCookie = (name, val, maxAge) => `gdm_o${name}=${val}; Path=/api/account/${name}; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAge}`;
 const cookieVal = (req, k) => (req.headers.get("cookie") || "").split(/;\s*/).map((c) => c.split("=")).find(([n]) => n === k)?.[1] || "";
 
 async function oauth(req, store, name, step) {
@@ -168,10 +150,7 @@ async function oauth(req, store, name, step) {
     h.append("set-cookie", stateCookie(name, `${state}.${nonce}`, 600));
     return new Response(null, { status: 302, headers: h });
   }
-  // callback (Google – GET, Apple – POST form)
-  let q;
-  if (req.method === "POST") q = new URLSearchParams(await req.text());
-  else q = new URL(req.url).searchParams;
+  const q = new URL(req.url).searchParams;
   const clear = stateCookie(name, "", 0);
   const [state, nonce] = cookieVal(req, "gdm_o" + name).split(".");
   if (q.get("error")) return back(req, "#/vhod?err=cancel", [clear]);
@@ -189,10 +168,7 @@ async function oauth(req, store, name, step) {
   if (!c || !P.iss.includes(c.iss) || !aud.includes(P.id()) || c.exp * 1000 < Date.now() || (c.nonce && c.nonce !== nonce) || !c.sub) return back(req, "#/vhod?err=token", [clear]);
   const email = String(c.email || "").toLowerCase();
   const verified = c.email_verified === true || c.email_verified === "true";
-  // името от Apple идва само при първия вход, в полето user
-  let appleName = "";
-  try { const au = JSON.parse(q.get("user") || "null"); appleName = [au?.name?.firstName, au?.name?.lastName].filter(Boolean).join(" "); } catch {}
-  const pkey = (name === "google" ? "g/" : "a/") + sha(c.sub);
+  const pkey = "g/" + sha(c.sub);
   let id = await store.get(pkey);
   let byEmail = false;
   if (!id && email && verified) { id = await store.get("e/" + sha(email)); byEmail = !!id; } // съществуващ профил със същия потвърден имейл
@@ -201,12 +177,12 @@ async function oauth(req, store, name, step) {
   if (!u) {
     if (!email || !verified) return back(req, "#/vhod?err=email", [clear]);
     id = randomBytes(12).toString("hex");
-    u = { id, email, pw: null, createdAt: new Date().toISOString(), refs: [], favs: [], consentAt: new Date().toISOString(), name: clean(c.name || appleName, 80) };
+    u = { id, email, pw: null, createdAt: new Date().toISOString(), refs: [], favs: [], consentAt: new Date().toISOString(), name: clean(c.name, 80) };
     await store.set("e/" + sha(email), id);
   }
   u[name] = sha(c.sub);
   u.verified = true;
-  if (!u.name && (c.name || appleName)) u.name = clean(c.name || appleName, 80);
+  if (!u.name && (c.name)) u.name = clean(c.name, 80);
   await store.setJSON("u/" + u.id, u);
   await store.set(pkey, u.id);
   return back(req, "#/profil?via=" + name, [clear, await newSession(store, u.id, u.gen || 0)]);
@@ -215,7 +191,7 @@ async function oauth(req, store, name, step) {
 const handler = async (req, context) => {
   const store = accStore();
   const ip = context?.ip || req.headers.get("x-nf-client-connection-ip") || "unknown";
-  const m = new URL(req.url).pathname.match(/^\/api\/account\/(google|apple)(?:\/(callback))?\/?$/);
+  const m = new URL(req.url).pathname.match(/^\/api\/account\/(google)(?:\/(callback))?\/?$/);
   if (m) return oauth(req, store, m[1], m[2] || "start");
   if (req.method === "GET") {
     const cur = await currentUser(store, req);
@@ -328,7 +304,6 @@ const handler = async (req, context) => {
     if (u.pw ? !(await pwOk(String(b.password || ""), u.pw)) : String(b.confirm || "").trim().toUpperCase() !== "ИЗТРИЙ") { await fail(store, "em:" + u.email); return json({ error: u.pw ? "Грешна парола." : "Напиши ИЗТРИЙ за потвърждение." }, 401); }
     await store.delete("u/" + u.id);
     if (u.google) await store.delete("g/" + u.google);
-    if (u.apple) await store.delete("a/" + u.apple);
     await store.delete("e/" + sha(u.email));
     await store.delete(cur.skey);
     return json({ ok: true }, 200, { "set-cookie": setCookie("", 0) });

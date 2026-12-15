@@ -4306,7 +4306,6 @@ ${showPL ? plSection() : ""}
   /* ---------- профил на клиента ---------- */
   const ACC = { user: null, orders: [], mail: false, ready: false, providers: null };
   const GOOGLE_G = '<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>';
-  const APPLE_LOGO = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M16.37 12.6c-.02-2.3 1.88-3.4 1.96-3.46-1.07-1.56-2.73-1.78-3.32-1.8-1.41-.14-2.76.83-3.48.83-.72 0-1.82-.81-3-.79-1.54.02-2.97.9-3.76 2.28-1.61 2.79-.41 6.91 1.15 9.17.77 1.1 1.68 2.34 2.87 2.3 1.16-.05 1.59-.74 2.99-.74 1.39 0 1.79.74 3 .72 1.24-.02 2.02-1.12 2.78-2.23.88-1.28 1.24-2.52 1.26-2.59-.03-.01-2.41-.92-2.45-3.69zM14.1 5.85c.63-.77 1.06-1.83.94-2.89-.91.04-2.02.61-2.67 1.37-.58.67-1.1 1.76-.96 2.8 1.02.08 2.06-.52 2.69-1.28z"/></svg>';
   const OAUTH_ERR = { off: "Този начин на вход още не е включен.", cancel: "Входът беше прекъснат.", state: "Сесията за вход изтече. Опитай пак.", token: "Не успяхме да потвърдим входа. Опитай пак.", email: "Профилът няма потвърден имейл. Влез с имейл и парола." };
   const accApi = async (body) => {
     const r = await fetch("/api/account", body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), credentials: "same-origin" } : { credentials: "same-origin" });
@@ -4402,10 +4401,9 @@ ${showPL ? plSection() : ""}
     };
     let mode = tab;
     const social = (pv) => {
-      const box = $("#accSocial"); if (!box || !pv || !(pv.google || pv.apple)) return;
+      const box = $("#accSocial"); if (!box || !pv || !pv.google) return;
       box.innerHTML = `${pv.google ? `<a class="soc-btn soc-btn--google" href="/api/account/google" data-oauth>${GOOGLE_G}<span>Продължи с Google</span></a>` : ""}
-        ${pv.apple ? `<a class="soc-btn soc-btn--apple" href="/api/account/apple" data-oauth>${APPLE_LOGO}<span>Продължи с Apple</span></a>` : ""}
-        <p class="small muted acc-social__note">Продължавайки с Google или Apple, приемаш <a href="#/legal/terms" target="_blank">общите условия</a> и <a href="#/legal/privacy#profil" target="_blank">политиката за поверителност</a>.</p>
+        <p class="small muted acc-social__note">Продължавайки с Google, приемаш <a href="#/legal/terms" target="_blank">общите условия</a> и <a href="#/legal/privacy#profil" target="_blank">политиката за поверителност</a>.</p>
         <div class="acc-or"><span>или с имейл</span></div>`;
       box.hidden = false;
     };
@@ -4445,7 +4443,7 @@ ${showPL ? plSection() : ""}
 
   function pageProfile() {
     const via = new URLSearchParams(location.hash.split("?")[1] || "").get("via");
-    if (!ACC.ready || (via && !ACC.user)) { view.innerHTML = `<section class="container page"><p class="muted">Зареждане…</p></section>`; ACC.ready = false; return accLoad(true).then(() => { if (!location.hash.startsWith("#/profil")) return; if (via) { history.replaceState(null, "", "#/profil"); if (ACC.user) { toast(via === "google" ? "Влезе с Google" : "Влезе с Apple"); track("Вход с " + via); } } pageProfile(); }); }
+    if (!ACC.ready || (via && !ACC.user)) { view.innerHTML = `<section class="container page"><p class="muted">Зареждане…</p></section>`; ACC.ready = false; return accLoad(true).then(() => { if (!location.hash.startsWith("#/profil")) return; if (via) { history.replaceState(null, "", "#/profil"); if (ACC.user) { toast("Влезе с Google"); track("Вход с Google"); } } pageProfile(); }); }
     if (!ACC.user) return go("#/vhod");
     const u = ACC.user, a = u.address || {};
     const first = (u.name || "").split(" ")[0];
@@ -4459,7 +4457,7 @@ ${showPL ? plSection() : ""}
       ${crumbs([["Моят профил"]])}
       <div class="acc-top">
         <div class="acc-avatar">${esc((u.name || u.email).charAt(0).toUpperCase())}</div>
-        <div><span class="eyebrow">Моят профил</span><h1>${first ? `Здравей, ${esc(first)}` : "Здравей!"}</h1><p class="muted">${esc(u.email)}${u.google ? ` <span class="acc-linked">${GOOGLE_G} Google</span>` : ""}${u.apple ? ` <span class="acc-linked">${APPLE_LOGO} Apple</span>` : ""}</p></div>
+        <div><span class="eyebrow">Моят профил</span><h1>${first ? `Здравей, ${esc(first)}` : "Здравей!"}</h1><p class="muted">${esc(u.email)}${u.google ? ` <span class="acc-linked">${GOOGLE_G} Google</span>` : ""}</p></div>
         <button type="button" class="btn btn--ghost acc-out" data-acclogout>${icon("close")} Изход</button>
       </div>
       <div class="acc-stats">
@@ -4502,7 +4500,7 @@ ${showPL ? plSection() : ""}
           ${favs.length ? `<div class="form-card"><h2>${icon("heart")} Любими</h2><div class="acc-favs">${favs.slice(0, 6).map((p) => `<a href="#/p/${p.slug}" class="acc-fav"><img src="${esc(full(p.img))}" alt="" loading="lazy"><span>${esc(p.name)}</span><b>${p.min != null ? eur(p.min) : ""}</b></a>`).join("")}</div>${favs.length > 6 ? `<button type="button" class="link-btn" data-open-favs>Всички ${favs.length} →</button>` : ""}</div>` : ""}
           <form class="form-card" id="accPw">
             <h2>${icon("shield")} Парола</h2>
-            ${u.hasPw ? `<label class="field"><span>Текуща парола</span><input class="input" name="current" type="password" required autocomplete="current-password"></label>` : `<p class="small muted">Влизаш с ${u.google ? "Google" : "Apple"}. Можеш да зададеш и парола, за да влизаш и с имейл.</p>`}
+            ${u.hasPw ? `<label class="field"><span>Текуща парола</span><input class="input" name="current" type="password" required autocomplete="current-password"></label>` : `<p class="small muted">Влизаш с Google. Можеш да зададеш и парола, за да влизаш и с имейл.</p>`}
             <label class="field"><span>Нова парола <small class="muted">(поне 8 знака)</small></span><input class="input" name="password" type="password" required minlength="8" autocomplete="new-password"></label>
             <button class="btn btn--ghost" type="submit">${u.hasPw ? "Смени паролата" : "Задай парола"}</button>
             <p class="small acc-msg" aria-live="polite"></p>
