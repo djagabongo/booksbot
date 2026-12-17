@@ -527,7 +527,7 @@ const handler = async (req, context) => {
   await store.setJSON("index", index.slice(0, 5000));
   const warn = o.type === "order" ? await orderWarnings(o, index) : "";
   const [notified] = await Promise.all([
-    notifyTelegram(warn + `${appointment ? "📅 Записан час за сервиз" : o.kind === "tradein" ? "✉️ Trade-in заявка" : TYPE_LABEL[o.type]} ${ref}\n\n${o.text}`, [...statusKeyboard(o, STATUSES[o.type] || {}), ...(o.invoice ? [[{ text: "📄 Проформа", callback_data: "f|pf|" + ref }, { text: "🧾 Фактура", callback_data: "f|inv|" + ref }]] : [])]),
+    notifyTelegram(warn + `${appointment ? "📅 Записан час за сервиз" : o.kind === "tradein" ? "✉️ Trade-in заявка" : TYPE_LABEL[o.type]} ${ref}\n\n${o.text}`, [...statusKeyboard(o, STATUSES[o.type] || {}), [{ text: "✍️ Отговори на клиента", callback_data: "r|" + ref }], ...(o.invoice ? [[{ text: "📄 Проформа", callback_data: "f|pf|" + ref }, { text: "🧾 Фактура", callback_data: "f|inv|" + ref }]] : [])]),
     mailNew(o),
   ]);
   // AI чернова на отговор за запитванията и заявките за ремонт без час (ако е включено в /agents)

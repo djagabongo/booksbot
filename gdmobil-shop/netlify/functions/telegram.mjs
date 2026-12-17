@@ -57,7 +57,7 @@ const HELP = `🤖 Команди на GDMobil бота
 /note GD-261207-1850 Телефонът пристига в четвъртък – бележка (имейл + „Проследяване“)
 /quote R-261207-1234 89 2 дни – оферта за ремонт (статус „Изпратена оферта“ + имейл)
 /warranty GD-261207-1850 356789012345678 24 – гаранционна карта с IMEI и месеци
-Под всяко ново известие има бутони за смяна на статуса. „Reply“ на известието = бележка към клиента.
+Под всяко ново известие има бутони за смяна на статуса и „✍️ Отговори на клиента“ – пишеш свободен текст и той стига до клиента (имейл + известие + „Проследяване“). „Reply“ на известието прави същото.
 
 💬 Чат от сайта
 Когато клиент натисне „Пиши на колега“, въпросът идва тук. Отговори с „Reply“ – отговорът се появява в чата на сайта.
@@ -109,7 +109,8 @@ async function orderText(o) {
   const head = `${{ order: "🛒 Поръчка", repair: "🔧 Ремонт", inquiry: "✉️ Запитване", withdrawal: "↩️ Отказ от договор" }[o.type] || ""} ${o.ref}\nСтатус: ${L[o.status] || o.status}${o.tracking ? `\nТоварителница: ${o.tracking}` : ""}`;
   return `${head}\n\n${o.text || ""}`.slice(0, 3900);
 }
-const kb = (o) => [...statusKeyboard(o, statusLabels(o.type)), ...(o.type === "order" && o.status !== "cancelled" ? [[{ text: "📄 Проформа", callback_data: "f|pf|" + o.ref }, { text: `🧾 Фактура${o.invoices?.length ? " ✓" : ""}`, callback_data: "f|inv|" + o.ref }]] : [])];
+const replyRow = (o) => [{ text: "✍️ Отговори на клиента", callback_data: "r|" + o.ref }];
+const kb = (o) => [...statusKeyboard(o, statusLabels(o.type)), replyRow(o), ...(o.type === "order" && o.status !== "cancelled" ? [[{ text: "📄 Проформа", callback_data: "f|pf|" + o.ref }, { text: `🧾 Фактура${o.invoices?.length ? " ✓" : ""}`, callback_data: "f|inv|" + o.ref }]] : [])];
 
 async function reply(chat, text, keyboard) { return notify(text, keyboard, chat); }
 
@@ -120,8 +121,10 @@ async function storeInfoSafe() {
 async function sendNote(store, chat, ref, note) {
   const o = await store.get("o/" + ref, { type: "json" });
   if (!o) return reply(chat, `Няма заявка ${ref}.`);
-  const r = await updateOrder(store, ref, { note });
-  return reply(chat, `📝 ${ref}: бележката е записана и се вижда в „Проследяване“.\n${r.mailed ? "✉️ Клиентът получи имейл." : `Клиентът няма имейл – обади се: ${o.customer?.phone || ""}`}`);
+  // запитване, на което отговаряме за първи път → статус „Отговорено“
+  const r = await updateOrder(store, ref, { note, ...(o.type === "inquiry" && o.status === "new" ? { status: "answered" } : {}) });
+  const how = [r.mailed && "✉️ имейл", r.pushed && "🔔 известие"].filter(Boolean).join(" и ");
+  return reply(chat, `✅ ${ref}: отговорът е изпратен${how ? " – " + how : ""} и се вижда в „Проследяване“.${o.customer?.email ? (r.mailed ? "" : "\n⚠️ Имейлът не тръгна – провери Brevo или се обади: " + (o.customer?.phone || "")) : `\nКлиентът няма имейл – обади се: ${o.customer?.phone || ""}`}\n\n„${note.slice(0, 300)}${note.length > 300 ? "…" : ""}“`, kb(r.order));
 }
 
 async function warrantyCmd(store, req, chat, arg) {
@@ -284,7 +287,7 @@ async function onReply(store, chat, m) {
   }
   // само отговор на известие за една заявка (не на справка със списък): първият ред без предупрежденията
   const head = String(m.reply_to_message?.text || "").split("\n").find((l) => l.trim() && !l.startsWith("⚠️")) || "";
-  const ref = /^(🛒|🔧|✉️|↩️|📅|📝|🚚|💬|🤖 Чернова на отговор за )/.test(head) ? (head.match(REF_RX) || [])[1] : null;
+  const ref = /^(🛒|🔧|✉️|↩️|📅|📝|🚚|💬|✍️ Отговор към клиента|🤖 Чернова на отговор за )/.test(head) ? (head.match(REF_RX) || [])[1] : null;
   if (ref && !text.startsWith("/")) return sendNote(store, chat, ref.toUpperCase(), text);
   return null;
 }
@@ -678,11 +681,10 @@ async function callback(store, req, q, context) {
     await answer(cfg[a] ? "Включено" : "Изключено");
     return tg("editMessageReplyMarkup", { chat_id: chat, message_id: q.message.message_id, reply_markup: { inline_keyboard: agentsKb(cfg) } });
   }
-  if (kind === "x") { // затваряне на сайта от менюто
+  if (kind === "x" && !REF_RX.test(a || "")) { // затваряне на сайта от менюто
     await answer();
     const arg = { "30m": "30мин", "1h": "1ч", "2h": "2ч", "6h": "6ч", tm: "до утре 09:00", none: "" }[a];
-    if (arg === undefined) return;
-    return command(store, req, chat, "close " + arg, context);
+    if (arg !== undefined) return command(store, req, chat, "close " + arg, context);
   }
   if (kind === "f") return docCallback(store, q, chat, a, b, answer);
   if (kind === "n") return newsCallback(store, req, q, chat, a, b, answer, context);
@@ -696,6 +698,15 @@ async function callback(store, req, q, context) {
     return tg("editMessageReplyMarkup", { chat_id: chat, message_id: q.message.message_id, reply_markup: { inline_keyboard: [[
       { text: "✖️ Да, откажи", callback_data: `s|${a}|${b}` }, { text: "↩️ Назад", callback_data: `k|${a}` },
     ]] } });
+  }
+  if (kind === "r") { // ✍️ свободен отговор към клиента
+    const o = await store.get("o/" + a, { type: "json" });
+    if (!o) return answer("Заявката не е намерена");
+    await answer();
+    const c = o.customer || {}, push = Array.isArray(o.push) && o.push.length;
+    const via = [c.email && "✉️ имейл", push && "🔔 известие в браузъра", "📄 „Проследяване“ на сайта"].filter(Boolean).join(" + ");
+    return tg("sendMessage", { chat_id: chat, text: `✍️ Отговор към клиента · ${o.ref}\n${c.name || ""}${c.phone ? " · " + c.phone : ""}\nНапиши отговора в полето отдолу (свободен текст).\nЩе стигне до клиента чрез: ${via}.${c.email ? "" : "\n⚠️ Клиентът няма имейл – ако е спешно, обади се."}`,
+      reply_markup: { force_reply: true, input_field_placeholder: "Здравейте! …" } });
   }
   if (kind === "k") { // върни бутоните
     const o = await store.get("o/" + a, { type: "json" });
