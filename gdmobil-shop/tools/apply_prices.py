@@ -24,5 +24,17 @@ for g in cat["groups"]:
     if c in list("ABCDEFG") and g.get("ec") != c:
         g["ec"] = c; k += 1
 print(f"apply_prices: {k} енергийни класа")
+# имената на аксесоарите – без английски общи думи и цветове (tools/name_tr.py); интервалите и повторенията – навсякъде
+import sys; sys.path.insert(0, os.path.join(ROOT, "tools"))
+from name_tr import fix_name
+r = 0
+for g in cat["groups"]:
+    if g.get("c") == "accessories":
+        f = fix_name(g["n"])
+    else:
+        f = re.sub(r"\s{2,}", " ", re.sub(r"\(\s+", "(", re.sub(r"\s+\)", ")", re.sub(r"\b([A-Za-z]{2,}) \1\b", r"\1", g["n"])))).strip()
+    if f != g["n"]:
+        g["n"] = f; r += 1
+print(f"apply_prices: {r} имена оправени")
 open(path, "w", encoding="utf-8").write(head + "window.CATALOG=" + json.dumps(cat, ensure_ascii=False, separators=(",", ":")) + ";\n")
 print(f"apply_prices: {n} цени обновени")

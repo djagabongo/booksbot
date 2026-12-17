@@ -10,7 +10,8 @@
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const fmt0 = new Intl.NumberFormat("bg-BG", { style: "currency", currency: "EUR", maximumFractionDigits: 0 });
   const fmt2 = new Intl.NumberFormat("bg-BG", { style: "currency", currency: "EUR", minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const eur = (n, exact) => (n == null ? "" : exact || n % 1 ? fmt2.format(n) : fmt0.format(n));
+  // еднакъв формат навсякъде: цели суми без стотинки („1285 €“), иначе с два знака („14,70 €“)
+  const eur = (n) => (n == null ? "" : Math.round(n * 100) % 100 ? fmt2.format(n) : fmt0.format(n));
   const plural = (n, one, many) => `${n.toLocaleString("bg-BG")} ${n === 1 ? one : many}`;
   const tel = S.phoneIntl || S.phone.replace(/\s/g, "");
 
@@ -283,6 +284,10 @@
       opts = `<div class="card__sub">${esc(p.sub || CAT_NAMES[p.cat] || "")}${p.compat && p.compat.length ? ` · ${esc(MODEL_NAMES[p.compat[0]] || "")}${p.compat.length > 1 ? ` +${p.compat.length - 1}` : ""}` : ""}</div>`;
     }
     const mv = cardModel && p.variants.find((v) => v.vmk === cardModel);
+    // при избран модел цената на картата е за вариантите за този модел (не „от“ най-евтиния за друг телефон)
+    const mvs = cardModel ? p.variants.filter((v) => v.vmk === cardModel && v.price != null) : [];
+    const pmin = mvs.length ? Math.min(...mvs.map((v) => v.price)) : null;
+    const pp = mvs.length ? { ...p, variants: mvs, min: pmin, disc: mvs.find((v) => v.price === pmin).disc || 0, def: mvs.find((v) => v.price === pmin) } : p;
     const href = `#/p/${p.slug}${mv && mv !== p.def ? `?v=${mv.id}` : ""}`;
     const action =
       p.kind === "g" && p.variants.length > 1
@@ -301,9 +306,9 @@
       </div>
       <div class="card__body">
         <span class="card__brand">${esc(p.brand || p.sub || "")}</span>
-        <a class="card__title" href="${href}">${esc(p.name.replace(new RegExp("^" + p.brand.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\s+", "i"), ""))}</a>
+        <a class="card__title" href="${href}"${p.name.length > 60 ? ` title="${esc(p.name)}"` : ""}>${esc(p.name.replace(new RegExp("^" + p.brand.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\s+", "i"), ""))}</a>
         ${opts}${specChips(p)}
-        <div class="card__foot"><div class="card__price">${priceHtml(p)}${ecHtml(p, true)}</div>${action}</div>
+        <div class="card__foot"><div class="card__price">${priceHtml(pp)}${ecHtml(p, true)}</div>${action}</div>
       </div>
     </article>`;
   }
@@ -371,6 +376,7 @@
     document.body.prepend(bar);
   }
   function setTitle(t) {
+    if (t && t.length > 60) t = t.slice(0, 58).replace(/[\s,/+–-]+\S*$/, "") + "…"; // дългите имена на аксесоари – до ~60 знака в заглавието на раздела
     document.title = t ? `${t} | GDMobil` : "GDMobil — Телефони, аксесоари и сервиз в Гоце Делчев";
     document.querySelector('meta[name="robots"][data-nf]')?.remove();
   }
@@ -950,15 +956,20 @@
 `;
   }
 
-  function buyHtml(p, cur) {
+  // една цена (горе, под името) и един бутон (под избора на вариант) – без повторения
+  function priceBox(p, cur) {
     return cur.price == null
-      ? `<div class="pd__price"><span class="price price--ask">Цена при запитване</span></div>
-         <a class="btn btn--primary btn--lg btn--block" href="#/inquiries?topic=${encodeURIComponent(p.name)}">Изпрати запитване</a>`
+      ? `<div class="pd__price"><span class="price price--ask">Цена при запитване</span></div>`
       : `<div class="pd__price"><span class="price">${eur(cur.price, true)}</span><small class="muted">с ДДС</small>${ecHtml(p)}
           ${cur.disc ? `<span class="old" title="Предишна цена">${eur(cur.base, true)}</span>` : ""}${bgnHtml(cur.price)}</div>
          ${cur.disc ? `<p class="low30" data-low30="${cur.id}"></p>` : ""}
-         <p class="stock ${cur.stock ? "" : "stock--no"}"><i></i>${stockTxt(p, cur)}</p>
-         ${cur.stock ? `<button class="btn btn--primary btn--lg btn--block" data-add="${cur.id}">${icon("bag")} Добави в количката</button>` : `${noBuyBtn(p, cur, "btn btn--primary btn--lg btn--block")}<p class="muted small nobuy">${p.soon ? "Моделът още не е пристигнал и не може да се поръча." : "В момента няма наличност и не може да се поръча."} Пиши ни и ще ти кажем кога ще има.</p>`}`;
+         <p class="stock ${cur.stock ? "" : "stock--no"}"><i></i>${stockTxt(p, cur)}</p>`;
+  }
+  function buyHtml(p, cur) {
+    return cur.price == null
+      ? `<a class="btn btn--primary btn--lg btn--block" href="#/inquiries?topic=${encodeURIComponent(p.name)}">Изпрати запитване</a>`
+      : cur.stock ? `<button class="btn btn--primary btn--lg btn--block" data-add="${cur.id}">${icon("bag")} Добави в количката</button>`
+      : `${noBuyBtn(p, cur, "btn btn--primary btn--lg btn--block")}<p class="muted small nobuy">${p.soon ? "Моделът още не е пристигнал и не може да се поръча." : "В момента няма наличност и не може да се поръча."} Пиши ни и ще ти кажем кога ще има.</p>`;
   }
 
   const waitAcc = () => { if (!view.querySelector(".seo-pre")) view.innerHTML = `<section class="container page"><p class="muted page-loading">Зареждане…</p></section>`; };
@@ -1023,11 +1034,11 @@
           <h1 class="${p.name.length > 34 ? "pd__h1--long" : ""}">${esc(p.name)}</h1>
           <p class="muted pd__codes" id="pdCodes"></p>
           <div class="pd__quick" id="pdQuick"></div>
-          ${keySpecs.length ? `<div class="keyspecs"><h2 class="keyspecs__t">Накратко</h2>${keySpecs.map((k) => `<div><small>${esc(k)}</small><b>${esc(keyVal(k, p.specs[k]))}</b></div>`).join("")}${dims(p) ? `<button type="button" class="keyspecs__size" data-size="${p.slug}">${icon("swap")} Сравни размера</button>` : ""}</div>` : ""}
-          ${p.desc ? `<div class="pd__desc pd__desc--own">${esc(p.desc).split(/\n{2,}/).map((x) => `<p>${x.replace(/\n/g, "<br>")}</p>`).join("")}</div>` : ""}
           <div class="config" id="config"></div>
           <div class="pd__buy" id="pdBuy"></div>
           ${isPhone(p) && p.min != null && inStock(p) ? `<button type="button" class="try-card" id="pdTry" data-reserve="${p.slug}">${icon("pin")}<span><b>Резервирай и ела да го пробваш</b><small>Пазим го за теб в магазина · без предплащане</small></span>${icon("arrow")}</button>` : ""}
+          ${keySpecs.length ? `<div class="keyspecs"><h2 class="keyspecs__t">Накратко</h2>${keySpecs.map((k) => `<div><small>${esc(k)}</small><b title="${esc(keyVal(k, p.specs[k]))}">${esc(keyVal(k, p.specs[k]))}</b></div>`).join("")}${dims(p) ? `<button type="button" class="keyspecs__size" data-size="${p.slug}">${icon("swap")} Сравни размера</button>` : ""}</div>` : ""}
+          ${p.desc ? `<div class="pd__desc pd__desc--own">${esc(p.desc).split(/\n{2,}/).map((x) => `<p>${x.replace(/\n/g, "<br>")}</p>`).join("")}</div>` : ""}
           <div class="pd__tools">
             <button class="btn btn--ghost btn--sm" data-fav="${p.slug}" id="pdFav">${icon("heart")} <span></span></button>
             ${canCompare(p) ? `<button class="btn btn--ghost btn--sm" data-cmp="${p.slug}" id="pdCmp">${icon("swap")} <span></span></button>` : ""}
@@ -1099,8 +1110,7 @@
       $("#config").innerHTML = configHtml(p, cur);
       $("#pdBuy").innerHTML = buyHtml(p, cur);
       // цената и бутонът веднага под името (на компютър купувачът не трябва да превърта през конфигурацията)
-      $("#pdQuick").innerHTML = cur.price == null ? "" : `<div class="pd__quick-p"><b>${eur(cur.price, true)}</b>${cur.disc ? `<s>${eur(cur.base, true)}</s>` : ""}<span class="stock ${cur.stock ? "" : "stock--no"}"><i></i>${stockTxt(p, cur)}</span></div>
-        <div class="pd__quick-a">${cur.stock ? `<button class="btn btn--primary" data-add="${cur.id}">${icon("bag")} Добави в количката</button>` : noBuyBtn(p, cur)}${p.variants.length > 1 ? `<button type="button" class="link-btn" data-jump="config">${esc([cur.storage, cur.color].filter(Boolean).join(" · ") || "Избери вариант")} · смени</button>` : ""}</div>`;
+      $("#pdQuick").innerHTML = priceBox(p, cur);
       fillLow30();
       $("#stickyBuy").innerHTML = cur.price == null ? "" : `<div><b>${eur(cur.price, true)}</b><small>${esc([cur.storage, cur.color].filter(Boolean).join(" · ") || p.name)}</small></div><button class="icon-btn sticky-buy__chat" data-open-chat aria-label="Въпрос за продукта">${icon("chat")}</button>${cur.stock ? `<button class="btn btn--primary" data-add="${cur.id}">${icon("bag")} В количката</button>` : `<a class="btn btn--primary" href="${askHref(p, cur)}">Запитване</a>`}`;
       if ($("#pdTry")) { $("#pdTry").dataset.vid = cur.id; $("#pdTry").hidden = !cur.stock; }
@@ -2518,6 +2528,14 @@ ${showPL ? plSection() : ""}
         <p class="muted small">Обслужваме и ${others.map((x) => `<a class="link" href="/grad/${x.slug}/">${esc(x.name)}</a>`).join(", ")}.</p></div></article>
     </section>${contactBlock()}`;
   }
+  function pageContact() {
+    setTitle("Контакти");
+    view.innerHTML = `<section class="container page g-page contact-page">
+      ${crumbs([["Контакти"]])}
+      <header class="g-head"><span class="eyebrow">GDMobil</span><h1>Контакти</h1><p class="lead">Телефон, имейл, адрес и работно време на магазина и сервиза в Гоце Делчев.</p></header>
+    </section>${contactBlock()}`;
+  }
+
   function pageFaq() {
     setTitle("Въпроси и отговори");
     const groups = [...new Set(CT.faq.map((f) => f.g))];
@@ -3815,7 +3833,7 @@ ${showPL ? plSection() : ""}
       ${crumbs([["Тест на телефона"]])}
       <h1>Тест на телефона</h1>
       <p class="muted">Провери за няколко минути дали екранът, звукът, камерите и зареждането работят. Полезно е преди ремонт, преди да продадеш стария телефон или след като е паднал. Тестът работи само в браузъра – <b>нищо не се записва и не се изпраща</b>.</p>
-      ${isTouch ? "" : `<p class="pt-note">${icon("phone")} Отвори тази страница <b>на телефона</b>, който искаш да провериш: <b>${esc(location.host)}/test-telefon/</b></p>`}
+      ${isTouch ? "" : `<p class="pt-note">${icon("phone")}<span>Отвори тази страница <b>на телефона</b>, който искаш да провериш: <b class="pt-url">${esc(location.host)}/test-telefon/</b></span></p>`}
       <div class="pt-grid">${PT.map(([k, t, d], i) => `<article class="pt-card" data-pt="${k}">
         <div class="pt-card__h"><span class="pt-num">${i + 1}</span><div><h2>${t}</h2><p class="small muted">${d}</p></div><span class="pt-st" data-st>Не е проверено</span></div>
         <div class="pt-body" data-body></div>
@@ -4013,6 +4031,7 @@ ${showPL ? plSection() : ""}
   const RM = matchMedia("(prefers-reduced-motion: reduce)");
   let inVT = false;
   function router(e) {
+    document.body.classList.remove("sb-on");
     // плавен преход между страниците (View Transitions), където браузърът го поддържа
     if (e !== "soft" && !inVT && navCount && document.startViewTransition && !RM.matches && location.hash.startsWith("#/") && routeKey() !== lastPath) {
       inVT = true;
@@ -4037,7 +4056,7 @@ ${showPL ? plSection() : ""}
     if (parts[0] !== "c") { cat = null; $("#searchInput").value = ""; }
     switch (parts[0]) {
       case undefined: pageHome(); break;
-      case "contact": pageHome("contact"); break;
+      case "contact": pageContact(); break;
       case "c": pageCatalog(parts[1] || "all", q); break;
       case "p": pageProduct(parts[1], q); break;
       case "service": pageService(anchor, q); break;
@@ -4060,7 +4079,7 @@ ${showPL ? plSection() : ""}
       case "blog": parts[1] ? pagePost(parts[1]) : pageBlog(q.get("tag")); break;
       default: pageNotFound();
     }
-    if (!soft && !anchor && parts[0] !== "contact") window.scrollTo(0, 0);
+    if (!soft && !anchor) window.scrollTo(0, 0);
     lastPath = routeKey();
     if (soft) return setCanonical(parts, q); // напр. след зареждане на аксесоарите
     reveal();
@@ -4318,7 +4337,9 @@ ${showPL ? plSection() : ""}
         hd.classList.toggle("hdr-hide", mqM.matches && !busy && y > lastY && y > 160);
         lastY = y;
       }
-      $("#stickyBuy")?.classList.toggle("show", scrollY > 700);
+      const sb = $("#stickyBuy"), on = !!sb && scrollY > 700;
+      sb?.classList.toggle("show", on);
+      document.body.classList.toggle("sb-on", on && !!sb.innerHTML && !!view.querySelector(".pd")); // долното меню се скрива, докато се вижда лентата „Купи“
     }, { passive: true });
     addEventListener("hashchange", () => { closeSheet(); router(); });
     addEventListener("storage", (e) => {

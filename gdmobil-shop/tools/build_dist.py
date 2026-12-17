@@ -421,7 +421,7 @@ def main():
             ld["offers"] = {"@type": "AggregateOffer", "priceCurrency": "EUR", "lowPrice": lo, "highPrice": hi, "offerCount": len(priced),
                             "availability": "https://schema.org/InStock", "seller": {"@type": "Organization", "name": "GDMobil"}}
         # заглавие до ~65 знака: с цената, ако се събира; иначе без нея; иначе само името
-        title = next((t for t in (f'{p["name"]} – {price_txt} | GDMobil', f'{p["name"]} | GDMobil') if len(t) <= 65), p["name"])
+        title = next((t for t in (f'{p["name"]} – {price_txt} | GDMobil', f'{p["name"]} | GDMobil') if len(t) <= 65), re.sub(r"[\s,/+–-]+\S*$", "", p["name"][:58]) + "… | GDMobil")
         urls.append(page(f'/p/{p["slug"]}/', title, desc, body, ld if lo is not None else {"@context": "https://schema.org", "@type": "WebPage", "name": p["name"], "url": f'{site}/p/{p["slug"]}/'}, img(p["img"])))
 
     by_mb = {}

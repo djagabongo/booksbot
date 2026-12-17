@@ -47,13 +47,24 @@ SP_SET = {
     # 13-инчовият модел беше с данните на 11-инчовия (размерите и теглото са като при iPad Pro 13 M4)
     "apple-ipad-pro-13-m5-2025-model-107511": {"Дисплей": "13″", "Размери": "281.6 x 215.5 x 5.1", "Тегло": "579 g"},
     "lenovo-lenovo-tab-k11-gen-2-wi-fi-model-139699": {"Система": "Android"},
-    "xiaomi-pad-6-11-wi-fi-model-15355": {"Дисплей": "11″", "Система": "Android 13, MIUI 14"},
+    # Xiaomi Pad 6 – по официалната страница mi.com/global/product/xiaomi-pad-6/specs
+    "xiaomi-pad-6-11-wi-fi-model-15355": {"Дисплей": "11″", "Тип дисплей": "IPS LCD, 144Hz", "Процесор": "Qualcomm Snapdragon 870 (7 nm)", "Батерия": "8840 mAh",
+                                          "Размери": "253.95 x 165.18 x 6.51", "Тегло": "490 g", "Система": "Android 13, MIUI 14"},
     "cs-tablet-1095-3gb64gb-hoco-hd-wi-fi-sim-android-hi14-starry-gray": {"Дисплей": "10.95″", "Система": "Android"},
     "cs-tablet-for-kids-70-2gb32gb-hoco-hd-wi-fi-android-12-a16-whiteblue": {"Дисплей": "7″", "Система": "Android 12"},
 }
 # същите полета в specs.js
 SPEC_ROW = {"Система": "Операционна система", "Тегло": "Тегло", "Дисплей": "Размер на дисплея", "Размери": "Размери (мм)"}
 SPEC_SET = {"apple-ipad-pro-13-m5-2025-model-107511": {"Резолюция": "2064 x 2752"}}
+# пълни характеристики за модели без раздел в specs.js (само потвърдени от производителя данни)
+SPECS_NEW = {
+    "xiaomi-pad-6-11-wi-fi-model-15355": [
+        ["Дисплей", [["Размер на дисплея", "11″"], ["Тип дисплей", "IPS LCD, 144Hz"], ["Резолюция", "2880 x 1800"]]],
+        ["Производителност", [["Чипсет", "Qualcomm Snapdragon 870 (7 nm)"], ["Операционна система", "Android 13, MIUI 14"]]],
+        ["Батерия", [["Капацитет", "8840 mAh"], ["Зареждане", "33W"]]],
+        ["Корпус и сензори", [["Размери (мм)", "253.95 x 165.18 x 6.51"], ["Тегло", "490 g"]]],
+    ],
+}
 # грипове за камерата – аксесоари, не телефони (slug → съвместими модели)
 TO_ACCESSORY = {
     "xiaomi-14-ultra-photography-kit-model-16404": [],
@@ -77,6 +88,9 @@ def main():
         if g["s"] in TO_ACCESSORY and g.get("c") != "accessories":
             g["c"], g["sc"], g["mk"], g["cm"] = "accessories", "Други аксесоари", "", TO_ACCESSORY[g["s"]]
             n += 1
+    for slug, secs in SPECS_NEW.items():
+        if slug not in specs:
+            specs[slug] = secs
     for slug, sections in specs.items():
         want = {SPEC_ROW[k]: v for k, v in SP_SET.get(slug, {}).items() if k in SPEC_ROW}
         want.update(SPEC_SET.get(slug, {}))

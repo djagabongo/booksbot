@@ -96,3 +96,7 @@ gdmobil-shop/assets/img/products/*.tmp
 
 # сървърните библиотеки на магазина не са Python lib/
 !gdmobil-shop/netlify/lib/
+
+# временни скрийншоти в корена на сайта
+gdmobil-shop/*.png
+!gdmobil-shop/favicon.png

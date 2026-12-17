@@ -150,7 +150,15 @@
   "samsung-galaxy-tab-s12-ultra-x946-5g-model-138993": "G",
   "xiaomi-redmi-pad-2-pro-wi-fi-model-106415": "G",
   "xiaomi-pad-7-11-wi-fi-model-17664": "F",
-  "xiaomi-redmi-pad-2-11-4g-model-106069": "F"
+  "xiaomi-redmi-pad-2-11-4g-model-106069": "F",
+  "apple-ipad-air-11-4-2026-model-121078": "G",
+  "apple-ipad-air-13-m4-2026-model-121095": "G",
+  "apple-ipad-pro-11-m5-2025-model-107509": "G",
+  "apple-ipad-pro-13-m5-2025-model-107511": "G",
+  "xiaomi-poco-x7-5g-model-17842": "C",
+  "xiaomi-poco-f8-pro-model-111613": "A",
+  "motorola-moto-g57-5g-model-137879": "B",
+  "xiaomi-redmi-pad-2-11-wi-fi-model-85051": "E"
  },
  "sources": {
   "samsung-galaxy-s25-5g-model-17911": "SamMobile: S25 series class B",
@@ -253,6 +261,14 @@
   "samsung-galaxy-tab-s12-ultra-x946-5g-model-138993": "Samsung EU labels + Elgiganten DK sheet SM-X946B G",
   "xiaomi-redmi-pad-2-pro-wi-fi-model-106415": "Galaxus DE/AT energy label G",
   "xiaomi-pad-7-11-wi-fi-model-17664": "Galaxus/Digitec energy label F",
-  "xiaomi-redmi-pad-2-11-4g-model-106069": "Galaxus energy label F"
+  "xiaomi-redmi-pad-2-11-4g-model-106069": "Galaxus energy label F",
+  "apple-ipad-air-11-4-2026-model-121078": "EPREL 2556298 APPLE A3459 (verified)",
+  "apple-ipad-air-13-m4-2026-model-121095": "EPREL 2556300 APPLE A3461 (verified)",
+  "apple-ipad-pro-11-m5-2025-model-107509": "EPREL 2402629 APPLE A3357 (verified)",
+  "apple-ipad-pro-13-m5-2025-model-107511": "EPREL 2402632 APPLE A3360 (verified)",
+  "xiaomi-poco-x7-5g-model-17842": "Product information sheet 24095PCADG (Reg. 2023/1669) + Galaxus/Prime Electronics C",
+  "xiaomi-poco-f8-pro-model-111613": "Galaxus listings (black/blue) energy class A",
+  "motorola-moto-g57-5g-model-137879": "Galaxus listings (Regatta/Corsair) energy class B",
+  "xiaomi-redmi-pad-2-11-wi-fi-model-85051": "Galaxus listings (128/256 GB) energy class E"
  }
 }
